@@ -286,7 +286,10 @@ verdade:
 
 - **Textos jurídicos definitivos** dos termos de uso e da política de privacidade.
   Hoje são provisórios.
-- **Revisão LGPD:** provedor de IA (item 7) e Google Drive.
+- **Revisão LGPD:** provedor de IA (item 7) e Google Drive. As duas foram feitas
+  (23 e 26/11/2026) e ficam com o escritório, fora deste repositório. Para o
+  Drive, o caminho indicado é o Google Workspace com Drive compartilhado e conta
+  de serviço (caminho B de [docs/mcp/google-drive.md](../mcp/google-drive.md)).
 - **Agendamentos atuais do computador do escritório**, que rodam com
   `--dangerously-skip-permissions`: decidir o que fazer (risco R1 em
   [docs/mcp/relatorio-final.md](../mcp/relatorio-final.md)).

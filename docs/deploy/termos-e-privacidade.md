@@ -22,10 +22,14 @@ Redigidos em 26/11/2026. Fecham o item 2 do
    texto diz que o parceiro também é controlador dos dados que coletou do próprio
    cliente. Confirmar. O contrato com o parceiro deve dizer o mesmo
    ([pos-mvp.md](pos-mvp.md), item 14).
-3. **Inteligência artificial (seção 6 da política).** O texto se compromete com
-   isto: dado de cliente só vai ao provedor de IA com contrato comercial, em que
-   ele é operador e não treina modelos. Isso precisa ser verdade no dia da
-   publicação. Ver a [revisão LGPD do provedor de IA](producao.md), item 7.
+3. **IA e Google como operadores (seções 6 e 7 da política).**
+   - O texto se compromete com isto: dado de cliente só vai ao provedor de IA
+     com contrato comercial, em que ele é operador e não treina modelos. Isso
+     precisa ser verdade no dia da publicação. Ver [producao.md](producao.md),
+     item 7.
+   - A seção 7 chama o Google de **operador**. Isso só vale com o Google
+     Workspace (Cloud Data Processing Addendum). Numa conta Gmail pessoal, o
+     Google é controlador. Publicar depois da troca, ou ajustar o texto.
 4. **Transferência internacional (seção 8 da política).** O texto cita o art. 33
    da LGPD e a Resolução CD/ANPD n.º 19/2024 sem escolher o mecanismo. Registrar
    qual vale para cada operador.
