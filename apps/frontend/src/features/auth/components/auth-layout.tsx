@@ -1,5 +1,7 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Wordmark } from "@/components/layout/wordmark";
+import { AUTH_ROUTES } from "@/lib/auth/redirects";
 
 const FOOTNOTE = "Acesso restrito por convite.";
 
@@ -39,7 +41,12 @@ export function AuthLayout({ title, description, children }: { title: string; de
           {description && <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{description}</p>}
           <div className="mt-8">{children}</div>
         </div>
-        <p className="mt-10 text-center text-[11.5px] text-subtle lg:hidden">{FOOTNOTE}</p>
+        <p className="mt-10 text-center text-[11.5px] text-subtle">
+          <span className="lg:hidden">{FOOTNOTE} · </span>
+          <Link href={AUTH_ROUTES.privacy} className="underline underline-offset-4 hover:text-foreground">
+            Termos e privacidade
+          </Link>
+        </p>
       </main>
     </div>
   );

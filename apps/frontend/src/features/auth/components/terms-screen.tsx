@@ -8,6 +8,7 @@ import { LEGAL_DOCUMENTS } from "@/lib/auth/legal-documents";
 import type { LegalDocumentType } from "@/lib/auth/types";
 import { acceptLegalTerms } from "@/server/auth/actions";
 import { AuthLayout } from "./auth-layout";
+import { LegalDocumentView } from "./legal-document-view";
 import { hardNavigate } from "./navigation";
 import { OnboardingSteps } from "./onboarding-steps";
 import { SignOutButton } from "./sign-out-button";
@@ -38,16 +39,7 @@ export function TermsScreen({ pending, next }: { pending: LegalDocumentType[]; n
       <OnboardingSteps current="terms" withPassword={false} />
       <div className="max-h-[46vh] space-y-5 overflow-y-auto rounded-md border border-line bg-surface-muted px-4 py-4">
         {docs.map((doc) => (
-          <section key={doc.type} aria-labelledby={`doc-${doc.type}`}>
-            <h2 id={`doc-${doc.type}`} className="text-[13.5px] font-semibold text-foreground">
-              {doc.title} <span className="font-normal text-muted">· versão {doc.version}</span>
-            </h2>
-            {doc.paragraphs.map((p, i) => (
-              <p key={i} className={i === 0 && doc.provisional ? "mt-2 text-[12.5px] font-semibold text-warning" : "mt-2 text-[12.5px] leading-relaxed text-foreground/80"}>
-                {p}
-              </p>
-            ))}
-          </section>
+          <LegalDocumentView key={doc.type} doc={doc} compact />
         ))}
       </div>
       <div className="mt-5 space-y-4">

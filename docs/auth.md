@@ -285,9 +285,15 @@ alterar o próprio acesso, remover o último ADMIN ativo, suspender/excluir o
 escritório proprietário, mudar o tipo de organização.
 
 **Termos** (`/termos`): `src/lib/auth/legal-documents.ts` tem a versão vigente.
-**Os textos são provisórios** ("Documento jurídico provisório — revisar antes da
-produção.") e precisam ser substituídos pelos definitivos aprovados. Mudar
-`version` força novo aceite de todos. Aceite é append-only, com IP e navegador.
+Desde 26/11/2026 os textos são a **versão 1.0** (Termos de Uso, Política de
+Privacidade e Termo de Confidencialidade), em seções, redigidos para a aprovação
+da advogada responsável ([deploy/termos-e-privacidade.md](deploy/termos-e-privacidade.md)).
+Mudar `version` força novo aceite de todos. Aceite é append-only, com IP e
+navegador.
+
+**Página pública** (`/privacidade`): os mesmos documentos, sem login, lidos da
+mesma fonte. É o link de política de privacidade do app OAuth do Google. O
+rodapé das telas de login aponta para ela.
 
 ## Configuração
 

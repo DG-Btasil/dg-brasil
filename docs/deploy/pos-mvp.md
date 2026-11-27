@@ -272,6 +272,10 @@ fica como está.
   `https://app.dgbrasil.adv.br/termos`. Quando a página pública existir, trocar esse link em Google
   Cloud → Google Auth Platform → Branding. Se um dia o app pedir a verificação do Google (por
   exemplo, ao enviar um logotipo), a página pública passa a ser obrigatória.
+  **Em 26/11/2026:** versão 1.0 dos três textos redigida e página pública `/privacidade` criada
+  (ramo `feat/termos-definitivos`). Falta a aprovação da advogada responsável, as decisões de
+  [termos-e-privacidade.md](termos-e-privacidade.md) e, depois do deploy, trocar o link no Branding
+  do Google para `https://app.dgbrasil.adv.br/privacidade`.
 - **Revisão LGPD** do provedor de IA e do Google Drive ([producao.md](producao.md), itens 7 e
   9): também pós-MVP desde 14/11/2026, obrigatória antes do primeiro dado real.
 

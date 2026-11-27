@@ -4,7 +4,7 @@ import { evaluateSession } from "./evaluate";
 import { firstNameOf } from "./first-name";
 import { LEGAL_DOCUMENTS, pendingLegalDocuments } from "./legal-documents";
 import { passwordProblem } from "./password-policy";
-import { AUTH_ROUTES, BLOCKED_MESSAGES, destinationFor, safeNextPath } from "./redirects";
+import { AUTH_ROUTES, BLOCKED_MESSAGES, destinationFor, isPublicPath, safeNextPath } from "./redirects";
 import { resolveAppSurface, surfaceForRole, surfaceRedirectPath } from "./surface";
 import type { MfaStatus, SessionContextRow } from "./types";
 
@@ -289,5 +289,20 @@ describe("firstNameOf (saudação dos e-mails)", () => {
   });
   it("limita o tamanho", () => {
     expect(firstNameOf("A".repeat(80))).toHaveLength(40);
+  });
+});
+
+describe("documentos legais (versão 1.0)", () => {
+  it("a página de termos e privacidade abre sem login, e não serve de retorno do login", () => {
+    expect(isPublicPath(AUTH_ROUTES.privacy)).toBe(true);
+    expect(safeNextPath(AUTH_ROUTES.privacy, "/home")).toBe("/home");
+  });
+
+  it("todo documento tem seções com texto e nenhum é rascunho", () => {
+    for (const doc of LEGAL_DOCUMENTS) {
+      expect(doc.provisional).toBe(false);
+      expect(doc.sections.length).toBeGreaterThan(0);
+      for (const s of doc.sections) expect(s.paragraphs.every((p) => p.trim().length > 0)).toBe(true);
+    }
   });
 });

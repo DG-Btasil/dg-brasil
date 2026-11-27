@@ -13,6 +13,8 @@ export const AUTH_ROUTES = {
   /** Etapa obrigatória "Complete seu cadastro" (079), depois da verificação em duas etapas. */
   profile: "/cadastro",
   blocked: "/acesso",
+  /** Termos e política de privacidade, abertos sem login (link do app OAuth do Google). */
+  privacy: "/privacidade",
   confirm: "/auth/confirm",
   home: "/home",
 } as const;
@@ -39,7 +41,7 @@ export function mfaReturnPath(retorno: string | undefined, ref: string | undefin
 }
 
 /** Rotas abertas sem sessão. */
-export const PUBLIC_PATHS = [AUTH_ROUTES.login, AUTH_ROUTES.forgotPassword, AUTH_ROUTES.blocked, "/auth/"] as const;
+export const PUBLIC_PATHS = [AUTH_ROUTES.login, AUTH_ROUTES.forgotPassword, AUTH_ROUTES.blocked, AUTH_ROUTES.privacy, "/auth/"] as const;
 
 /** Rotas do onboarding de segurança: exigem login, não exigem acesso liberado. */
 export const ONBOARDING_PATHS = [

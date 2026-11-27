@@ -216,14 +216,16 @@ Ligar no projeto de produção, depois de assinar o Pro (item 3):
 
 ## 7. Claude com dados de clientes
 
-- **Hoje:** o computador do escritório usa a assinatura do Claude, e o DG Brasil
-  só tem dados fictícios.
-- **Antes do primeiro caso real:**
-  - em claude.ai → **Configurações → Privacidade**, conferir que o uso das
-    conversas para treinamento está **desligado**;
-  - para dados de clientes, o mais adequado é o plano **Team ou Enterprise**
-    (termos comerciais). Conferir o preço na página da Anthropic;
-  - fazer a revisão LGPD do provedor de IA.
+- **Hoje:** o computador do escritório usa a assinatura do Claude.
+- **Revisão LGPD do provedor de IA:** feita em 23/11/2026 e conferida nas fontes
+  em 26/11/2026. O documento fica com o escritório, fora deste repositório.
+- **Antes do primeiro caso real ir aos agentes:**
+  - em claude.ai → **Configurações → Privacidade**, desligar o uso das
+    conversas para treinamento;
+  - contratar o plano comercial (**Team, Enterprise ou API**), em que a
+    Anthropic é operadora, com DPA. Conferir o preço na página da Anthropic;
+  - até lá, nenhum caso real nos agentes. A política de privacidade 1.0
+    (seção 6) promete isso.
 - Ver o risco R3 em [docs/mcp/relatorio-final.md](../mcp/relatorio-final.md).
 
 ## 8. Variáveis e chaves de produção

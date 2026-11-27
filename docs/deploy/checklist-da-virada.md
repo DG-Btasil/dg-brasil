@@ -35,6 +35,8 @@ Marque cada passo quando terminar. Se um passo falhar, pare: não pule.
   privacidade, com versão nova em
   `apps/frontend/src/lib/auth/legal-documents.ts`
   ([producao.md](producao.md), item 9; [docs/auth.md](../auth.md)).
+  *Versão 1.0 redigida em 26/11/2026, com a página pública `/privacidade`. Falta
+  a aprovação e as decisões de [termos-e-privacidade.md](termos-e-privacidade.md).*
 - [ ] **3. Revisão LGPD** do provedor de IA e do Google Drive
   ([producao.md](producao.md), itens 7 e 9). *Pós-MVP desde 14/11/2026, ainda antes
   do primeiro cliente real.*
