@@ -32,7 +32,7 @@ export const LEGAL_CONTROLLER = {
   oabRegistration: "OAB/RJ RS.003.821/2025",
   address: "Estrada União e Indústria, n.º 10337, Sala 117, Itaipava, Petrópolis/RJ, CEP 25.730-736",
   dpoName: "Barbara Amaral Cardoso",
-  privacyEmail: "barbaracardosoadvocacia@outlook.com",
+  privacyEmail: "adv@barbaracardosoadvocacia.com.br",
 } as const;
 
 const C = LEGAL_CONTROLLER;

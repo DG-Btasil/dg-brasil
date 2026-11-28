@@ -568,10 +568,13 @@ acrescente:
     (`personal_data_access_events`) e a auditoria (`audit_events`).
 - **Por que não agora:** por quanto tempo guardar cada um é decisão da dona do
   escritório. A revisão final não definiu nenhum prazo novo.
-- **Na produção:** decidir e pedir a migration. Recomendação técnica, para
-  decidir: avisos lidos, 12 meses; histórico das buscas judiciais, 90 dias; fila
-  arquivada, 90 dias; auditoria e acessos a dado pessoal, **não apagar** sem
-  orientação jurídica (são o registro de quem fez e de quem viu).
+- **Decidido pela dona do escritório em 28/11/2026:**
+  - avisos lidos: 12 meses;
+  - histórico das buscas judiciais: 90 dias;
+  - fila arquivada dos agentes: 90 dias;
+  - auditoria e acessos a dado pessoal: **não apagar** (são o registro de quem
+    fez e de quem viu).
+- **Falta:** a migration com os três agendamentos de limpeza.
 - **Como conferir:** `select jobname from cron.job order by 1;` mostra um
   agendamento de limpeza para cada tabela com prazo definido.
 

@@ -11,14 +11,13 @@ nem em que prazo: isso quem decide é o escritório, caso a caso.
 
 ## Quem atende
 
-Pendente de decisão da dona do escritório. Sugestão para preencher antes do
-primeiro dado real:
+Decidido pela dona do escritório em 28/11/2026:
 
 | Papel | Quem | O que faz |
 |---|---|---|
-| Responsável pelo pedido | (definir: a administradora) | Recebe o pedido, confere a identidade de quem pede, decide o que será atendido e responde |
-| Apoio técnico | (definir) | Faz a exportação e, se for o caso, prepara e roda o roteiro de anonimização |
-| Canal de entrada | (definir: e-mail de suporte, [producao.md](producao.md), item 5) | Onde o pedido chega e fica registrado |
+| Responsável pelo pedido | A encarregada de dados, Barbara Amaral Cardoso | Recebe o pedido, confere a identidade de quem pede, decide o que será atendido e responde |
+| Apoio técnico | O apoio técnico interno do escritório | Faz a exportação e, se for o caso, prepara e roda o roteiro de anonimização |
+| Canal de entrada | adv@barbaracardosoadvocacia.com.br, assunto "Dados pessoais" | Onde o pedido chega e fica registrado |
 
 Pedido de titular que chega a um escritório **parceiro** sobre um cliente dele
 no DG Brasil: o parceiro encaminha ao escritório. O parceiro não exporta nem

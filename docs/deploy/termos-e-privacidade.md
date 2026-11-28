@@ -14,15 +14,16 @@ Redigidos em 26/11/2026. Fecham o item 2 do
 
 ## Decisões antes de publicar
 
-1. **Encarregada (seção 2 da política).** O texto indica Barbara Amaral Cardoso e
-   o e-mail do escritório. Confirmar os dois.
-   - Quando o e-mail no domínio existir ([producao.md](producao.md), item 5),
-     trocar `privacyEmail` e subir a versão para `1.1`.
-2. **Parceiro como controlador (seção 1 da política; seção 5 dos termos).** O
-   texto diz que o parceiro também é controlador dos dados que coletou do próprio
-   cliente. Confirmar. O contrato com o parceiro deve dizer o mesmo
+Decididas pela dona do escritório em 28/11/2026: itens 1, 2, 4, 5 e 6. Falta só
+o item 3, que depende das contratações.
+
+1. **Encarregada (seção 2 da política).** *Decidido:* Barbara Amaral Cardoso,
+   pelo e-mail adv@barbaracardosoadvocacia.com.br.
+2. **Parceiro como controlador (seção 1 da política; seção 5 dos termos).**
+   *Decidido:* o parceiro também é controlador dos dados que coletou do próprio
+   cliente. O contrato com o parceiro deve dizer o mesmo
    ([pos-mvp.md](pos-mvp.md), item 14).
-3. **IA e Google como operadores (seções 6 e 7 da política).**
+3. **IA e Google como operadores (seções 6 e 7 da política).** *Pendente.*
    - O texto se compromete com isto: dado de cliente só vai ao provedor de IA
      com contrato comercial, em que ele é operador e não treina modelos. Isso
      precisa ser verdade no dia da publicação. Ver [producao.md](producao.md),
@@ -30,13 +31,14 @@ Redigidos em 26/11/2026. Fecham o item 2 do
    - A seção 7 chama o Google de **operador**. Isso só vale com o Google
      Workspace (Cloud Data Processing Addendum). Numa conta Gmail pessoal, o
      Google é controlador. Publicar depois da troca, ou ajustar o texto.
-4. **Transferência internacional (seção 8 da política).** O texto cita o art. 33
-   da LGPD e a Resolução CD/ANPD n.º 19/2024 sem escolher o mecanismo. Registrar
-   qual vale para cada operador.
-5. **Prazos de guarda (seção 9 da política).** O texto fala em critérios, e não
-   em prazos. Quando o item 18 de [producao.md](producao.md) for decidido,
-   detalhar e subir a versão.
-6. **Foro (seção 12 dos termos):** Petrópolis/RJ. Confirmar.
+4. **Transferência internacional (seção 8 da política).** *Decidido:* cláusulas-padrão
+   da ANPD sempre que o fornecedor oferecer. Onde não houver, art. 33, IX, com o
+   art. 7º, V e VI, da LGPD.
+5. **Prazos de guarda (seção 9 da política).** *Decidido:* os prazos do item 18
+   de [producao.md](producao.md). A política fala em critérios, e isso basta,
+   porque os prazos decididos são de registros do sistema, não dos dados do
+   cliente.
+6. **Foro (seção 12 dos termos):** *Decidido:* Petrópolis/RJ.
 
 ## Publicar
 
