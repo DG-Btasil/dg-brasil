@@ -10,6 +10,7 @@ import type { ProcessListItem } from "@/server/domain/processes/dto";
 import { usePermission } from "@/features/auth/hooks";
 import { useDirectoryUserMap, useOrganizationNames, useOrgDirectory } from "@/features/directory/directory-context";
 import { processHeading, processSubtitle } from "../subtitle";
+import { CaseValueBadge } from "./case-value-badge";
 import { CnjText } from "./cnj-text";
 import { ProcessOriginBadge } from "./process-origin-badge";
 
@@ -111,7 +112,14 @@ export function ProcessListTable({
                   <span className="text-[12px] text-subtle">Sem prazo</span>
                 )}
               </Td>}
-              {showCaseValue && <Td className="whitespace-nowrap text-right tabular">{formatCurrency(p.caseValue)}</Td>}
+              {showCaseValue && (
+                <Td className="whitespace-nowrap text-right tabular">
+                  <span className="inline-flex items-center justify-end gap-1.5">
+                    {formatCurrency(p.caseValue)}
+                    {p.caseValue !== undefined && <CaseValueBadge source={p.caseValueSource} />}
+                  </span>
+                </Td>
+              )}
               {internal && <Td>
                 <ProcessOriginBadge origin={p.origin} />
                 {canPartners && partnerOrigin && (

@@ -36,7 +36,7 @@ export function CaseValueSettingsPanel({ agents }: { agents: { id: string; name:
     <Panel>
       <PanelHeader
         title="Valor da causa automático"
-        description="O valor da causa entra sozinho no processo: pelo texto das publicações do DJEN que trazem o valor e, quando nenhuma traz, pela petição inicial, lida pelo agente no computador do escritório. O valor encontrado sempre atualiza o cadastro; a equipe pode editar a qualquer momento."
+        description="O valor da causa entra sozinho no processo: pelas publicações do DJEN que trazem o valor e pela petição inicial na pasta do cliente no Google Drive do DG Brasil, lida pelo próprio sistema. Quando nenhuma das duas informa, o agente escolhido abaixo lê a petição inicial. O valor encontrado sempre atualiza o cadastro; a equipe pode editar a qualquer momento."
       />
       <PanelBody className="space-y-3">
         {!data ? (
@@ -93,22 +93,21 @@ function CaseValueForm({ s, agents, onSaved }: { s: CaseValueSettingsDTO; agents
     <div className="rounded-md border border-line bg-surface-muted p-4">
       <div className="grid gap-4 md:grid-cols-2">
         <Field
-          label="Agente que lê o valor da causa"
-          hint="Lê a petição inicial nos documentos do caso (e na pasta do cliente no Drive, se o computador tiver acesso). O valor que ele encontra entra direto no processo, sem passar por Revisões. Sem agente, só o DJEN preenche."
+          label="Agente que lê o valor da causa (último recurso)"
+          hint="Só é chamado quando nem o DJEN nem a petição inicial no Drive informam o valor (petição escaneada, fora da pasta, cliente com vários processos sem como saber qual). O valor que ele encontra entra direto no processo, sem passar por Revisões. Sem agente, o processo fica com o aviso para a equipe preencher."
         >
           {(a) => (
-            <Select {...a} value={agent} onChange={(e) => setAgent(e.target.value)} options={[{ value: "", label: "Nenhum (só o DJEN)" }, ...agents.map((x) => ({ value: x.id, label: x.name }))]} />
+            <Select {...a} value={agent} onChange={(e) => setAgent(e.target.value)} options={[{ value: "", label: "Nenhum (só DJEN e Drive)" }, ...agents.map((x) => ({ value: x.id, label: x.name }))]} />
           )}
         </Field>
         <Checkbox
           label="Procurar sozinho nos processos sem valor"
           description={
             auto
-              ? "A cada 10 minutos, os processos com CNJ e sem valor viram trabalho do agente, no máximo 3 por vez (os mais novos primeiro)."
-              : "Desligado: o agente só é chamado pelo botão “Buscar na petição inicial”, na ficha do processo."
+              ? "A cada 10 minutos, os processos sem valor (com CNJ ou com pasta no Drive) são conferidos no DJEN e na petição inicial do Drive; o que nenhum dos dois resolver vai para o agente, no máximo 3 por vez."
+              : "Desligado: só o botão “Conferir valor da causa” (ficha do processo) e o “Conferir todas as causas” (Financeiro) conferem."
           }
           checked={auto}
-          disabled={!agent}
           onChange={(e) => setAuto(e.target.checked)}
         />
       </div>

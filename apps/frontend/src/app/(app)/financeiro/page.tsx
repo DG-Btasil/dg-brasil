@@ -3,6 +3,7 @@ import { getDashboardMetricsAction } from "@/server/domain/metrics/actions";
 import { loadAllPages } from "@/lib/actions/all-pages";
 import { AudienceSwitch, RequirePermission } from "@/components/layout/server-guards";
 import { AgreementsPanel } from "@/features/finance/components/agreements-table";
+import { CaseValueCheckPanel } from "@/features/finance/components/case-value-check-panel";
 import { ExpensesPanel } from "@/features/finance/components/expenses-panel";
 import { FeeModelsPanel } from "@/features/finance/components/fee-models-panel";
 import { FinanceOverviewTab } from "@/features/finance/components/finance-overview";
@@ -109,7 +110,13 @@ async function InternalTab({ tab, searchParams }: { tab: FinanceTab; searchParam
     }
     default: {
       const [summary, totals, expenses, aging] = await Promise.all([getFinanceSummaryAction(), getProcessFinanceTotalsAction(), getExpenseSummaryAction(), getReceivableAgingAction()]);
-      return <FinanceOverviewTab summary={summary} totals={totals} expenses={expenses} aging={aging} />;
+      return (
+        <div className="space-y-5">
+          <FinanceOverviewTab summary={summary} totals={totals} expenses={expenses} aging={aging} />
+          {/* Conferência do valor da causa (084): logo abaixo do "Valor total das ações". */}
+          <CaseValueCheckPanel />
+        </div>
+      );
     }
   }
 }

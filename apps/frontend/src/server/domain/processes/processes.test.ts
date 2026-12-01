@@ -188,8 +188,13 @@ describe("mapeamento banco → domínio", () => {
     expect(internalProcessFromRows(row(origem), null, false).caseValueOrigin).toBeUndefined();
     // Sem as colunas no SELECT (lista, exportação): sem origem.
     expect(internalProcessFromRows(row(), null, true).caseValueOrigin).toBeUndefined();
+    // Lista (084): só a origem, para a bolinha; parceiro nunca recebe.
+    expect(listItemFromRow(row({ case_value_source: "MANUAL" }), { surface: "INTERNAL", canViewCaseValue: true }).caseValueSource).toBe("MANUAL");
+    expect(listItemFromRow(row({ case_value_source: "MANUAL" }), { surface: "PARTNER", canViewCaseValue: true }).caseValueSource).toBeUndefined();
+    expect(listItemFromRow(row({ case_value_source: "MANUAL" }), { surface: "INTERNAL", canViewCaseValue: false }).caseValueSource).toBeUndefined();
     expect(processColumns("INTERNAL", true, true)).toContain("case_value_lookup");
-    expect(processColumns("INTERNAL", true)).not.toContain("case_value_source");
+    expect(processColumns("INTERNAL", true)).toContain("case_value_source");
+    expect(processColumns("INTERNAL", true)).not.toContain("case_value_lookup");
     expect(processColumns("INTERNAL", false, true)).not.toContain("case_value");
     expect(processColumns("PARTNER", true, true)).not.toContain("case_value_source");
   });

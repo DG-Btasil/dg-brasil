@@ -49,6 +49,8 @@ export interface ProcessListItem extends ProcessCaseRef {
   distributionDate?: ISODate;
   /** Só com `processes.caseValue.view`. */
   caseValue?: number;
+  /** De onde veio o valor (bolinha da lista, 084). Só interno, com o valor da causa. */
+  caseValueSource?: CaseValueSource;
   /** Só interno. */
   responsibleUserId?: ID;
   createdAt: ISODateTime;
@@ -99,8 +101,8 @@ export interface ProcessInternalDTO extends ProcessBase {
   caseValueOrigin?: CaseValueOriginDTO;
 }
 
-/** MANUAL: digitado ou importado; DJEN: lido de publicação; AGENT: lido da petição inicial pelo agente. */
-export type CaseValueSource = "MANUAL" | "DJEN" | "AGENT";
+/** MANUAL: digitado ou importado; DJEN: lido de publicação; DRIVE: petição inicial no Google Drive (085); AGENT: petição inicial lida pelo agente. */
+export type CaseValueSource = "MANUAL" | "DJEN" | "DRIVE" | "AGENT";
 /** SEARCHING: o agente está procurando na petição inicial; NOT_FOUND: a equipe preenche. */
 export type CaseValueLookup = "SEARCHING" | "NOT_FOUND";
 
@@ -110,6 +112,42 @@ export interface CaseValueOriginDTO {
   note?: string;
   setAt?: ISODateTime;
   lookup?: CaseValueLookup;
+  /** Conferência (084): na fila, com o agente, igual, corrigido, preenchido ou não encontrado. */
+  check?: CaseValueCheck;
+  checkNote?: string;
+  checkedAt?: ISODateTime;
+  /** Valor que havia antes da correção (CORRECTED). */
+  previous?: number;
+}
+
+export type CaseValueCheck = "PENDING" | "AGENT" | "CONFIRMED" | "CORRECTED" | "FILLED" | "NOT_FOUND";
+
+/** Resumo da conferência do valor da causa, no Financeiro (084). */
+export interface CaseValueCheckSummaryDTO {
+  canCheckAll: boolean;
+  agentConfigured: boolean;
+  /** Processos não arquivados nem encerrados. */
+  counts: {
+    total: number;
+    withValue: number;
+    withoutCnj: number;
+    notChecked: number;
+    pending: number;
+    withAgent: number;
+    confirmed: number;
+    corrected: number;
+    filled: number;
+    notFound: number;
+  };
+  totalValue: number;
+  /** Soma dos valores já conferidos (iguais, corrigidos e preenchidos). */
+  checkedValue: number;
+  correctedBefore: number;
+  correctedAfter: number;
+  /** Os 100 corrigidos de maior diferença. */
+  corrections: { processId: ID; title: string; cnj?: string; previous?: number; caseValue?: number; source?: CaseValueSource; checkedAt?: ISODateTime }[];
+  /** Os 100 não encontrados de maior valor. */
+  notFound: { processId: ID; title: string; cnj?: string; caseValue?: number; note?: string }[];
 }
 
 /** Ficha do processo no Portal do Parceiro: só dados processuais. */

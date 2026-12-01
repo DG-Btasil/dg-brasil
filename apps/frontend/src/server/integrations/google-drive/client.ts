@@ -242,6 +242,12 @@ export class DriveClient {
     return bytes;
   }
 
+  /** Google Docs → texto puro (leitura da petição inicial, 085). O Drive exporta até 10 MB. */
+  async exportText(fileId: string): Promise<string> {
+    const r = await this.call(`${API}/files/${encodeURIComponent(fileId)}/export?mimeType=text%2Fplain`, { signal: AbortSignal.timeout(60_000) });
+    return r.text();
+  }
+
   /** Cria um arquivo NOVO na pasta (nunca sobrescreve). */
   async upload(folderId: string, name: string, mimeType: string, bytes: Uint8Array): Promise<{ id: string }> {
     const boundary = `dgbrasil${Date.now().toString(36)}`;

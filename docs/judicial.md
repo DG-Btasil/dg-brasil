@@ -292,6 +292,86 @@ cadastro"; "O agente está procurando…"; ou, sem valor, "Não foi possível ob
 o valor automaticamente. Informe em 'Editar'", com o motivo. Quem edita o valor
 (tela, importação) o torna "Informado no cadastro" e limpa o aviso.
 
+## Conferir o valor da causa (084)
+
+Pedido da dona em 01/12/2026: a soma do valor da causa ficou alta depois de uma
+importação, e ela quer conferir todos sem abrir processo por processo.
+
+**A bolinha ao lado do valor** (ficha e lista de processos, Financeiro):
+- ✓ verde: conferido no DJEN.
+- Documento com ✓: lido da petição inicial pelo agente.
+- Lápis cinza: digitado à mão, ainda não conferido.
+
+**Botões:**
+- **"Conferir valor da causa"** (ficha do processo, ADMIN ou advogado): o
+  servidor consulta o DJEN na hora pelo **número do processo** (todas as
+  comunicações dele, não só as capturadas) e responde.
+- **"Conferir todas as causas"** (Financeiro → Visão geral, ADMIN): põe na fila
+  os processos com CNJ, não arquivados nem encerrados, ainda não conferidos (os
+  "não foi possível conferir" entram de novo).
+  - A rodada do valor da causa (pg_cron `dg-valor-da-causa`, a cada 10 min)
+    chama `/api/cron/case-value-check` pelo pg_net quando há fila.
+  - Usa os mesmos segredos da captura (`dg_app_url`, `dg_cron_secret`,
+    `CRON_SECRET`, `DG_WORKER_DB_URL`).
+  - O DJEN aceita 20 consultas por minuto: cerca de 20 processos por rodada.
+
+**O que a conferência faz:**
+1. Vale a comunicação mais recente do DJEN que traz o valor (a mesma leitura do
+   texto da 083).
+2. **Igual:** "Conferido: o valor confere" (origem DJEN).
+3. **Diferente:** o valor é **corrigido** e o antigo fica guardado
+   (`case_value_previous`), por decisão da dona. O Financeiro lista os
+   corrigidos, com o antigo e o novo, e a diferença da soma.
+4. **O DJEN não informa** (a maioria: só 2 de 1.100 publicações traziam o
+   valor): o processo vai para o agente ler a petição inicial, com o mesmo
+   resultado (igual, corrigido ou preenchido). Os trabalhos da conferência vão
+   primeiro, no máximo 3 abertos, mesmo com a rodada automática desligada.
+5. **Sem agente**, ou o agente não acha a petição inicial: "Não foi possível
+   conferir", com o motivo.
+6. O DJEN falhou: o processo continua na fila; a rodada para depois de 3
+   falhas.
+
+Quem digita o valor à mão depois da conferência volta ao lápis (a conferência
+some). Na captura diária, publicação com o mesmo valor confirma o digitado, e
+publicação mais antiga que a edição à mão não passa por cima dela.
+
+## Petição inicial no Google Drive (085)
+
+Pedido da dona em 01/12/2026: ler o valor da causa na petição inicial que já
+está na pasta do cliente, no Google Drive do DG Brasil (o da nuvem, ligado em
+Configurações → Integrações → Google Drive), sem depender do agente.
+
+**Ordem da conferência:**
+1. DJEN, pelo número do processo.
+2. Petição inicial no Drive, lida pelo próprio servidor.
+3. O agente, só se escolhido, para o que nenhum dos dois resolver.
+
+**Como o servidor acha a petição** (`server/integrations/google-drive/initial-petition.ts` e `petition-reader.ts`):
+- **Pasta:** a ligada ao cliente do processo. Só pasta **dentro** da DG BRASIL,
+  a mesma regra da sincronização. Nada é gravado no Drive.
+- **Arquivos:** até 3 níveis de subpasta. Valem os que têm "inicial", "petição
+  inicial" ou "PI" no nome. Réplica, contestação, procuração e contrato ficam de
+  fora. "Emenda" vale mais que a inicial (pode ter corrigido o valor). Os mais
+  novos primeiro, até 8 lidos por processo.
+- **Formatos:** PDF com texto (biblioteca `unpdf`), Word `.docx` (`jszip`) e
+  Google Docs (exportado como texto). Não são lidos: PDF escaneado (sem texto),
+  `.doc` antigo e arquivo acima de 25 MB.
+- **Valor:** a última frase de fechamento ("Dá-se à causa o valor de R$ …",
+  "Atribui-se à presente demanda… o valor de R$ …", "Dá-se ao feito…"); sem ela,
+  "Valor da causa: R$ …".
+- **Cliente com mais de um processo:** só vale a petição que cita o réu deste
+  processo (parte contrária ou título), no nome do arquivo ou no texto. Sem como
+  saber qual é, o processo fica para o agente ou com o aviso.
+
+**O que mais muda:**
+- Origem nova: `DRIVE`, "Lido da petição inicial no Google Drive", com o nome
+  do arquivo e o trecho.
+- Processo sem número CNJ também é conferido, só pelo Drive.
+- A rodada automática ("Procurar sozinho nos processos sem valor") não precisa
+  mais de agente.
+- Quando nada é encontrado, a ficha diz o que foi procurado (por exemplo, "O
+  DJEN não informa o valor; no Drive, não há petição inicial…").
+
 ## Ciclo de conferência em dupla (antes de o DG Brasil virar a fonte única)
 
 O risco do sistema é o prazo (ROADMAP, "Onde o risco realmente mora"). Por um

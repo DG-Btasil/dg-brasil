@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { runAction } from "@/server/core/action";
+import * as checks from "./case-value-check";
 import * as service from "./service";
 import {
   addPartySchema,
@@ -66,6 +67,21 @@ export async function createPartnerProcessAction(input: unknown) {
 
 export async function updateProcessAction(input: unknown) {
   return runAction({ name: "processes.update", permission: "processes.edit", schema: updateProcessSchema, input, handler: service.updateProcess });
+}
+
+/** "Conferir valor da causa" (084): DJEN na hora; se ele não informar, o agente lê a petição inicial. */
+export async function checkCaseValueAction(input: unknown) {
+  return runAction({ name: "processes.case_value_check", permission: "processes.edit", schema: processIdSchema, input, handler: (ctx, { id }) => checks.checkCaseValue(ctx, id) });
+}
+
+/** "Conferir todas as causas" (084, Financeiro): só ADMIN; põe na fila. */
+export async function checkAllCaseValuesAction() {
+  return runAction({ name: "processes.case_value_check_all", permission: "finance.view", schema: z.object({}), input: {}, handler: (ctx) => checks.checkAllCaseValues(ctx) });
+}
+
+/** Resumo da conferência do valor da causa (084, Financeiro). */
+export async function getCaseValueCheckSummaryAction() {
+  return runAction({ name: "processes.case_value_check_summary", permission: "processes.caseValue.view", schema: z.object({}), input: {}, handler: (ctx) => checks.getCaseValueCheckSummary(ctx) });
 }
 
 /** "Buscar na petição inicial" (083): pede ao agente o valor da causa do processo. */

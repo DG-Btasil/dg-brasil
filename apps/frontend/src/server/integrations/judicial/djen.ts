@@ -149,4 +149,26 @@ export class DjenClient {
     }
     throw new DjenError(`DJEN: mais de ${MAX_PAGES * PAGE_SIZE} comunicações no período; reduza a janela`);
   }
+
+  /**
+   * Todas as comunicações de UM processo, pelo número (20 dígitos), sem limite
+   * de data (conferência do valor da causa, 084). Sem repetição.
+   */
+  async byProcess(cnj: string, deadline?: number): Promise<DjenItem[]> {
+    const digits = cnj.replace(/\D/g, "");
+    if (digits.length !== 20) throw new DjenError("Número CNJ inválido para consultar o DJEN");
+    const out = new Map<string, DjenItem>();
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      if (page > 1 && deadline !== undefined && Date.now() + this.gap + 8_000 > deadline) {
+        throw new DjenError("DJEN: o processo tem comunicações demais para uma rodada", false, true);
+      }
+      const items = await this.get({ numeroProcesso: digits, pagina: String(page), itensPorPagina: String(PAGE_SIZE) }, deadline);
+      for (const raw of items) {
+        const n = normalizeDjenItem(raw);
+        if (n) out.set(n.external_id, n);
+      }
+      if (items.length < PAGE_SIZE) return [...out.values()];
+    }
+    return [...out.values()];
+  }
 }
