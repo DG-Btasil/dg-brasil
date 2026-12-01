@@ -100,6 +100,27 @@ export interface JudicialOverviewDTO {
   calendar: CourtCalendarDayDTO[];
 }
 
+/** Valor da causa automático (083), em DG Brasil → Integrações. */
+export interface CaseValueSettingsDTO {
+  /** Agente que lê o valor na petição inicial. Ausente: só o DJEN preenche. */
+  agentId?: string;
+  /** Processo sem valor vira trabalho sozinho (no máximo 3 abertos). Desligado: só o botão da ficha. */
+  autoLookup: boolean;
+  canManage: boolean;
+  /** Processos com CNJ, não encerrados nem arquivados. */
+  processes: {
+    withCnj: number;
+    fromDjen: number;
+    fromAgent: number;
+    manual: number;
+    searching: number;
+    /** Sem valor e com o aviso "não foi possível obter". */
+    notFound: number;
+    /** Sem valor e ainda não procurados pelo agente. */
+    waiting: number;
+  };
+}
+
 export interface MyJudicialMonitorsDTO {
   canManage: boolean;
   monitors: JudicialMonitorDTO[];

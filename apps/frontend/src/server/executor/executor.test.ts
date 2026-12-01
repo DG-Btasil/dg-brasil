@@ -259,6 +259,24 @@ describe("API do computador do escritório", () => {
     expect((await job("POST", "proposals", { type: "CREATE_DEADLINE", summary: "Prazo da réplica", data: { ...data, deadline_type: "QUALQUER" } })).status).toBe(422);
   });
 
+  it("valor da causa (083): UPDATE_CASE com case_value vai sozinho e com o trecho; null = não encontrado", async () => {
+    const { job, calls } = setup({ executor_create_proposal: { created: true, applied: true } });
+    const post = (data: Record<string, unknown>) => job("POST", "proposals", { type: "UPDATE_CASE", summary: "Valor da causa: R$ 15.000,00", data });
+    expect((await post({ case_value: 15000, case_value_evidence: "Petição inicial, p. 12" })).status).toBe(200);
+    const c = calls.find((x) => x.fn === "executor_create_proposal")!;
+    expect(c.args[4]).toEqual({ summary: "Valor da causa: R$ 15.000,00", data: { case_value: 15000, case_value_evidence: "Petição inicial, p. 12" } });
+    expect((await post({ case_value: null, case_value_evidence: "a petição inicial não está nos documentos" })).status).toBe(200);
+    // Sem o trecho, junto com outros campos, valor em texto, zero ou negativo, trecho sem valor: recusado aqui.
+    expect((await post({ case_value: 15000 })).status).toBe(422);
+    expect((await post({ case_value: 15000, case_value_evidence: "p. 12", title: "Outro título" })).status).toBe(422);
+    expect((await post({ case_value: "15.000,00", case_value_evidence: "p. 12" })).status).toBe(422);
+    expect((await post({ case_value: 0, case_value_evidence: "p. 12" })).status).toBe(422);
+    expect((await post({ case_value: -1, case_value_evidence: "p. 12" })).status).toBe(422);
+    expect((await post({ case_value_evidence: "p. 12" })).status).toBe(422);
+    // O UPDATE_CASE de sempre continua igual.
+    expect((await post({ title: "Caso do consignado" })).status).toBe(200);
+  });
+
   it("minuta: extensão e tipo precisam combinar; envio assinado no caminho do banco", async () => {
     const { job, storage } = setup({ executor_prepare_output: { document_id: JOB, document_version_id: THESIS, storage_object_name: "clients/c/documents/d/v/procuracao.pdf" } });
     expect((await job("POST", "outputs", { filename: "procuracao.pdf", mime_type: "text/plain", size: 10 })).status).toBe(422);

@@ -68,6 +68,11 @@ export async function updateProcessAction(input: unknown) {
   return runAction({ name: "processes.update", permission: "processes.edit", schema: updateProcessSchema, input, handler: service.updateProcess });
 }
 
+/** "Buscar na petição inicial" (083): pede ao agente o valor da causa do processo. */
+export async function requestCaseValueLookupAction(input: unknown) {
+  return runAction({ name: "processes.case_value_lookup", permission: "processes.edit", schema: processIdSchema, input, handler: (ctx, { id }) => service.requestCaseValueLookup(ctx, id) });
+}
+
 export async function removeProcessAction(input: unknown) {
   return runAction({ name: "processes.remove", permission: "processes.delete", schema: processIdSchema, input, handler: (ctx, { id }) => service.removeProcess(ctx, id) });
 }

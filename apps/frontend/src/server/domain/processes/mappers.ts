@@ -1,6 +1,6 @@
 import { ACTIVE_PROCESS_STATUSES, PROCESS_STATUSES, type ClientPole, type ProcessEventSource, type ProcessOrigin, type ProcessPhase, type ProcessStatus } from "@/lib/constants/status";
 import type { ID } from "@/types";
-import type { ProcessEventDTO, ProcessInternalDTO, ProcessListItem, ProcessPartnerDTO, ProcessPartyDTO, ProcessStatusCountDTO } from "./dto";
+import type { CaseValueLookup, CaseValueSource, ProcessEventDTO, ProcessInternalDTO, ProcessListItem, ProcessPartnerDTO, ProcessPartyDTO, ProcessStatusCountDTO } from "./dto";
 import type { AddPartyInput, CreatePartnerProcessInput, CreateProcessInput, PartyType, UpdatePartyInput, UpdateProcessInput } from "./schemas";
 
 /**
@@ -49,6 +49,11 @@ export interface ProcessRow {
   created_at: string;
   updated_at: string;
   legal_cases: CaseRefRow | CaseRefRow[] | null;
+  /** Origem do valor da causa (083): só na ficha interna, com o valor. */
+  case_value_source?: CaseValueSource | null;
+  case_value_note?: string | null;
+  case_value_set_at?: string | null;
+  case_value_lookup?: CaseValueLookup | null;
   /** Só na leitura interna. */
   responsible_user_id?: string | null;
   operational_due_at?: string | null;
@@ -196,6 +201,14 @@ export function internalProcessFromRows(row: ProcessRow, internalRow: ProcessInt
     notes: opt(internalRow?.notes),
     feeAmount: money(internalRow?.fee_amount),
     feePercentage: money(internalRow?.fee_percentage),
+    caseValueOrigin: canViewCaseValue && row.case_value_source !== undefined
+      ? {
+          source: opt(row.case_value_source),
+          note: opt(row.case_value_note),
+          setAt: opt(row.case_value_set_at),
+          lookup: opt(row.case_value_lookup),
+        }
+      : undefined,
   };
 }
 

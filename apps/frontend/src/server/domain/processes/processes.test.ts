@@ -180,6 +180,20 @@ describe("mapeamento banco → domínio", () => {
     expect(internalProcessFromRows(row(), null, true)).toMatchObject({ feeAmount: undefined, feePercentage: undefined });
   });
 
+  it("origem do valor da causa (083): só na ficha interna lida com a origem, e só com o valor da causa", () => {
+    const origem = { case_value_source: "DJEN" as const, case_value_note: "Publicação do DJEN de 20/11/2026", case_value_set_at: "2026-11-20T12:00:00Z", case_value_lookup: null };
+    expect(internalProcessFromRows(row(origem), null, true).caseValueOrigin).toEqual({
+      source: "DJEN", note: "Publicação do DJEN de 20/11/2026", setAt: "2026-11-20T12:00:00Z", lookup: undefined,
+    });
+    expect(internalProcessFromRows(row(origem), null, false).caseValueOrigin).toBeUndefined();
+    // Sem as colunas no SELECT (lista, exportação): sem origem.
+    expect(internalProcessFromRows(row(), null, true).caseValueOrigin).toBeUndefined();
+    expect(processColumns("INTERNAL", true, true)).toContain("case_value_lookup");
+    expect(processColumns("INTERNAL", true)).not.toContain("case_value_source");
+    expect(processColumns("INTERNAL", false, true)).not.toContain("case_value");
+    expect(processColumns("PARTNER", true, true)).not.toContain("case_value_source");
+  });
+
   it("status do banco = status do front (ARCHIVED é Arquivado, sem tradução)", () => {
     expect(internalProcessFromRows(row({ status: "ARCHIVED" }), null, true).status).toBe("ARCHIVED");
     expect(listItemFromRow(row({ status: "RECEIVED" }), { surface: "PARTNER", canViewCaseValue: false }).status).toBe("RECEIVED");

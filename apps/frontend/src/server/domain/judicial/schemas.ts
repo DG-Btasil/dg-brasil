@@ -33,6 +33,12 @@ export const settingsSchema = z.object({
   agentTimeoutHours: z.number().int().min(1, "De 1 a 72 horas.").max(72, "De 1 a 72 horas.").optional(),
 });
 
+/** Valor da causa automático (083): agente que lê a petição inicial e a rodada automática. */
+export const caseValueSettingsSchema = z.object({
+  agentId: zUuid().nullable().optional(),
+  autoLookup: z.boolean().optional(),
+});
+
 export const calendarDaySchema = z.object({
   court: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,15}$/, "Sigla do tribunal inválida (ex.: TJSP).").optional().or(z.literal("")),
   day: isoDate,

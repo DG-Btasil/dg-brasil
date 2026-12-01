@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { can } from "@/lib/permissions";
-import { isPartner, requireInternal, requirePermission, type ServiceContext } from "@/server/core/context";
+import { isPartner, requireInternal, requirePermission, requireRole, type ServiceContext } from "@/server/core/context";
 import { forbidden, notFound } from "@/server/core/errors";
 import { toPage, type Page } from "@/server/core/pagination";
 import { collectForExport, exportCsv, mapChunks, type ExportFileDTO } from "@/server/domain/exports/service";
@@ -215,13 +215,24 @@ export async function getProcess(ctx: ServiceContext, id: string): Promise<Proce
   requirePermission(ctx, "processes.view");
   const scope = scopeOf(ctx);
   const withCaseValue = canViewCaseValue(ctx);
-  const row = await repo.getProcess(ctx.db, id, repo.processColumns(scope, withCaseValue));
+  const row = await repo.getProcess(ctx.db, id, repo.processColumns(scope, withCaseValue, true));
   if (!row) throw notFound("Processo não encontrado.");
   const clientId = (Array.isArray(row.legal_cases) ? row.legal_cases[0] : row.legal_cases)?.client_id;
   if (clientId) await repo.recordDetailAccess(ctx.db, clientId, id);
   if (scope === "PARTNER") return { surface: "PARTNER", process: partnerProcessFromRow(row, withCaseValue) };
   const internal = await repo.getInternalDetails(ctx.db, id);
   return { surface: "INTERNAL", process: internalProcessFromRows(row, internal, withCaseValue) };
+}
+
+/**
+ * "Buscar na petição inicial" (083): o agente escolhido em DG Brasil →
+ * Integrações lê o valor da causa e ele entra direto no processo. ADMIN ou
+ * advogado; o banco recusa sem agente ou com uma busca já em andamento.
+ */
+export async function requestCaseValueLookup(ctx: ServiceContext, id: string): Promise<{ agentRunId: string }> {
+  requireRole(ctx, "ADMIN", "LAWYER");
+  const r = await repo.requestCaseValueLookup(ctx.db, id);
+  return { agentRunId: r.agent_run_id };
 }
 
 /**

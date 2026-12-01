@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { runAction } from "@/server/core/action";
 import {
-  calendarDaySchema, coverageSchema, createDeadlineSchema, decideSchema, idSchema, listPublicationsSchema, monitorActiveSchema,
+  calendarDaySchema, caseValueSettingsSchema, coverageSchema, createDeadlineSchema, decideSchema, idSchema, listPublicationsSchema, monitorActiveSchema,
   previewSchema, processIdSchema, processSyncSchema, saveMonitorSchema, settingsSchema, syncNowSchema,
 } from "./schemas";
 import * as service from "./service";
@@ -26,6 +26,12 @@ export async function getJudicialCaptureAlertAction() {
 }
 export async function saveJudicialSettingsAction(input: unknown) {
   return runAction({ name: "judicial.settings", permission: "settings.integrations.manage", schema: settingsSchema, input, handler: (ctx, v) => service.saveSettings(ctx, v) });
+}
+export async function getCaseValueSettingsAction() {
+  return runAction({ name: "judicial.case_value_settings", permission: "settings.integrations.view", schema: empty, input: {}, handler: (ctx) => service.getCaseValueSettings(ctx) });
+}
+export async function saveCaseValueSettingsAction(input: unknown) {
+  return runAction({ name: "judicial.case_value_settings_save", permission: "settings.integrations.manage", schema: caseValueSettingsSchema, input, handler: (ctx, v) => service.saveCaseValueSettings(ctx, v) });
 }
 export async function saveCourtCalendarDayAction(input: unknown) {
   return runAction({ name: "judicial.calendar_save", permission: "settings.integrations.manage", schema: calendarDaySchema, input, handler: (ctx, v) => service.saveCalendarDay(ctx, v) });
