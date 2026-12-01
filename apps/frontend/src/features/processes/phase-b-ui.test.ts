@@ -61,6 +61,9 @@ describe("lista de processos — URL e entrada da action", () => {
   it("CNJ/CPF digitado não vai para a URL; tribunal fora da lista é ignorado", () => {
     expect(processQueryToSearchParams({ ...DEFAULT_PROCESS_QUERY, search: "0001234-03" }).has("busca")).toBe(false);
     expect(processQueryFromSearchParams({ tribunal: "XYZ" }).court).toBe("");
+    // Ordem por valor da causa: na URL como "valor", do maior para o menor por padrão.
+    expect(processQueryFromSearchParams({ ordem: "valor" })).toMatchObject({ sort: "caseValue", direction: "desc" });
+    expect(processQueryToSearchParams({ ...DEFAULT_PROCESS_QUERY, sort: "caseValue", direction: "desc" }).get("ordem")).toBe("valor");
   });
   it("entrada passa no schema REAL do servidor", () => {
     const parsed = listProcessesSchema.parse(processQueryToInput({ ...DEFAULT_PROCESS_QUERY, phase: "PROCEEDINGS", court: "TJSP", origin: "INTEGRATION", caseOrigin: UUID_A }));

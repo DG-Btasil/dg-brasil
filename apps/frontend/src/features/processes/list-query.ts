@@ -43,7 +43,9 @@ export const DEFAULT_PROCESS_QUERY: ProcessListQuery = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEADLINE_PARAM: Record<ProcessDeadlineFilter, string> = { OVERDUE: "vencidos", NEXT_5_DAYS: "5dias" };
-const SORT_PARAM: Record<ProcessSortField, string> = { updatedAt: "atualizado", createdAt: "cadastro", title: "titulo", cnj: "cnj", distributionDate: "distribuicao" };
+const SORT_PARAM: Record<ProcessSortField, string> = {
+  updatedAt: "atualizado", createdAt: "cadastro", title: "titulo", cnj: "cnj", distributionDate: "distribuicao", caseValue: "valor",
+};
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const oneOf = <T extends string>(values: readonly T[], v: string): T | "" => ((values as readonly string[]).includes(v) ? (v as T) : "");
 const isUrlSafe = (s: string) => !/\d/.test(s);

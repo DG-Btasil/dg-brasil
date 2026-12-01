@@ -14,7 +14,7 @@ import { CaseValueBadge } from "./case-value-badge";
 import { CnjText } from "./cnj-text";
 import { ProcessOriginBadge } from "./process-origin-badge";
 
-export type ProcessSortField = "updatedAt" | "createdAt" | "title" | "cnj" | "distributionDate";
+export type ProcessSortField = "updatedAt" | "createdAt" | "title" | "cnj" | "distributionDate" | "caseValue";
 
 /** "TJSP · Ribeirão Preto/SP" */
 function courtLocation(p: Pick<ProcessListItem, "court" | "state">): string {
@@ -61,7 +61,7 @@ export function ProcessListTable({
           <Th>Fase</Th>
           <Th>Situação</Th>
           {internal && <Th>Próximo prazo</Th>}
-          {showCaseValue && <Th className="text-right">Valor da causa</Th>}
+          {showCaseValue && th("caseValue", "Valor da causa", "text-right")}
           {internal && <Th>Origem</Th>}
           {th("updatedAt", "Atualização")}
         </tr>
