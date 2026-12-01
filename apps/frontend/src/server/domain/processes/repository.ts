@@ -22,9 +22,25 @@ const BASE_COLUMNS =
 /** Só equipe interna. */
 const INTERNAL_COLUMNS = "responsible_user_id, operational_due_at, created_by";
 
-/** Monta o SELECT por superfície; o valor da causa só é lido quando o papel pode vê-lo. */
-export function processColumns(scope: "INTERNAL" | "PARTNER", withCaseValue: boolean): string {
-  return [BASE_COLUMNS, scope === "INTERNAL" ? INTERNAL_COLUMNS : null, withCaseValue ? "case_value" : null].filter(Boolean).join(", ");
+/** De onde veio o valor da causa e a busca automática (083). Só na ficha interna. */
+const CASE_VALUE_ORIGIN_COLUMNS = "case_value_source, case_value_note, case_value_set_at, case_value_lookup";
+
+/**
+ * Monta o SELECT por superfície; o valor da causa só é lido quando o papel pode vê-lo.
+ * `withCaseValueOrigin`: a ficha interna também lê a origem do valor (083).
+ */
+export function processColumns(scope: "INTERNAL" | "PARTNER", withCaseValue: boolean, withCaseValueOrigin = false): string {
+  return [
+    BASE_COLUMNS,
+    scope === "INTERNAL" ? INTERNAL_COLUMNS : null,
+    withCaseValue ? "case_value" : null,
+    scope === "INTERNAL" && withCaseValue && withCaseValueOrigin ? CASE_VALUE_ORIGIN_COLUMNS : null,
+  ].filter(Boolean).join(", ");
+}
+
+/** "Buscar na petição inicial" (083): pede o trabalho ao agente escolhido em Integrações. */
+export async function requestCaseValueLookup(db: SupabaseClient, id: string): Promise<{ agent_run_id: string }> {
+  return unwrap(await db.rpc("request_case_value_lookup", { p_process_id: id })) as { agent_run_id: string };
 }
 
 const PARTY_COLUMNS = "id, legal_process_id, party_type, name, document_number, client_id, created_at";

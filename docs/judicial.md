@@ -239,6 +239,59 @@ nunca é prazo direto.
 
 O agente local sugerido está em [mcp/pilotos/agentes/prazos-dg.md](mcp/pilotos/agentes/prazos-dg.md).
 
+## Valor da causa automático (083)
+
+Pedido da dona do escritório em 01/12/2026: o valor da causa entra sozinho no
+processo. A equipe pode editar; sem valor encontrado, a ficha avisa para
+preencher.
+
+**De onde vem (conferido em 01/12/2026):**
+- O DataJud público **não traz** o valor da causa.
+- O DJEN não tem campo de valor, só o texto da comunicação. Em 1.100
+  publicações de 27/11 (TJRJ, TRF1, TRF2, TRT1, TJMG, TJBA, TJPE), 2 traziam o
+  valor escrito. Por isso a fonte principal é a **petição inicial**, lida pelo
+  agente.
+
+**1. DJEN (sem agente).** Cada publicação nova de processo cadastrado é lida
+pelo banco (gatilho em `judicial_publications`, `private.case_value_from_text`):
+- **Aceita:** "Valor da causa: R$ 7.969,17", "Valor atribuído à causa: R$ …",
+  "valor da causa, de R$ …" e "Valor da Causa - 50000,00".
+- **Recusa:** "10,00% sobre o valor da causa", "retifique o valor da causa para
+  R$ …" (ainda não é o valor) e zero.
+- O valor encontrado **sempre atualiza** o processo, inclusive por cima do
+  digitado (decisão da dona). Publicação mais antiga que a que deu o valor
+  atual não volta o valor para trás.
+- Uma falha aqui nunca para a captura: vira aviso no log.
+- Ao aplicar a 083, as publicações já capturadas preenchem só os processos
+  **sem** valor.
+
+**2. Petição inicial (agente).** Em DG Brasil → Integrações → "Valor da causa
+automático", o ADMIN escolhe o agente:
+- A rodada (pg_cron `dg-valor-da-causa`, a cada 10 min) manda os processos com
+  CNJ, sem valor, não encerrados e ainda não procurados.
+  - No máximo 3 trabalhos abertos por vez, os mais novos primeiro. Uma
+    importação de 300 processos não enche a fila do computador.
+  - A rodada pode ser desligada; aí só o botão chama o agente.
+- **Botão "Buscar na petição inicial"** (ficha do processo, ADMIN ou advogado):
+  pede na hora, mesmo com valor.
+- **Pedido ao agente:** ler o valor escrito na inicial (ou na emenda que o
+  corrigiu), procurando nos documentos do caso e, se o computador tiver acesso,
+  na pasta do cliente no Drive. Não calcular nem estimar.
+- **Resposta do agente:** `propor` tipo `UPDATE_CASE`, dados `{case_value,
+  case_value_evidence}`, sem outros campos.
+  - `case_value` número: o valor **entra direto**, sem Revisões (segunda
+    exceção ao contrato, decidida em 01/12/2026; ver README).
+  - `case_value: null`: vira o aviso "não encontrado", com o motivo.
+  - Fora do trabalho que o processo espera (ou com outros campos), o banco
+    **recusa** a proposta. Não há caminho por Revisões.
+- Trabalho que termina sem resposta, falha ou é cancelado vira "não encontrado".
+
+**Na ficha do processo**, embaixo do valor: "Preenchido automaticamente pelo
+DJEN" ou "… pela petição inicial", com o trecho de onde saiu; "Informado no
+cadastro"; "O agente está procurando…"; ou, sem valor, "Não foi possível obter
+o valor automaticamente. Informe em 'Editar'", com o motivo. Quem edita o valor
+(tela, importação) o torna "Informado no cadastro" e limpa o aviso.
+
 ## Ciclo de conferência em dupla (antes de o DG Brasil virar a fonte única)
 
 O risco do sistema é o prazo (ROADMAP, "Onde o risco realmente mora"). Por um

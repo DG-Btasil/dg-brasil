@@ -4219,9 +4219,9 @@ await deve('manutenção (pg_cron): proposta aprovada vira prazo; execução fec
   await db.query(`select private.maintenance_tick()`)
   igual((await um(db, `select status from agent_runs where id = $1`, [ids.r040])).status, 'COMPLETED', 'fechou')
 })
-await deve('agendamentos do pg_cron registrados (manutenção a cada minuto; lembretes de prazo; importações diária [042]; DataJud a cada 20 min [043])', async () => {
+await deve('agendamentos do pg_cron registrados (manutenção a cada minuto; lembretes de prazo; importações diária [042]; DataJud a cada 20 min [043]; valor da causa a cada 10 min [083])', async () => {
   const j = await linhas(db, `select jobname, schedule from cron.job where jobname like 'dg-%' order by jobname`)
-  igual(j.map((x) => [x.jobname, x.schedule]), [['dg-expurgo-de-pedidos', '27 6 * * *'], ['dg-importacoes', '17 6 * * *'], ['dg-judicial', '*/5 * * * *'], ['dg-judicial-vigia', '*/15 * * * *'], ['dg-lembretes-de-prazo', '*/15 * * * *'], ['dg-limpeza-do-agendador', '43 6 * * *'], ['dg-limpeza-operacional', '37 6 * * *'], ['dg-manutencao', '* * * * *'], ['dg-vigia-da-plataforma', '30 11 * * 1-5']], 'jobs')
+  igual(j.map((x) => [x.jobname, x.schedule]), [['dg-expurgo-de-pedidos', '27 6 * * *'], ['dg-importacoes', '17 6 * * *'], ['dg-judicial', '*/5 * * * *'], ['dg-judicial-vigia', '*/15 * * * *'], ['dg-lembretes-de-prazo', '*/15 * * * *'], ['dg-limpeza-do-agendador', '43 6 * * *'], ['dg-limpeza-operacional', '37 6 * * *'], ['dg-manutencao', '* * * * *'], ['dg-valor-da-causa', '*/10 * * * *'], ['dg-vigia-da-plataforma', '30 11 * * 1-5']], 'jobs')
 })
 
 secao('Computador do escritório: interrupção, falha, devolução e queda [040]')
@@ -10262,6 +10262,210 @@ await deve('sem o parceiro, a importação segue como na 042: origem no escritó
   const c = await um(db, `select cl.origin_organization_id co, lc.origin_organization_id o, lc.partner_organization_id p
     from legal_processes lp join legal_cases lc on lc.id = lp.legal_case_id join clients cl on cl.id = lc.client_id where lp.cnj_number = $1`, [cnj042(86)])
   igual([c.co, c.o, c.p], [ids.owner, ids.owner, null], 'tudo do escritório')
+})
+
+// ═════════════════════════════ Valor da causa automático [083] ═══════════
+
+secao('Valor da causa automático: DJEN e petição inicial [083]')
+const v083 = {}
+// CNJs fictícios (TJRJ, 8.19, origem 0083) para os cenários da 083.
+const cnj083 = (n) => cnj(8300 + n, '2026', '8', '19', '0083')
+let seq083 = 0
+const pub083 = async (proc, cnjN, dia, texto) => (await um(db, `insert into judicial_publications (external_id, legal_process_id, cnj_number, court, available_on, content)
+  values ($1, $2, $3, 'TJRJ', $4, $5) returning id`, [String(83000 + ++seq083), proc, cnjN, dia, texto])).id
+const proc083 = (id) => um(db, `select case_value::text v, case_value_source src, case_value_note nota, case_value_lookup busca,
+  case_value_lookup_run_id run, case_value_publication_id pub, case_value_set_at is not null quando from legal_processes where id = $1`, [id])
+const novo083 = async (n, extra = '') => (await um(db, `insert into legal_processes (legal_case_id, cnj_number, title) values ($1, $2, $3) returning id`,
+  [j043.caso, cnj083(n), `Odete x Banco 083 ${n}${extra}`])).id
+const propor083 = (t, payload, chave = 'k-083-' + randomUUID().slice(0, 8)) =>
+  ex(`select private.executor_create_proposal($1, $2, $3, 'UPDATE_CASE', $4, $5) r`, [hA, t.run, t.reserva, JSON.stringify(payload), chave])
+// "Buscar na petição inicial" (Lucas, advogado) → trabalho reservado pelo computador do escritório.
+async function busca083(proc) {
+  const run = (await rpc043(ids.lucas, `select public.request_case_value_lookup($1) r`, [proc])).agent_run_id
+  const reserva = lease()
+  igual((await reservar040(hA, run, reserva)).claimed, true, 'trabalho reservado pelo computador do escritório')
+  return { run, reserva, proc }
+}
+
+// As verificações da 059 rodaram a 059 de novo (ela redefine a porta de proposta): a 083 vem depois dela, como no banco de verdade.
+await deve('cenário: a 083 roda de novo depois das verificações anteriores, sem erro (rodar duas vezes não quebra)', async () => {
+  await db.exec(await readFile(new URL('migrations/20261201000083_valor_da_causa_automatico.sql', raiz), 'utf8'))
+})
+await deve('leitura do texto: "Valor da causa: R$ …", "valor atribuído à causa", "valor da causa, de R$ …"; recusa porcentagem, pedido de correção, prazo e zero', async () => {
+  const ler = async (t) => (await um(db, `select private.case_value_from_text($1) r`, [t])).r
+  igual(await ler('PROCESSO 123 Valor da causa: R$ 7.969,17 Assunto: Empréstimo'), { amount: 7969.17, excerpt: 'Valor da causa: R$ 7.969,17' }, 'cabeçalho do PJe')
+  igual((await ler('VALOR DA CAUSA:  R$ 1.234.567,89')).amount, 1234567.89, 'maiúsculas e milhar')
+  igual((await ler('Valor atribuído à causa: R$ 15.000,00')).amount, 15000, 'valor atribuído à causa')
+  igual((await ler('honorários de 10% sobre o valor da causa, de R$ 6.540,10, atualizado')).amount, 6540.1, 'valor da causa, de R$')
+  igual((await ler('Valor da Causa - 50000,00')).amount, 50000, 'sem R$ e sem milhar')
+  igual([await ler('valor da causa de 10,00% sobre a condenação'), await ler('retifique o valor da causa para R$ 20.000,00'),
+    await ler('emende o valor da causa em 15 dias'), await ler('Valor da causa: R$ 0,00'), await ler('Sem menção a valor.'), await ler(null)],
+  [null, null, null, null, null, null], 'o que não é valor da causa')
+})
+await deve('origem do valor: processo cadastrado com valor nasce MANUAL; sem valor, sem origem; a pessoa não grava a origem nem a busca à mão', async () => {
+  v083.comValor = (await um(db, `insert into legal_processes (legal_case_id, cnj_number, title, case_value, case_value_source, case_value_lookup)
+    values ($1, $2, 'Com valor 083', 1000, 'DJEN', 'SEARCHING') returning id`, [j043.caso, cnj083(1)])).id
+  const a = await proc083(v083.comValor)
+  igual([a.v, a.src, a.busca, a.quando], ['1000.00', 'MANUAL', null, true], 'com valor')
+  v083.p1 = await novo083(2)
+  const b = await proc083(v083.p1)
+  igual([b.v, b.src, b.nota, b.busca, b.quando], [null, null, null, null, false], 'sem valor')
+  await como(ids.lucas, (tx) => tx.query(`update legal_processes set case_value_source = 'AGENT', case_value_note = 'x', case_value_lookup = 'NOT_FOUND' where id = $1`, [v083.p1]))
+  const c = await proc083(v083.p1)
+  igual([c.src, c.nota, c.busca], [null, null, null], 'sem mudar o valor, a origem não muda')
+})
+await deve('DJEN: publicação nova com "Valor da causa: R$ …" preenche o processo, com o trecho, a data e a publicação; a captura não muda', async () => {
+  const pub = v083.pub1 = await pub083(v083.p1, cnj083(2), '2026-11-20', 'Intimação. PROCESSO: 0000000-00 Valor da causa: R$ 7.969,17 Fica intimada a parte.')
+  const p = await proc083(v083.p1)
+  igual([p.v, p.src, p.busca, p.pub, p.quando], ['7969.17', 'DJEN', null, pub, true], 'processo')
+  igual(p.nota, 'Publicação do DJEN de 20/11/2026: "Valor da causa: R$ 7.969,17"', 'de onde saiu')
+  igual((await um(db, `select triage_status s from judicial_publications where id = $1`, [pub])).s, 'PENDING', 'a publicação segue para a triagem como sempre')
+  const au = await um(db, `select action, metadata -> 'fields' f from audit_events where entity_id = $1 order by created_at desc, id desc limit 1`, [v083.p1])
+  igual([au.action, au.f.includes('case_value')], ['PROCESS_UPDATED', true], 'auditoria: o valor mudou')
+  igual((await um(db, `select coalesce(current_setting('dg.case_value_auto', true), '') v`)).v, '', 'o sinal não vaza da transação')
+})
+await deve('DJEN: publicação sem valor não mexe; publicação mais ANTIGA não volta o valor para trás; mais nova atualiza', async () => {
+  await pub083(v083.p1, cnj083(2), '2026-11-25', 'Despacho: cite-se.')
+  igual((await proc083(v083.p1)).v, '7969.17', 'sem valor no texto')
+  await pub083(v083.p1, cnj083(2), '2026-11-10', 'Valor da causa: R$ 5.000,00')
+  igual((await proc083(v083.p1)).v, '7969.17', 'publicação antiga')
+  const nova = await pub083(v083.p1, cnj083(2), '2026-11-26', 'Decisão: corrijo de ofício. Valor atribuído à causa: R$ 8.100,00')
+  const p = await proc083(v083.p1)
+  igual([p.v, p.pub], ['8100.00', nova], 'publicação mais nova')
+})
+await deve('sempre atualiza: a pessoa edita (vira MANUAL, sem trecho) e a próxima publicação com valor passa por cima', async () => {
+  await como(ids.lucas, (tx) => tx.query(`update legal_processes set case_value = 9000 where id = $1`, [v083.p1]))
+  const a = await proc083(v083.p1)
+  igual([a.v, a.src, a.nota, a.pub], ['9000.00', 'MANUAL', null, null], 'editado')
+  await pub083(v083.p1, cnj083(2), '2026-11-01', 'Valor da causa: R$ 9.500,00')
+  const b = await proc083(v083.p1)
+  igual([b.v, b.src], ['9500.00', 'DJEN'], 'o DJEN atualiza o digitado (decisão de 01/12/2026)')
+})
+await deve('DJEN: publicação de processo excluído não é lida; publicação cancelada não é lida', async () => {
+  const ex083 = await novo083(3)
+  await db.query(`update legal_processes set deleted_at = now() where id = $1`, [ex083])
+  await pub083(ex083, cnj083(3), '2026-11-20', 'Valor da causa: R$ 1.000,00')
+  igual((await proc083(ex083)).v, null, 'excluído')
+  const pid = await novo083(4)
+  const pub = await pub083(pid, cnj083(4), '2026-11-20', 'Sem valor aqui.')
+  await db.query(`update judicial_publications set cancelled_at = now(), content = 'Valor da causa: R$ 3,00' where id = $1`, [pub])
+  igual(await um(db, `select private.case_value_from_publication($1) r`, [pub]), { r: false }, 'cancelada')
+})
+
+await deve('configuração: advogado lê (sem agente, com os números) e não salva; ADMIN escolhe o agente', async () => {
+  const s = await rpc043(ids.lucas, `select public.get_case_value_settings() r`)
+  igual([s.agent_id, s.auto_lookup, s.can_manage], [null, true, false], 'advogado lê')
+  igual(typeof s.processes.waiting, 'number', 'números')
+  await como(ids.lucas, (tx) => tx.query(`select public.save_case_value_settings($1)`, [JSON.stringify({ agent_id: ids.agente })])).then(
+    () => { throw new Error('advogado salvou') }, (e) => { if (!/Somente ADMIN/.test(e.message)) throw e })
+  await como(ids.lucas, (tx) => tx.query(`select public.request_case_value_lookup($1)`, [v083.p1])).then(
+    () => { throw new Error('buscou sem agente') }, (e) => { if (!/Escolha o agente/.test(e.message)) throw e })
+  igual(await um(db, `select private.case_value_kick() r`), { r: 0 }, 'sem agente, a rodada não pede nada')
+  await rpc043(ids.barbara, `select public.save_case_value_settings($1) r`, [JSON.stringify({ agent_id: ids.agente, auto_lookup: false })])
+  igual(await um(db, `select agent_id a, auto_lookup l, updated_by u from case_value_settings`), { a: ids.agente, l: false, u: ids.barbara }, 'salvo')
+  igual(await um(db, `select private.case_value_kick() r`), { r: 0 }, 'rodada desligada: só o botão')
+})
+await deve('botão "Buscar na petição inicial": trabalho do agente com o processo, o pedido diz o que fazer e que o valor ENTRA DIRETO; o processo fica "procurando"', async () => {
+  v083.p2 = await novo083(5)
+  const t = v083.t2 = await busca083(v083.p2)
+  const r = await um(db, `select agent_id, legal_case_id, legal_process_id, requested_by from agent_runs where id = $1`, [t.run])
+  igual([r.agent_id, r.legal_case_id, r.legal_process_id, r.requested_by], [ids.agente, j043.caso, v083.p2, ids.lucas], 'trabalho')
+  const i = await um(db, `select parameters p, request_text t from agent_run_inputs where agent_run_id = $1`, [t.run])
+  igual([i.p.kind, i.p.legal_process_id], ['CASE_VALUE', v083.p2], 'parâmetros')
+  igual([i.t.includes('Nosso cliente: Odete Integração.'), i.t.includes('encontre a PETIÇÃO INICIAL'), i.t.includes('NÃO calcule nem estime'),
+    i.t.includes('tipo UPDATE_CASE'), i.t.includes('o valor ENTRA DIRETO no cadastro do processo, sem revisão'), i.t.includes('case_value: null'),
+    i.t.includes('Valor hoje no cadastro')], [true, true, true, true, true, true, false], 'pedido')
+  const p = await proc083(v083.p2)
+  igual([p.busca, p.run], ['SEARCHING', t.run], 'procurando')
+  await como(ids.lucas, (tx) => tx.query(`select public.request_case_value_lookup($1)`, [v083.p2])).then(
+    () => { throw new Error('dois pedidos ao mesmo tempo') }, (e) => { if (!/já está procurando/.test(e.message)) throw e })
+})
+await deveFalhar('resposta com outros campos junto (título do caso) é recusada', async () =>
+  propor083(v083.t2, { summary: 'Valor da causa: R$ 12.000,00', data: { case_value: 12000, case_value_evidence: 'Petição inicial, p. 9', title: 'Outro título' } }),
+/Valor da causa vai sozinho/)
+await deveFalhar('resposta sem o trecho (case_value_evidence) é recusada', async () =>
+  propor083(v083.t2, { summary: 'Valor da causa: R$ 12.000,00', data: { case_value: 12000 } }), /case_value_evidence é obrigatório/)
+await deveFalhar('valor em texto ("12.000,00") é recusado: tem de ser número', async () =>
+  propor083(v083.t2, { summary: 'Valor da causa: R$ 12.000,00', data: { case_value: '12.000,00', case_value_evidence: 'p. 9' } }), /precisa ser número/)
+await deve('resposta do agente: valor entra direto (sem Revisões), proposta APPLIED, processo com origem AGENT e o trecho; repetir não duplica', async () => {
+  const t = v083.t2
+  const r = await propor083(t, { summary: 'Valor da causa: R$ 12.345,67', data: { case_value: 12345.67, case_value_evidence: 'Petição inicial, p. 9: Dá-se à causa o valor de R$ 12.345,67' } }, 'k-083-direto')
+  igual([r.created, r.applied], [true, true], 'criada e já aplicada')
+  const ap = await um(db, `select status, requires_human_review rev, applied_entity_type ent, applied_entity_id id, legal_process_id proc from agent_proposals where id = $1`, [r.proposal_id])
+  igual([ap.status, ap.rev, ap.ent, ap.id, ap.proc], ['APPLIED', false, 'legal_processes', v083.p2, v083.p2], 'proposta')
+  igual((await um(db, `select count(*)::int n from reviews where agent_proposal_id = $1`, [r.proposal_id])).n, 0, 'sem revisão')
+  const p = await proc083(v083.p2)
+  igual([p.v, p.src, p.busca, p.run, p.nota], ['12345.67', 'AGENT', null, null, 'Petição inicial (agente): Petição inicial, p. 9: Dá-se à causa o valor de R$ 12.345,67'], 'processo')
+  const au = await um(db, `select actor_type, agent_run_id, metadata m from audit_events where action = 'AGENT_PROPOSAL_EFFECT' and entity_id = $1`, [v083.p2])
+  igual([au.actor_type, au.agent_run_id, au.m.direct, au.m.proposal_type], ['AGENT', t.run, true, 'UPDATE_CASE'], 'auditoria')
+  const ev = await linhas(db, `select message m from agent_run_events where agent_run_id = $1 and kind = 'OUTPUT' order by id`, [t.run])
+  igual(ev.map((x) => x.m), ['Valor da causa lançado direto no processo, sem revisão: R$ 12.345,67', 'Proposta: Valor da causa: R$ 12.345,67'], 'linha do tempo')
+})
+await deve('repetir a mesma resposta devolve a mesma proposta; outra resposta depois é recusada (o processo não espera mais)', async () => {
+  const t = v083.t2
+  const r = await propor083(t, { summary: 'Valor da causa: R$ 12.345,67', data: { case_value: 12345.67, case_value_evidence: 'Petição inicial, p. 9: Dá-se à causa o valor de R$ 12.345,67' } }, 'k-083-direto')
+  igual([r.created, r.applied], [false, true], 'a mesma, já aplicada')
+  await propor083(t, { summary: 'Valor da causa: R$ 1,00', data: { case_value: 1, case_value_evidence: 'outra' } }).then(
+    () => { throw new Error('segunda resposta aceita') }, (e) => { if (!/não é o pedido de valor da causa em aberto/.test(e.message)) throw e })
+  igual((await ex(`select private.executor_complete($1, $2, $3) r`, [hA, t.run, t.reserva])).status, 'COMPLETED', 'trabalho concluído')
+  igual((await proc083(v083.p2)).v, '12345.67', 'concluir não mexe no valor')
+})
+await deve('UPDATE_CASE com case_value fora do trabalho do valor da causa é recusado (não vai para Revisões)', async () => {
+  const t = await busca083(await novo083(6))
+  const outro = (await um(db, `select private.request_agent_run($1, $2, $3, 'Tarefa avulsa 083', '{}', 'EXECUTE', $4) r`, [ids.agente, j043.caso, v083.p1, ids.lucas])).r
+  const reserva = lease()
+  await reservar040(hA, outro, reserva)
+  await propor083({ run: outro, reserva }, { summary: 'Valor da causa: R$ 5,00', data: { case_value: 5, case_value_evidence: 'x' } }).then(
+    () => { throw new Error('aceito fora do trabalho') }, (e) => { if (!/não é o pedido de valor da causa em aberto/.test(e.message)) throw e })
+  igual((await um(db, `select count(*)::int n from agent_proposals where agent_run_id = $1`, [outro])).n, 0, 'nada gravado')
+  v083.t3 = t
+})
+await deve('agente não achou (case_value null): o processo fica com o aviso NOT_FOUND e o motivo', async () => {
+  const t = v083.t3
+  const r = await propor083(t, { summary: 'Valor da causa não encontrado', data: { case_value: null, case_value_evidence: 'a petição inicial não está nos documentos do caso' } })
+  igual([r.created, r.applied], [true, true], 'aplicada')
+  const p = await proc083(t.proc)
+  igual([p.v, p.src, p.busca, p.run, p.nota], [null, null, 'NOT_FOUND', null, 'Não encontrado na petição inicial: a petição inicial não está nos documentos do caso'], 'aviso')
+})
+await deve('trabalho que termina sem resposta (ou cancelado) vira NOT_FOUND; a pessoa digita e o aviso some', async () => {
+  const t = await busca083(await novo083(7))
+  igual((await ex(`select private.executor_complete($1, $2, $3) r`, [hA, t.run, t.reserva])).status, 'COMPLETED', 'concluído sem proposta')
+  const p = await proc083(t.proc)
+  igual([p.busca, p.run, p.nota], ['NOT_FOUND', null, 'O agente terminou sem informar o valor da causa.'], 'sem resposta')
+  await como(ids.lucas, (tx) => tx.query(`update legal_processes set case_value = 4321 where id = $1`, [t.proc]))
+  const q = await proc083(t.proc)
+  igual([q.v, q.src, q.busca, q.nota], ['4321.00', 'MANUAL', null, null], 'digitado')
+})
+await deve('rodada automática: no máximo 3 trabalhos abertos; os mais novos primeiro; processo sem CNJ, encerrado ou já procurado fica de fora', async () => {
+  await rpc043(ids.barbara, `select public.save_case_value_settings($1) r`, [JSON.stringify({ auto_lookup: true })])
+  const abertos = async () => (await um(db, `select count(*)::int n from legal_processes lp join agent_runs ar on ar.id = lp.case_value_lookup_run_id
+    where lp.case_value_lookup = 'SEARCHING' and ar.status in ('QUEUED', 'RUNNING', 'WAITING_HUMAN')`)).n
+  const antes = await abertos()
+  const novos = [await novo083(8), await novo083(9), await novo083(10), await novo083(11)]
+  const semCnj = (await um(db, `insert into legal_processes (legal_case_id, title) values ($1, 'Sem CNJ 083') returning id`, [j043.caso])).id
+  const n = (await um(db, `select private.case_value_kick() r`)).r
+  igual([n, await abertos()], [Math.max(3 - antes, 0), Math.max(antes, 3)], 'até 3 abertos')
+  if (antes === 0) igual((await linhas(db, `select case_value_lookup b from legal_processes where id = any ($1) order by created_at`, [novos])).map((x) => x.b),
+    [null, 'SEARCHING', 'SEARCHING', 'SEARCHING'], 'os mais novos primeiro')
+  igual((await proc083(semCnj)).busca, null, 'sem CNJ fica de fora')
+  igual((await um(db, `select private.case_value_kick() r`)).r, 0, 'cheio: a rodada seguinte não pede mais')
+})
+await deve('catálogo [083]: funções com search_path fixo e definer; usuário logado só nas três da tela; dg_worker só na porta de proposta; a tabela de configuração é fechada', async () => {
+  const r = await linhas(db, `select n.nspname || '.' || p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg, p.prosecdef def,
+      has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('service_role', p.oid, 'execute') srv,
+      has_function_privilege('authenticated', p.oid, 'execute') usr, has_function_privilege('dg_worker', p.oid, 'execute') wrk
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname = any ($1) order by 1`,
+    [['legal_processes_case_value_origin', 'case_value_brl', 'case_value_from_text', 'case_value_from_publication', 'judicial_publications_case_value',
+      'case_value_request_lookup', 'case_value_kick', 'agent_runs_case_value_finished', 'case_value_direct_check', 'case_value_direct_apply',
+      'worker_create_proposal', 'get_case_value_settings', 'save_case_value_settings', 'request_case_value_lookup']])
+  igual(r.length, 14, 'uma versão de cada função')
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.anon || x.srv).map((x) => x.f), [], 'search_path, sem anon nem service_role')
+  igual(r.filter((x) => x.usr).map((x) => x.f), ['private.get_case_value_settings', 'private.request_case_value_lookup', 'private.save_case_value_settings'], 'usuário logado: só as da tela')
+  igual(r.filter((x) => x.wrk).map((x) => x.f), ['private.worker_create_proposal'], 'dg_worker: só a porta de proposta')
+  await como(ids.barbara, (tx) => tx.query(`select * from case_value_settings`)).then(
+    () => { throw new Error('tabela aberta') }, (e) => { if (!/permission denied/.test(e.message)) throw e })
+  await db.query(`update case_value_settings set agent_id = null where id`)
 })
 
 // ═════════════════════════════ fim ═══════════════════════════════════════

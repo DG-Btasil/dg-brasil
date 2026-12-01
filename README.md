@@ -146,6 +146,20 @@ sozinha, e só quando:
 - a opção "Prazo entra direto na agenda" está ligada em DG Brasil →
   Integrações (desligada, volta a valer a regra geral).
 
+**Segunda exceção, decidida pela dona do escritório em 01/12/2026: o valor da
+causa** (migration 083, [docs/judicial.md](docs/judicial.md), "Valor da causa
+automático"). O valor da causa que o agente lê na petição inicial entra no
+cadastro do processo sem revisão humana, só quando:
+
+- a proposta é `UPDATE_CASE` só com `case_value` e o trecho
+  (`case_value_evidence`), e vem do trabalho que o próprio processo está
+  esperando (o banco confere o vínculo, não o texto do pedido);
+- o valor é número positivo (ou null, que vira o aviso "não encontrado").
+
+Fora disso o banco recusa a proposta. O valor é dado jurídico (não é honorário
+nem entra em divisão), e a equipe pode editá-lo a qualquer momento. O valor
+lido no texto das publicações do DJEN entra pelo banco, sem agente.
+
 "Sem prazo", minutas, análises e todas as outras propostas continuam presas à
 revisão. Não crie outra exceção sem decisão expressa da dona, registrada aqui.
 

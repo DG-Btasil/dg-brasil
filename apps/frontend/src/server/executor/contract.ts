@@ -115,7 +115,17 @@ export const PROPOSAL_DATA = {
     title: z.string().min(3).max(200).optional(),
     summary: z.string().max(8000).optional(),
     status: z.enum(CASE_STATUS_FOR_AGENT).optional(),
-  }).strict().refine((p) => Object.values(p).some((v) => v !== undefined), "informe ao menos um campo"),
+    /**
+     * Valor da causa lido na petição inicial (083), só no trabalho "valor da causa" do processo:
+     * número em reais, ou null para "não encontrado". Vai sozinho, com o trecho em `case_value_evidence`.
+     */
+    case_value: z.number().positive().lt(1_000_000_000_000).nullable().optional(),
+    case_value_evidence: z.string().trim().min(3).max(500).optional(),
+  }).strict()
+    .refine((p) => Object.values(p).some((v) => v !== undefined), "informe ao menos um campo")
+    .refine((p) => p.case_value === undefined || (p.case_value_evidence !== undefined && p.title === undefined && p.summary === undefined && p.status === undefined),
+      "o valor da causa vai sozinho, com o trecho em case_value_evidence")
+    .refine((p) => p.case_value_evidence === undefined || p.case_value !== undefined, "case_value_evidence só acompanha case_value"),
   CREATE_PROCESS: z.object({
     cnj_number: z.string().regex(/^[0-9]{20}$/, "CNJ só com os 20 dígitos").optional(),
     court: z.string().max(200).optional(),

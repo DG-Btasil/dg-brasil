@@ -25,6 +25,7 @@ import { useToast } from "@/store/ui-store";
 import { datajudSummaryDot } from "../capture-dots";
 import { CALENDAR_HELP, RUN_SCOPE_LABEL, RUN_STATUS_LABEL, RUN_STATUS_TONE, runSummary, weekendName } from "../labels";
 import { JudicialCaptureCallout } from "./judicial-capture-alert";
+import { CaseValueSettingsPanel } from "./case-value-settings-panel";
 import { CoverageDialog } from "./coverage-dialog";
 import { MonitorStatus, type MonitorCaptureContext } from "./monitor-status";
 
@@ -129,6 +130,8 @@ export function JudicialSettingsPanel() {
           {d.canManage && <SettingsForm overview={d} onSaved={reload} />}
         </PanelBody>
       </Panel>
+
+      <CaseValueSettingsPanel agents={d.agents} />
 
       <Panel>
         <PanelHeader

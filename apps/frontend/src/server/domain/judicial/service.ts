@@ -9,12 +9,12 @@ import { DatajudClient } from "@/server/integrations/judicial/datajud";
 import { DjenClient } from "@/server/integrations/judicial/djen";
 import { JUDICIAL_DB_FUNCTIONS, runJudicialSync, type JudicialDbFunction, type JudicialSyncDeps } from "@/server/integrations/judicial/sync";
 import type {
-  CoverageDayDTO, DeadlineCountDTO, JudicialCaptureAlertDTO, JudicialOverviewDTO, JudicialPublicationDetailDTO, JudicialSyncNowDTO,
+  CaseValueSettingsDTO, CoverageDayDTO, DeadlineCountDTO, JudicialCaptureAlertDTO, JudicialOverviewDTO, JudicialPublicationDetailDTO, JudicialSyncNowDTO,
   MyJudicialMonitorsDTO, ProcessJudicialStatusDTO, PublicationPageDTO,
 } from "./dto";
 import type { z } from "zod";
 import type {
-  calendarDaySchema, coverageSchema, createDeadlineSchema, decideSchema, listPublicationsSchema, previewSchema,
+  calendarDaySchema, caseValueSettingsSchema, coverageSchema, createDeadlineSchema, decideSchema, listPublicationsSchema, previewSchema,
   saveMonitorSchema, settingsSchema,
 } from "./schemas";
 
@@ -75,6 +75,21 @@ export async function saveSettings(ctx: ServiceContext, v: z.infer<typeof settin
   if (v.deadlineAutoTask !== undefined) p.deadline_auto_task = v.deadlineAutoTask;
   if (v.agentTimeoutHours !== undefined) p.agent_timeout_hours = v.agentTimeoutHours;
   return rpc<{ ok: boolean }>(ctx.db, "save_judicial_settings", { p_settings: p });
+}
+
+/** Valor da causa automático (083): ADMIN e advogado leem. */
+export async function getCaseValueSettings(ctx: ServiceContext): Promise<CaseValueSettingsDTO> {
+  requireRole(ctx, "ADMIN", "LAWYER");
+  return camel<CaseValueSettingsDTO>(await rpc(ctx.db, "get_case_value_settings"));
+}
+
+/** Só ADMIN escolhe o agente e liga ou desliga a rodada. Chave ausente não muda. */
+export async function saveCaseValueSettings(ctx: ServiceContext, v: z.infer<typeof caseValueSettingsSchema>) {
+  requireRole(ctx, "ADMIN");
+  const p: Record<string, unknown> = {};
+  if (v.agentId !== undefined) p.agent_id = v.agentId;
+  if (v.autoLookup !== undefined) p.auto_lookup = v.autoLookup;
+  return rpc<{ ok: boolean }>(ctx.db, "save_case_value_settings", { p_settings: p });
 }
 
 export async function saveCalendarDay(ctx: ServiceContext, v: z.infer<typeof calendarDaySchema>) {

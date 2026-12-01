@@ -14,6 +14,7 @@ import type { ProcessInternalDTO, ProcessPartyDTO } from "@/server/domain/proces
 import { usePermission } from "@/features/auth/hooks";
 import { ProcessJudicialCard } from "@/features/judicial/components/process-judicial-card";
 import { PARTY_TYPE_LABEL } from "../../party-input";
+import { CaseValueField } from "../case-value-field";
 import { CnjText } from "../cnj-text";
 import { PartyDialog } from "../party-dialog";
 
@@ -90,7 +91,7 @@ export function OverviewTab({
                   ),
                 },
                 { label: "Responsável", value: responsibleName },
-                ...(showValue ? [{ label: "Valor da causa", value: <span className="tabular">{formatCurrency(p.caseValue)}</span> }] : []),
+                ...(showValue ? [{ label: "Valor da causa", value: <CaseValueField process={p} /> }] : []),
               ]}
             />
           </PanelBody>

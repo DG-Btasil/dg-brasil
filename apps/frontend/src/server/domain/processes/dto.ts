@@ -95,6 +95,21 @@ export interface ProcessInternalDTO extends ProcessBase {
   feeAmount?: number;
   /** Honorários de êxito, em % do proveito (interno). */
   feePercentage?: number;
+  /** De onde veio o valor da causa e a busca automática (083). Só com `processes.caseValue.view`. */
+  caseValueOrigin?: CaseValueOriginDTO;
+}
+
+/** MANUAL: digitado ou importado; DJEN: lido de publicação; AGENT: lido da petição inicial pelo agente. */
+export type CaseValueSource = "MANUAL" | "DJEN" | "AGENT";
+/** SEARCHING: o agente está procurando na petição inicial; NOT_FOUND: a equipe preenche. */
+export type CaseValueLookup = "SEARCHING" | "NOT_FOUND";
+
+export interface CaseValueOriginDTO {
+  source?: CaseValueSource;
+  /** Trecho de onde o valor saiu, ou por que não foi encontrado. */
+  note?: string;
+  setAt?: ISODateTime;
+  lookup?: CaseValueLookup;
 }
 
 /** Ficha do processo no Portal do Parceiro: só dados processuais. */
