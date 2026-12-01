@@ -101,8 +101,8 @@ export interface ProcessInternalDTO extends ProcessBase {
   caseValueOrigin?: CaseValueOriginDTO;
 }
 
-/** MANUAL: digitado ou importado; DJEN: lido de publicação; AGENT: lido da petição inicial pelo agente. */
-export type CaseValueSource = "MANUAL" | "DJEN" | "AGENT";
+/** MANUAL: digitado ou importado; DJEN: lido de publicação; DRIVE: petição inicial no Google Drive (085); AGENT: petição inicial lida pelo agente. */
+export type CaseValueSource = "MANUAL" | "DJEN" | "DRIVE" | "AGENT";
 /** SEARCHING: o agente está procurando na petição inicial; NOT_FOUND: a equipe preenche. */
 export type CaseValueLookup = "SEARCHING" | "NOT_FOUND";
 

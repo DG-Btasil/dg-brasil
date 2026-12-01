@@ -335,6 +335,43 @@ Quem digita o valor à mão depois da conferência volta ao lápis (a conferênc
 some). Na captura diária, publicação com o mesmo valor confirma o digitado, e
 publicação mais antiga que a edição à mão não passa por cima dela.
 
+## Petição inicial no Google Drive (085)
+
+Pedido da dona em 01/12/2026: ler o valor da causa na petição inicial que já
+está na pasta do cliente, no Google Drive do DG Brasil (o da nuvem, ligado em
+Configurações → Integrações → Google Drive), sem depender do agente.
+
+**Ordem da conferência:**
+1. DJEN, pelo número do processo.
+2. Petição inicial no Drive, lida pelo próprio servidor.
+3. O agente, só se escolhido, para o que nenhum dos dois resolver.
+
+**Como o servidor acha a petição** (`server/integrations/google-drive/initial-petition.ts` e `petition-reader.ts`):
+- **Pasta:** a ligada ao cliente do processo. Só pasta **dentro** da DG BRASIL,
+  a mesma regra da sincronização. Nada é gravado no Drive.
+- **Arquivos:** até 3 níveis de subpasta. Valem os que têm "inicial", "petição
+  inicial" ou "PI" no nome. Réplica, contestação, procuração e contrato ficam de
+  fora. "Emenda" vale mais que a inicial (pode ter corrigido o valor). Os mais
+  novos primeiro, até 8 lidos por processo.
+- **Formatos:** PDF com texto (biblioteca `unpdf`), Word `.docx` (`jszip`) e
+  Google Docs (exportado como texto). Não são lidos: PDF escaneado (sem texto),
+  `.doc` antigo e arquivo acima de 25 MB.
+- **Valor:** a última frase de fechamento ("Dá-se à causa o valor de R$ …",
+  "Atribui-se à presente demanda… o valor de R$ …", "Dá-se ao feito…"); sem ela,
+  "Valor da causa: R$ …".
+- **Cliente com mais de um processo:** só vale a petição que cita o réu deste
+  processo (parte contrária ou título), no nome do arquivo ou no texto. Sem como
+  saber qual é, o processo fica para o agente ou com o aviso.
+
+**O que mais muda:**
+- Origem nova: `DRIVE`, "Lido da petição inicial no Google Drive", com o nome
+  do arquivo e o trecho.
+- Processo sem número CNJ também é conferido, só pelo Drive.
+- A rodada automática ("Procurar sozinho nos processos sem valor") não precisa
+  mais de agente.
+- Quando nada é encontrado, a ficha diz o que foi procurado (por exemplo, "O
+  DJEN não informa o valor; no Drive, não há petição inicial…").
+
 ## Ciclo de conferência em dupla (antes de o DG Brasil virar a fonte única)
 
 O risco do sistema é o prazo (ROADMAP, "Onde o risco realmente mora"). Por um

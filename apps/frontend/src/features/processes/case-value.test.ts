@@ -43,6 +43,10 @@ describe("conferência do valor da causa na ficha (084)", () => {
     expect(caseValueCheckToast({ result: "CONFIRMED" }).title).toBe("Valor conferido no DJEN");
     expect(caseValueCheckToast({ result: "CORRECTED", case_value: 9500, previous: 950000 }).description).toBe(`Era ${formatCurrency(950000)}; agora ${formatCurrency(9500)}.`);
     expect(caseValueCheckToast({ result: "AGENT" }).tone).toBe("info");
-    expect(caseValueCheckToast({ result: "PENDING" }).title).toBe("O DJEN não respondeu agora");
+    expect(caseValueCheckToast({ result: "PENDING" }).title).toBe("O DJEN ou o Drive não respondeu agora");
+    // 085: de onde veio o valor (DJEN ou a petição inicial no Drive) e o que foi procurado quando nada foi achado.
+    expect(caseValueCheckToast({ result: "CONFIRMED", source: "DRIVE" }).title).toBe("Valor conferido pela petição inicial (Drive)");
+    expect(caseValueCheckToast({ result: "NOT_FOUND", note: "O DJEN não informa o valor; o cliente não tem pasta ligada no Google Drive." }).description)
+      .toBe("O DJEN não informa o valor; o cliente não tem pasta ligada no Google Drive.");
   });
 });

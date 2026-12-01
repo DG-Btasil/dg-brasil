@@ -10644,6 +10644,88 @@ await deve('catálogo [084]: a leitura das publicações continua fechada (defin
   igual([r.cfg.includes('search_path='), r.def, r.usr, r.wrk, r.anon], [true, true, false, false, false], 'permissões')
 })
 
+// ═════════════════════════════ Valor da causa pelo Drive [085] ═══════════
+
+secao('Valor da causa pela petição inicial no Google Drive [085]')
+const d085 = {}
+const rodar085 = async () => db.exec(await readFile(new URL('migrations/20261201000085_valor_da_causa_pelo_drive.sql', raiz), 'utf8'))
+const aplicar085 = (proc, found, erro = null, nota = null) =>
+  ex(`select private.case_value_check_apply($1, $2, $3, $4) r`, [proc, found === null ? null : JSON.stringify(found), erro, nota])
+// A seção [084] rodou a 084 de novo: a 085 vem depois dela, como no banco de verdade.
+await deve('cenário: a 085 roda depois da 084, sem erro; a porta antiga do DJEN (084) sai', async () => {
+  await rodar085()
+  igual((await um(db, `select to_regprocedure('private.case_value_check_djen(uuid, jsonb, text)') is null r`)).r, true, 'porta antiga removida')
+  // Cliente novo, com pasta no Drive e dois processos (um banco em cada).
+  const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '11144477735', $1) returning id`, [ids.owner])).id
+  await db.query(`insert into individual_client_details (client_id, full_name) values ($1, 'Zelia Drive Teste')`, [cli])
+  d085.caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, assigned_lawyer_id)
+    values ($1, $2, 'Caso Drive 085', 'IN_PROGRESS', $3, $3, $4) returning id`, [cli, ids.banking, ids.owner, ids.lucas])).id
+  await db.query(`insert into external_folder_links (client_id, external_folder_id, folder_name_snapshot) values ($1, 'pastaZeliaDrive085', 'ZELIA DRIVE TESTE')`, [cli])
+  d085.pan = (await um(db, `insert into legal_processes (legal_case_id, cnj_number, title, adverse_party_summary) values ($1, $2, 'Zelia x Pan', 'BANCO PAN S.A.') returning id`,
+    [d085.caso, cnj(8501, '2026', '8', '19', '0085')])).id
+  d085.semCnj = (await um(db, `insert into legal_processes (legal_case_id, title, adverse_party_summary) values ($1, 'Zelia x Bradesco', 'BANCO BRADESCO S.A.') returning id`, [d085.caso])).id
+})
+await deve('o servidor recebe, por processo, a pasta do cliente no Drive, o réu, o título, o nome do cliente e quantos processos ele tem', async () => {
+  const t = await ex(`select private.case_value_check_target($1) r`, [d085.pan])
+  igual([t.drive_folder_id, t.adverse_party, t.title, t.client_name, t.siblings, t.cnj], ['pastaZeliaDrive085', 'BANCO PAN S.A.', 'Zelia x Pan', 'Zelia Drive Teste', 2, cnj(8501, '2026', '8', '19', '0085')], 'dados')
+})
+await deve('botão: processo SEM CNJ, mas com pasta no Drive, pode ser conferido; sem CNJ e sem pasta, não', async () => {
+  igual((await rpc043(ids.lucas, `select public.request_case_value_check($1) r`, [d085.semCnj])).legal_process_id, d085.semCnj, 'aceito')
+  igual((await ex(`select private.case_value_check_due(200) r`, [])).some((x) => x.legal_process_id === d085.semCnj && x.drive_folder_id === 'pastaZeliaDrive085'), true, 'na fila, com a pasta')
+  const sem = (await um(db, `insert into legal_processes (legal_case_id, title) values ($1, 'Sem nada 085') returning id`, [j043.caso])).id
+  await db.query(`update external_folder_links set unlinked_at = now() where client_id = (select client_id from legal_cases where id = $1)`, [j043.caso])
+  await como(ids.lucas, (tx) => tx.query(`select public.request_case_value_check($1)`, [sem])).then(
+    () => { throw new Error('conferiu sem CNJ e sem pasta') }, (e) => { if (!/sem pasta do cliente no Drive/.test(e.message)) throw e })
+})
+await deve('petição inicial no Drive com valor DIFERENTE: corrigido, origem DRIVE, com o nome do arquivo e o trecho', async () => {
+  await digitar084(d085.semCnj, 50000)
+  await rpc043(ids.lucas, `select public.request_case_value_check($1) r`, [d085.semCnj])
+  const r = await aplicar085(d085.semCnj, { source: 'DRIVE', amount: 12000, excerpt: 'Dá-se à causa o valor de R$ 12.000,00', file_name: 'INICIAL - BRADESCO.docx' })
+  igual([r.result, r.source, r.case_value, r.previous], ['CORRECTED', 'DRIVE', 12000, 50000], 'resposta')
+  const p = await um(db, `select case_value::text v, case_value_source src, case_value_check st, case_value_previous::text antes, case_value_note nota from legal_processes where id = $1`, [d085.semCnj])
+  igual([p.v, p.src, p.st, p.antes], ['12000.00', 'DRIVE', 'CORRECTED', '50000.00'], 'corrigido')
+  igual(p.nota, 'Petição inicial no Google Drive ("INICIAL - BRADESCO.docx"): "Dá-se à causa o valor de R$ 12.000,00"', 'de onde saiu')
+})
+await deve('nada encontrado (DJEN e Drive): sem agente, "não foi possível conferir" com o que foi procurado; falha passageira continua na fila', async () => {
+  await rpc043(ids.lucas, `select public.request_case_value_check($1) r`, [d085.pan])
+  igual((await aplicar085(d085.pan, null, 'Drive respondeu 503')).result, 'PENDING', 'falha passageira')
+  const r = await aplicar085(d085.pan, null, null, 'O DJEN não informa o valor; Drive: não há petição inicial na pasta do cliente.')
+  igual(r.result, 'NOT_FOUND', 'sem agente')
+  igual((await um(db, `select case_value_check_note n from legal_processes where id = $1`, [d085.pan])).n,
+    'O DJEN não informa o valor; Drive: não há petição inicial na pasta do cliente.', 'motivo')
+})
+await deve('origem só aceita MANUAL, DJEN, DRIVE e AGENT', async () => {
+  // Sem o sinal das funções do valor da causa, o gatilho devolve a origem antiga: aqui o sinal liga para testar a regra da coluna.
+  await db.exec(`select set_config('dg.case_value_auto', 'on', false)`)
+  try {
+    await db.query(`update legal_processes set case_value_source = 'OUTRA' where id = $1`, [d085.pan]).then(
+      () => { throw new Error('origem inválida aceita') }, (e) => { if (!/case_value_source_check/.test(e.message)) throw e })
+    await db.query(`update legal_processes set case_value_source = 'DRIVE' where id = $1`, [d085.pan])
+  } finally {
+    await db.exec(`select set_config('dg.case_value_auto', '', false)`)
+  }
+})
+await deve('rodada automática: processo sem valor entra na fila SEM agente (DJEN e Drive bastam); sem CNJ e sem pasta fica de fora', async () => {
+  await db.query(`update case_value_settings set agent_id = null, auto_lookup = true where id`)
+  const vazio = (await um(db, `insert into legal_processes (legal_case_id, title, adverse_party_summary) values ($1, 'Zelia x Itau', 'ITAU UNIBANCO S.A.') returning id`, [d085.caso])).id
+  const semNada = (await um(db, `insert into legal_processes (legal_case_id, title) values ($1, 'Sem nada 085 b') returning id`, [j043.caso])).id
+  await um(db, `select private.case_value_kick() r`)
+  const st = async (id) => (await um(db, `select case_value_check s from legal_processes where id = $1`, [id])).s
+  igual([await st(vazio), await st(semNada)], ['PENDING', null], 'quem entra')
+})
+await deve('catálogo [085]: portas do servidor só para o dg_worker; telas para usuário logado', async () => {
+  const r = await linhas(db, `select p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg,
+      has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('authenticated', p.oid, 'execute') usr,
+      has_function_privilege('dg_worker', p.oid, 'execute') wrk
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname = any ($1) order by 1`,
+    [['case_value_drive_folder', 'case_value_check_target', 'case_value_check_due', 'case_value_check_apply', 'request_case_value_check', 'request_case_value_check_all']])
+  igual(r.length, 6, 'uma versão de cada')
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.anon).map((x) => x.f), [], 'search_path, sem anon')
+  igual(r.filter((x) => x.usr).map((x) => x.f), ['request_case_value_check', 'request_case_value_check_all'], 'usuário logado')
+  igual(r.filter((x) => x.wrk).map((x) => x.f), ['case_value_check_apply', 'case_value_check_due', 'case_value_check_target'], 'dg_worker')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

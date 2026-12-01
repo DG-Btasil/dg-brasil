@@ -4,8 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireRole, type ServiceContext } from "@/server/core/context";
 import { unwrap } from "@/server/core/db-errors";
 import { callPrivate } from "@/server/core/worker-db";
+import { DriveClient, driveConfigFromEnv } from "@/server/integrations/google-drive/client";
+import { findPetitionValue } from "@/server/integrations/google-drive/petition-reader";
 import {
-  CASE_VALUE_DB_FUNCTIONS, checkOneCaseValue, type CaseValueCheckDeps, type CaseValueCheckOutcome, type CaseValueDbFunction,
+  CASE_VALUE_DB_FUNCTIONS, checkOneCaseValue, type CaseValueCheckDeps, type CaseValueCheckOutcome, type CaseValueDbFunction, type CaseValueTarget,
 } from "@/server/integrations/judicial/case-value";
 import { DjenClient } from "@/server/integrations/judicial/djen";
 import type { CaseValueCheckSummaryDTO } from "./dto";
@@ -18,9 +20,17 @@ import type { CaseValueCheckSummaryDTO } from "./dto";
  */
 
 export function caseValueCheckDeps(log: ServiceContext["log"], deadline?: number): CaseValueCheckDeps {
+  const cfg = driveConfigFromEnv();
+  const drive = cfg ? new DriveClient(cfg) : null;
   return {
     db: <T>(fn: CaseValueDbFunction, args: unknown[]) => callPrivate<T>(CASE_VALUE_DB_FUNCTIONS, fn, args),
     djen: new DjenClient(),
+    // Petição inicial na pasta do cliente no Drive do DG Brasil (085). Sem Drive configurado, fica de fora.
+    petition: drive
+      ? (t, dl) => findPetitionValue(drive, {
+          folderId: t.drive_folder_id ?? "", adverseParty: t.adverse_party, title: t.title, clientName: t.client_name, siblings: t.siblings,
+        }, dl)
+      : undefined,
     log,
     deadline,
   };
@@ -28,11 +38,13 @@ export function caseValueCheckDeps(log: ServiceContext["log"], deadline?: number
 
 const rpc = async <T>(db: SupabaseClient, fn: string, args: Record<string, unknown> = {}) => unwrap(await db.rpc(fn, args)) as T;
 
-/** Botão "Conferir valor da causa": consulta o DJEN na hora e responde o que achou. */
+/** Botão "Conferir valor da causa": DJEN e petição inicial no Drive, na hora; responde o que achou. */
 export async function checkCaseValue(ctx: ServiceContext, id: string): Promise<CaseValueCheckOutcome> {
   requireRole(ctx, "ADMIN", "LAWYER");
-  const req = await rpc<{ legal_process_id: string; cnj: string }>(ctx.db, "request_case_value_check", { p_process_id: id });
-  const outcome = await checkOneCaseValue(caseValueCheckDeps(ctx.log, Date.now() + 45_000), req.legal_process_id, req.cnj);
+  const req = await rpc<{ legal_process_id: string }>(ctx.db, "request_case_value_check", { p_process_id: id });
+  const deps = caseValueCheckDeps(ctx.log, Date.now() + 50_000);
+  const target = await deps.db<CaseValueTarget>("case_value_check_target", [req.legal_process_id]);
+  const outcome = await checkOneCaseValue(deps, target);
   ctx.log.info("case_value.checked", { processId: id, result: outcome.result });
   return outcome;
 }
@@ -78,6 +90,6 @@ interface RawSummary {
   checked_value: number | string;
   corrected_before: number | string;
   corrected_after: number | string;
-  corrections: { legal_process_id: string; title: string | null; cnj: string | null; previous: number | null; case_value: number | null; source: "MANUAL" | "DJEN" | "AGENT" | null; checked_at: string | null }[];
+  corrections: { legal_process_id: string; title: string | null; cnj: string | null; previous: number | null; case_value: number | null; source: "MANUAL" | "DJEN" | "DRIVE" | "AGENT" | null; checked_at: string | null }[];
   not_found: { legal_process_id: string; title: string | null; cnj: string | null; case_value: number | null; note: string | null }[];
 }

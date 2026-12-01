@@ -3,13 +3,17 @@ import type { DjenItem } from "./djen";
 import { DjenError } from "./djen";
 
 /**
- * Conferência do valor da causa pelo DJEN (084). A consulta é pelo NÚMERO do
- * processo: traz todas as comunicações dele, não só as capturadas desde o
- * cadastro. Vale a mais recente que traz o valor.
+ * Conferência do valor da causa (084/085). Fontes, nesta ordem:
+ *   1. DJEN, pelo NÚMERO do processo (todas as comunicações dele). Vale a mais
+ *      recente que traz o valor;
+ *   2. a petição inicial na pasta do cliente no Google Drive do DG Brasil,
+ *      lida pelo próprio servidor (085);
+ *   3. nenhuma das duas: o banco manda ao agente (se houver) ou marca "não foi
+ *      possível conferir", com o que foi procurado.
  *
- * A leitura do texto é a mesma do banco (private.case_value_from_text, 083):
- * exige o valor logo depois da expressão e os centavos; recusa porcentagem e
- * pedido de correção ("retifique o valor da causa para R$ …").
+ * A leitura do texto das publicações é a mesma do banco
+ * (private.case_value_from_text, 083): exige o valor logo depois da expressão
+ * e os centavos; recusa porcentagem e pedido de correção.
  */
 
 const VALUE_RE = new RegExp(
@@ -48,40 +52,99 @@ export function latestCaseValue(items: DjenItem[]): CaseValueFound | null {
 export type CaseValueCheckResult = "CONFIRMED" | "CORRECTED" | "FILLED" | "AGENT" | "NOT_FOUND" | "PENDING" | "SKIPPED";
 export interface CaseValueCheckOutcome {
   result: CaseValueCheckResult;
+  source?: "DJEN" | "DRIVE";
   case_value?: number;
   previous?: number | null;
+  /** O que foi procurado, quando nada foi encontrado. */
+  note?: string;
 }
 
-export const CASE_VALUE_DB_FUNCTIONS = ["case_value_check_due", "case_value_check_djen"] as const;
+/** O que o servidor recebe do banco para conferir UM processo (085). */
+export interface CaseValueTarget {
+  legal_process_id: string;
+  cnj?: string | null;
+  drive_folder_id?: string | null;
+  adverse_party?: string | null;
+  title?: string | null;
+  client_name?: string | null;
+  siblings: number;
+}
+
+/** Resultado da leitura da petição inicial no Drive (petition-reader.ts). */
+export type PetitionResult =
+  | { found: { source: "DRIVE"; amount: number; excerpt: string; file_name: string }; note?: undefined }
+  | { found: null; note: string };
+
+export const CASE_VALUE_DB_FUNCTIONS = ["case_value_check_due", "case_value_check_apply", "case_value_check_target"] as const;
 export type CaseValueDbFunction = (typeof CASE_VALUE_DB_FUNCTIONS)[number];
 
 export interface CaseValueCheckDeps {
   db: <T>(fn: CaseValueDbFunction, args: unknown[]) => Promise<T>;
   djen: { byProcess(cnj: string, deadline?: number): Promise<DjenItem[]> };
+  /** Petição inicial no Drive; ausente quando o Drive não está configurado no servidor. */
+  petition?: (target: CaseValueTarget, deadline?: number) => Promise<PetitionResult>;
   log: Logger;
   /** Não começa consulta nova depois deste instante (ms). */
   deadline?: number;
   now?: () => number;
 }
 
-/** Consulta o DJEN de UM processo da fila e grava o resultado. Falha do DJEN: o processo continua na fila. */
-export async function checkOneCaseValue(deps: CaseValueCheckDeps, processId: string, cnj: string): Promise<CaseValueCheckOutcome> {
-  let found: CaseValueFound | null;
-  try {
-    found = latestCaseValue(await deps.djen.byProcess(cnj, deps.deadline));
-  } catch (e) {
-    const message = e instanceof DjenError ? e.message : "falha inesperada";
-    await deps.db("case_value_check_djen", [processId, null, message.slice(0, 200)]);
-    if (!(e instanceof DjenError)) deps.log.error("case_value.check_failed", { processId, error: e instanceof Error ? e.name : typeof e });
-    return { result: "PENDING" };
+/** Falha que passa sozinha (rede, limite, 5xx): o processo continua na fila. */
+function transient(e: unknown): string | null {
+  if (e instanceof DjenError) return e.message;
+  const status = (e as { status?: unknown })?.status;
+  if (typeof status === "number" && (status === 429 || status >= 500)) return `Google Drive respondeu ${status}`;
+  if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) return "Google Drive não respondeu (tempo esgotado)";
+  return null;
+}
+
+/** Confere UM processo: DJEN, depois a petição inicial no Drive, e grava o resultado. */
+export async function checkOneCaseValue(deps: CaseValueCheckDeps, target: CaseValueTarget): Promise<CaseValueCheckOutcome> {
+  const id = target.legal_process_id;
+  const notes: string[] = [];
+  let failure: string | null = null;
+
+  if (target.cnj) {
+    try {
+      const found = latestCaseValue(await deps.djen.byProcess(target.cnj, deps.deadline));
+      if (found) return deps.db<CaseValueCheckOutcome>("case_value_check_apply", [id, { source: "DJEN", ...found }, null, null]);
+      notes.push("O DJEN não informa o valor");
+    } catch (e) {
+      failure = transient(e) ?? "falha inesperada no DJEN";
+      notes.push("O DJEN não respondeu");
+    }
+  } else {
+    notes.push("Sem número CNJ (o DJEN não é consultado)");
   }
-  return deps.db<CaseValueCheckOutcome>("case_value_check_djen", [processId, found, null]);
+
+  if (!target.drive_folder_id) {
+    notes.push("o cliente não tem pasta ligada no Google Drive");
+  } else if (!deps.petition) {
+    notes.push("o Google Drive não está configurado no servidor");
+  } else {
+    try {
+      const r = await deps.petition(target, deps.deadline);
+      if (r.found) return deps.db<CaseValueCheckOutcome>("case_value_check_apply", [id, r.found, null, null]);
+      notes.push(`no Drive, ${r.note}`);
+    } catch (e) {
+      const t = transient(e);
+      if (t) failure = failure ?? t;
+      else {
+        notes.push("não foi possível ler a pasta do cliente no Drive");
+        deps.log.warn("case_value.drive_failed", { processId: id, error: e instanceof Error ? e.name : typeof e });
+      }
+    }
+  }
+
+  // Falha passageira e nada encontrado: tenta de novo na próxima rodada.
+  if (failure) return deps.db<CaseValueCheckOutcome>("case_value_check_apply", [id, null, failure.slice(0, 200), null]);
+  return deps.db<CaseValueCheckOutcome>("case_value_check_apply", [id, null, null, `${notes.join("; ")}.`.slice(0, 500)]);
 }
 
 /**
  * Rodada da fila (rota /api/cron/case-value-check, chamada pelo pg_cron quando
  * há fila). Um processo por vez (o cliente do DJEN espaça 3 s); para de começar
- * consulta perto do prazo e depois de 3 falhas do DJEN.
+ * consulta perto do prazo e depois de 3 falhas passageiras.
  */
 export async function runCaseValueChecks(deps: CaseValueCheckDeps): Promise<{ checked: number; failures: number; byResult: Record<string, number> }> {
   const now = deps.now ?? Date.now;
@@ -89,12 +152,12 @@ export async function runCaseValueChecks(deps: CaseValueCheckDeps): Promise<{ ch
   let checked = 0;
   let failures = 0;
   while (failures < 3) {
-    const due = await deps.db<{ legal_process_id: string; cnj: string }[]>("case_value_check_due", [20]);
+    const due = await deps.db<CaseValueTarget[]>("case_value_check_due", [20]);
     if (!due.length) break;
-    for (const item of due) {
-      // ~12 s por consulta: o intervalo do DJEN e a resposta.
-      if (deps.deadline !== undefined && now() + 12_000 > deps.deadline) return { checked, failures, byResult };
-      const r = await checkOneCaseValue(deps, item.legal_process_id, item.cnj);
+    for (const target of due) {
+      // ~20 s por processo: o intervalo do DJEN, a resposta e a leitura no Drive.
+      if (deps.deadline !== undefined && now() + 20_000 > deps.deadline) return { checked, failures, byResult };
+      const r = await checkOneCaseValue(deps, target);
       byResult[r.result] = (byResult[r.result] ?? 0) + 1;
       if (r.result === "PENDING") {
         failures += 1;

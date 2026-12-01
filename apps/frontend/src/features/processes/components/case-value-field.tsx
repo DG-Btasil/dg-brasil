@@ -67,7 +67,7 @@ export function CaseValueField({ process: p }: { process: ProcessInternalDTO }) 
           {check.detail && <span className="block text-[11.5px] text-subtle">{check.detail}</span>}
         </p>
       )}
-      {canEdit && p.caseValueOrigin && p.cnj && !busy && (
+      {canEdit && p.caseValueOrigin && !busy && (
         <Button size="sm" variant="link" icon={<ShieldCheck className="size-3.5" aria-hidden />} loading={checking} onClick={conferir} className="text-[12px]">
           Conferir valor da causa
         </Button>

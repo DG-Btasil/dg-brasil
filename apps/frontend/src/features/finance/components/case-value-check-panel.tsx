@@ -58,7 +58,7 @@ export function CaseValueCheckPanel() {
     toast({
       tone: "success",
       title: r.data.queued ? `${formatNumber(r.data.queued)} processos na fila de conferência` : "Nada novo para conferir",
-      description: r.data.queued ? "O DJEN é consultado aos poucos (20 por minuto); o que ele não informar vai para o agente ler a petição inicial." : "Todos os processos com número CNJ já foram conferidos.",
+      description: r.data.queued ? "O DJEN e a petição inicial no Drive são lidos aos poucos (cerca de 20 processos a cada 10 minutos); o que nenhum dos dois resolver vai para o agente." : "Todos os processos já foram conferidos.",
     });
     setVersion((v) => v + 1);
     return true;
@@ -68,7 +68,7 @@ export function CaseValueCheckPanel() {
     <Panel>
       <PanelHeader
         title="Conferência do valor da causa"
-        description="Confere o valor da causa de cada processo no DJEN e, quando o DJEN não informa, na petição inicial (lida pelo agente). Valor diferente é corrigido, e o antigo fica na lista abaixo para você revisar."
+        description="Confere o valor da causa de cada processo no DJEN e na petição inicial da pasta do cliente no Google Drive; o que nenhum dos dois resolver vai para o agente (se houver). Valor diferente é corrigido, e o antigo fica na lista abaixo para você revisar."
         actions={
           s?.canCheckAll && (
             <Button size="sm" icon={<ShieldCheck className="size-4" aria-hidden />} onClick={() => setConfirming(true)}>
@@ -89,7 +89,7 @@ export function CaseValueCheckPanel() {
       {confirming && (
         <ConfirmDialog
           title="Conferir todas as causas?"
-          description="Os processos com número CNJ que ainda não foram conferidos entram na fila. Valor diferente do DJEN ou da petição inicial é corrigido no processo (o antigo fica registrado). Pode levar algumas horas; você pode sair da tela."
+          description="Os processos ainda não conferidos (com número CNJ ou com pasta no Drive) entram na fila. Valor diferente do DJEN ou da petição inicial é corrigido no processo (o antigo fica registrado). Pode levar algumas horas; você pode sair da tela."
           confirmLabel="Conferir todas"
           onConfirm={checkAll}
           onClose={() => setConfirming(false)}
@@ -105,8 +105,8 @@ function Summary({ s, running }: { s: CaseValueCheckSummaryDTO; running: boolean
   return (
     <>
       {!s.agentConfigured && (
-        <Callout tone="warning" title="Nenhum agente lê a petição inicial">
-          Sem ele, o processo que o DJEN não informa fica como &ldquo;não foi possível conferir&rdquo;. Escolha o agente em DG Brasil → Integrações → &ldquo;Valor da causa automático&rdquo;.
+        <Callout tone="info" title="Sem agente para o último recurso">
+          O DJEN e a petição inicial no Drive são lidos pelo próprio sistema. O processo que nenhum dos dois resolver (petição escaneada, fora da pasta) fica como &ldquo;não foi possível conferir&rdquo;. Para mandar esses ao agente, escolha-o em DG Brasil → Integrações → &ldquo;Valor da causa automático&rdquo;.
         </Callout>
       )}
       <DefinitionGrid
@@ -126,7 +126,7 @@ function Summary({ s, running }: { s: CaseValueCheckSummaryDTO; running: boolean
       />
       <p className="text-[12px] text-muted">
         {formatNumber(c.confirmed)} iguais · {formatNumber(c.corrected)} corrigidos · {formatNumber(c.filled)} preenchidos · {formatNumber(c.notFound)} não foi possível conferir
-        {c.withoutCnj ? ` · ${formatNumber(c.withoutCnj)} sem número CNJ (não há como conferir)` : ""}. Processos arquivados e encerrados ficam de fora.
+        {c.withoutCnj ? ` · ${formatNumber(c.withoutCnj)} sem número CNJ (só pelo Drive)` : ""}. Processos arquivados e encerrados ficam de fora.
       </p>
 
       {c.corrected > 0 && (

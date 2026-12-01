@@ -13,6 +13,7 @@ export interface CaseValueStatus {
 export const CASE_VALUE_SOURCE_LABEL = {
   MANUAL: "Digitado à mão (ainda não conferido)",
   DJEN: "Conferido no DJEN",
+  DRIVE: "Lido da petição inicial no Google Drive",
   AGENT: "Lido da petição inicial pelo agente",
 } as const;
 
@@ -46,9 +47,9 @@ export function caseValueCheckLine(origin: CaseValueOriginDTO | undefined): Case
   const when = origin.checkedAt ? ` em ${formatDate(origin.checkedAt)}` : "";
   switch (origin.check) {
     case "PENDING":
-      return { tone: "searching", text: "Na fila de conferência: o DJEN será consultado em instantes.", detail: origin.checkNote };
+      return { tone: "searching", text: "Na fila de conferência: o DJEN e a pasta do Drive serão consultados em instantes.", detail: origin.checkNote };
     case "AGENT":
-      return { tone: "searching", text: "O DJEN não informa o valor: o agente vai ler a petição inicial." };
+      return { tone: "searching", text: "O DJEN e o Drive não informam o valor: o agente vai ler a petição inicial.", detail: origin.checkNote };
     case "CONFIRMED":
       return { tone: "success", text: `Conferido${when}: o valor confere.` };
     case "CORRECTED":
@@ -60,25 +61,27 @@ export function caseValueCheckLine(origin: CaseValueOriginDTO | undefined): Case
   }
 }
 
-/** Aviso depois do botão "Conferir valor da causa" (084). */
+const where = (o: CaseValueCheckOutcome) => (o.source === "DRIVE" ? "pela petição inicial (Drive)" : "no DJEN");
+
+/** Aviso depois do botão "Conferir valor da causa" (084/085). */
 export function caseValueCheckToast(o: CaseValueCheckOutcome): { tone: "success" | "info" | "warning"; title: string; description?: string } {
   switch (o.result) {
     case "CONFIRMED":
-      return { tone: "success", title: "Valor conferido no DJEN", description: "O valor da causa confere." };
+      return { tone: "success", title: `Valor conferido ${where(o)}`, description: "O valor da causa confere." };
     case "CORRECTED":
       return {
         tone: "warning",
-        title: "Valor corrigido pelo DJEN",
+        title: `Valor corrigido ${where(o)}`,
         description: `Era ${o.previous != null ? formatCurrency(o.previous) : "outro valor"}; agora ${o.case_value !== undefined ? formatCurrency(o.case_value) : "o valor do DJEN"}.`,
       };
     case "FILLED":
-      return { tone: "success", title: "Valor preenchido pelo DJEN" };
+      return { tone: "success", title: `Valor preenchido ${where(o)}` };
     case "AGENT":
-      return { tone: "info", title: "O DJEN não informa o valor", description: "O agente vai ler a petição inicial e conferir. O resultado aparece aqui." };
+      return { tone: "info", title: "O DJEN e o Drive não informam o valor", description: "O agente vai ler a petição inicial e conferir. O resultado aparece aqui." };
     case "NOT_FOUND":
-      return { tone: "warning", title: "Não foi possível conferir", description: "O DJEN não informa o valor, e nenhum agente lê a petição inicial (DG Brasil → Integrações)." };
+      return { tone: "warning", title: "Não foi possível conferir", description: o.note ?? "O DJEN e a pasta do Drive não informam o valor." };
     case "PENDING":
-      return { tone: "info", title: "O DJEN não respondeu agora", description: "A conferência fica na fila e tenta de novo sozinha em alguns minutos." };
+      return { tone: "info", title: "O DJEN ou o Drive não respondeu agora", description: "A conferência fica na fila e tenta de novo sozinha em alguns minutos." };
     default:
       return { tone: "info", title: "Conferência pedida" };
   }

@@ -6,6 +6,7 @@ import { CASE_VALUE_SOURCE_LABEL } from "../case-value";
 
 const STYLE: Record<CaseValueSource, { Icon: typeof Check; tone: keyof typeof TONE_BADGE }> = {
   DJEN: { Icon: Check, tone: "success" },
+  DRIVE: { Icon: FileCheck, tone: "success" },
   AGENT: { Icon: FileCheck, tone: "success" },
   MANUAL: { Icon: Pencil, tone: "neutral" },
 };
