@@ -230,7 +230,7 @@ if ($ComPonte) {
 # $env:DG_BRASIL_AGENTES_EXTRA = 'nome1,nome2' e rode o instalador de novo.
 $Redatores = @('alice-inicial', 'atlas-revisional', 'vicente-agregados', 'murilo-replica', 'pedro-provas', 'laura-emenda',
                'gabriel-embargos', 'rafael-recurso', 'paulo-agravo', 'beatriz-cumprimento', 'teresa-audiencia')
-$ManterAgentes = @('porteiro-dg', 'arquivista-dg', 'mensageiro-dg', 'orquestrador', 'intimacao-dg', 'analista-teste', 'kit-cliente-teste', 'orquestrador-teste')
+$ManterAgentes = @('porteiro-dg', 'arquivista-dg', 'mensageiro-dg', 'orquestrador', 'intimacao-dg', 'valor-causa-dg', 'analista-teste', 'kit-cliente-teste', 'orquestrador-teste')
 if ($ComPonte) {
   $daPonte = @('clara-hiscon', 'lucas-procuracao') + $Redatores
   if (Test-Path $Ponte) {
@@ -309,6 +309,15 @@ if ($ComPonte) {
     } catch { Aviso "Não deu para baixar o agente $a. Copie de docs/mcp/pilotos/agentes/$a.md para $env:USERPROFILE\.claude\agents." }
   }
 }
+
+Passo 'Agente do valor da causa'
+# Último recurso da conferência do valor da causa (migration 086): lê a petição
+# inicial na pasta entrada do trabalho, sem ponte. Atualizado a cada instalação.
+New-Item -ItemType Directory -Force -Path (Join-Path $env:USERPROFILE '.claude\agents') | Out-Null
+try {
+  Invoke-WebRequest -UseBasicParsing -Uri "$Base/executor/agentes/valor-causa-dg.md" -OutFile (Join-Path $env:USERPROFILE '.claude\agents\valor-causa-dg.md')
+  Ok "Agente valor-causa-dg instalado em $env:USERPROFILE\.claude\agents"
+} catch { Aviso "Não deu para baixar o agente valor-causa-dg. Copie de docs/mcp/pilotos/agentes/valor-causa-dg.md para $env:USERPROFILE\.claude\agents." }
 
 Passo 'Conta do Claude do DG Brasil (plano comercial)'
 # A pasta agents desta configuração é uma junção para a do usuário: a Vigia vê os
