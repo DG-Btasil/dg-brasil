@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Handshake, Plus, SearchX, Send } from "lucide-react";
-import { PARTNER_OFFICE_STATUS_LABEL, PARTNER_OFFICE_STATUS_TONE, type PartnerOfficeStatus } from "@/lib/constants/status";
+import { PARTNER_OFFICE_STATUS_LABEL, PARTNER_OFFICE_STATUS_TONE } from "@/lib/constants/status";
 import { cn } from "@/lib/cn";
 import { formatCNPJ, formatPercent, pluralize } from "@/lib/formatting";
 import type { ActionResult } from "@/lib/actions/result";
@@ -22,13 +22,13 @@ import type { Page } from "@/server/core/pagination";
 import { listPartnersAction } from "@/server/domain/organizations/actions";
 import type { PartnerListItem } from "@/server/domain/organizations/dto";
 import { usePermission } from "@/features/auth/hooks";
-import { DEFAULT_PARTNER_QUERY, PARTNER_PAGE_SIZE, partnerQueryToInput, partnerQueryToSearchParams, type PartnerListQuery } from "../list-query";
+import { DEFAULT_PARTNER_QUERY, PARTNER_PAGE_SIZE, partnerQueryToInput, partnerQueryToSearchParams, type PartnerListQuery, type PartnerListStatus } from "../list-query";
 import { InvitePartnerDialog } from "./invite-partner-dialog";
 
-const STATUS_FILTERS: { key: PartnerOfficeStatus | ""; label: string }[] = [
+// Convite pendente não entra na página: o parceiro aparece aqui depois de aceitar (Configurações → Equipe mostra o convite).
+const STATUS_FILTERS: { key: PartnerListStatus | ""; label: string }[] = [
   { key: "", label: "Todos" },
   { key: "ACTIVE", label: "Ativos" },
-  { key: "PENDING_INVITE", label: "Pendentes" },
   { key: "SUSPENDED", label: "Suspensos" },
   { key: "INACTIVE", label: "Inativos" },
 ];
@@ -79,7 +79,7 @@ export function PartnerList({ insights, initialQuery, initialResult }: {
       {insights}
       {page && page.total === 0 && !filtered ? (
         <Panel>
-          <EmptyState icon={Handshake} title="Nenhum parceiro cadastrado." description="Cadastre um escritório parceiro para que ele possa enviar clientes e casos." action={cta} />
+          <EmptyState icon={Handshake} title="Nenhum parceiro cadastrado." description="Cadastre um escritório parceiro para que ele possa enviar clientes e casos. Parceiro convidado aparece aqui depois de aceitar o convite; até lá, o convite fica em Configurações → Equipe." action={cta} />
         </Panel>
       ) : (
         <Panel>

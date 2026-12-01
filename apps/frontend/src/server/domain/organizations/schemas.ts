@@ -90,6 +90,12 @@ export const listPartnersSchema = pageInputSchema
     q: z.string().trim().max(120).optional(),
     /** Vocabulário do front (PENDING_INVITE = PENDING no banco). */
     status: z.enum(PARTNER_OFFICE_STATUSES).optional(),
+    /**
+     * Página Parceiros: só quem aceitou o convite. O escritório convidado fica
+     * PENDING até o primeiro administrador do parceiro aceitar; o convite se
+     * acompanha em Configurações → Equipe.
+     */
+    excludePending: z.boolean().optional(),
   })
   .and(sortSchema(PARTNER_SORT_FIELDS, "name", "asc"));
 export type ListPartnersInput = z.infer<typeof listPartnersSchema>;

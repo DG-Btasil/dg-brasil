@@ -88,7 +88,7 @@ export async function listPartners(ctx: ServiceContext, input: ListPartnersInput
   requirePermission(ctx, "partners.view");
   const { rows, total } = await repo.listPartners(
     ctx.db,
-    { q: input.q, status: input.status ? PARTNER_OFFICE_STATUS_TO_DB[input.status] : undefined },
+    { q: input.q, status: input.status ? PARTNER_OFFICE_STATUS_TO_DB[input.status] : undefined, excludePending: input.excludePending },
     input,
     { column: input.column, ascending: input.ascending },
   );

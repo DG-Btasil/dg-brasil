@@ -100,6 +100,8 @@ export async function setOrganizationStatus(db: SupabaseClient, id: string, stat
 export interface PartnerFilters {
   q?: string;
   status?: DbOrganizationStatus;
+  /** Sem os escritórios com convite pendente (página Parceiros). */
+  excludePending?: boolean;
 }
 
 export async function listPartners(
@@ -121,6 +123,7 @@ export async function listPartners(
     }
   }
   if (filters.status) query = query.eq("status", filters.status);
+  if (filters.excludePending) query = query.neq("status", "PENDING");
   const { from, to } = toRange(page);
   const { data, error, count } = await query.order(sort.column, { ascending: sort.ascending }).order("id").range(from, to);
   if (error) throw fromDbError(error);
