@@ -372,6 +372,35 @@ Configurações → Integrações → Google Drive), sem depender do agente.
 - Quando nada é encontrado, a ficha diz o que foi procurado (por exemplo, "O
   DJEN não informa o valor; no Drive, não há petição inicial…").
 
+## Agente do valor da causa (086)
+
+É o último recurso da conferência: lê a petição que o servidor não conseguiu ler
+(PDF escaneado, nome fora do padrão, cliente com vários processos). Agente local
+`valor-causa-dg`; o arquivo fica em
+[mcp/pilotos/agentes/valor-causa-dg.md](mcp/pilotos/agentes/valor-causa-dg.md)
+e é publicado em `/executor/agentes/` junto do instalador.
+
+- **Onde o agente acha a petição:** o trabalho de um agente só vê os documentos
+  do **caso**, e a sincronização traz os arquivos do Drive como documentos do
+  **cliente**. Por isso, só no trabalho de valor da causa (o processo aponta
+  para ele), a lista e o download também incluem os documentos do cliente que
+  parecem petição inicial ou emenda (`private.case_value_run_documents`).
+  Procuração, contrato, contestação e afins ficam de fora. Depois da resposta,
+  saem da lista.
+- **Sem ponte** e sem mudar o conector: o agente lê a pasta `entrada` do
+  trabalho. Lê PDF escaneado como imagem.
+- **Resposta:** bloco PROPOR com `UPDATE_CASE` `{case_value, case_value_evidence}`,
+  que entra direto (a exceção da 083). `case_value: null` = não encontrado.
+
+**Para ligar:**
+1. Aplicar a migration 086, que cadastra o agente "Valor da causa · petição
+   inicial", ativo e ainda não escolhido.
+2. No computador do escritório, rodar o instalador de novo
+   ([mcp/instalacao.md](mcp/instalacao.md)). Ele baixa o `valor-causa-dg.md`
+   para `~/.claude/agents` e põe o agente na lista dos que a sessão pode chamar.
+3. Em DG Brasil → Integrações → "Valor da causa automático", escolher o agente.
+4. Os trabalhos entram na fila do computador do escritório, como os demais.
+
 ## Ciclo de conferência em dupla (antes de o DG Brasil virar a fonte única)
 
 O risco do sistema é o prazo (ROADMAP, "Onde o risco realmente mora"). Por um

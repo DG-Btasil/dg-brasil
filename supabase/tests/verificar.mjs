@@ -10726,6 +10726,79 @@ await deve('catálogo [085]: portas do servidor só para o dg_worker; telas para
   igual(r.filter((x) => x.wrk).map((x) => x.f), ['case_value_check_apply', 'case_value_check_due', 'case_value_check_target'], 'dg_worker')
 })
 
+// ═════════════════════════════ Agente do valor da causa [086] ════════════
+
+secao('Agente do valor da causa: vê as petições do cliente só no trabalho dele [086]')
+const a086 = {}
+// Documento do CLIENTE (sem caso), como a sincronização do Drive grava.
+async function docCliente086(cli, titulo, arquivo) {
+  const doc = randomUUID(), v = randomUUID()
+  await db.query(`insert into documents (id, client_id, category, title) values ($1, $2, 'OTHER', $3)`, [doc, cli, titulo])
+  await db.query(`insert into document_versions (id, document_id, storage_object_name, original_filename, source) values ($1, $2, $3, $4, 'UPLOAD')`,
+    [v, doc, `clients/${cli}/documents/${doc}/${v}/arquivo.pdf`, arquivo])
+  return { doc, v }
+}
+await deve('cenário: a 086 roda depois da 085; o agente "Valor da causa · petição inicial" fica cadastrado, ativo, e NÃO é escolhido sozinho', async () => {
+  await db.exec(await readFile(new URL('migrations/20261202000086_agente_valor_da_causa.sql', raiz), 'utf8'))
+  const ag = await um(db, `select a.id, a.name, a.status, v.configuration ->> 'local_agent' local, v.instructions ins
+    from agents a join agent_versions v on v.id = a.current_version_id where a.slug = 'valor-causa-dg'`)
+  igual([ag.name, ag.status, ag.local], ['Valor da causa · petição inicial', 'ACTIVE', 'valor-causa-dg'], 'registro')
+  igual(ag.ins.includes('Chame a ferramenta propor UMA vez'), true, 'orientações de entrega')
+  igual((await um(db, `select agent_id a from case_value_settings`)).a, null, 'não escolhido em Integrações')
+  a086.agente = ag.id
+  // Rodar de novo não duplica.
+  await db.exec(await readFile(new URL('migrations/20261202000086_agente_valor_da_causa.sql', raiz), 'utf8'))
+  igual((await um(db, `select count(*)::int n from agents where slug = 'valor-causa-dg'`)).n, 1, 'um registro só')
+})
+await deve('trabalho de valor da causa: lista e abre a petição inicial e a emenda do CLIENTE; procuração e contrato, não', async () => {
+  const cli = (await um(db, `select client_id from legal_cases where id = $1`, [d085.caso])).client_id
+  a086.inicial = await docCliente086(cli, 'INICIAL - BANCO PAN', 'INICIAL - BANCO PAN.pdf')
+  a086.emenda = await docCliente086(cli, 'Emenda à inicial', 'emenda.pdf')
+  a086.procuracao = await docCliente086(cli, 'Procuração', 'Procuracao_ZELIA.pdf')
+  a086.contrato = await docCliente086(cli, 'Contrato de honorários', 'contrato inicial.pdf')
+  await db.query(`update case_value_settings set agent_id = $1 where id`, [a086.agente])
+  const proc = (await um(db, `insert into legal_processes (legal_case_id, title, adverse_party_summary) values ($1, 'Zelia x Pan 086', 'BANCO PAN S.A.') returning id`, [d085.caso])).id
+  const run = (await um(db, `select private.case_value_request_lookup($1) r`, [proc])).r
+  const pedido = (await um(db, `select request_text t from agent_run_inputs where agent_run_id = $1`, [run])).t
+  igual([pedido.includes('Parte contrária: BANCO PAN S.A.'), pedido.includes('já estão na pasta entrada deste trabalho'), pedido.includes('Não abra o Drive')], [true, true, true], 'pedido')
+  const reserva = lease()
+  await reservar040(hA, run, reserva)
+  const docs = await ex(`select private.executor_list_documents($1, $2, $3) r`, [hA, run, reserva])
+  const ids086 = docs.map((d) => d.document_id)
+  igual([ids086.includes(a086.inicial.doc), ids086.includes(a086.emenda.doc), ids086.includes(a086.procuracao.doc), ids086.includes(a086.contrato.doc)],
+    [true, true, false, false], 'o que o trabalho vê')
+  const aberto = await ex(`select private.executor_open_document($1, $2, $3, $4) r`, [hA, run, reserva, a086.inicial.v])
+  igual(aberto.filename, 'INICIAL - BANCO PAN.pdf', 'abre a petição')
+  await ex(`select private.executor_open_document($1, $2, $3, $4) r`, [hA, run, reserva, a086.procuracao.v]).then(
+    () => { throw new Error('abriu a procuração') }, (e) => { if (!/não pertence ao caso/.test(e.message)) throw e })
+  a086.t = { run, reserva, proc }
+})
+await deve('outro trabalho do mesmo caso não vê as petições do cliente; depois da resposta, nem o próprio trabalho', async () => {
+  const outro = (await um(db, `select private.request_agent_run($1, $2, null, 'Tarefa avulsa 086', '{}', 'EXECUTE', $3) r`, [ids.agente, d085.caso, ids.lucas])).r
+  const reserva = lease()
+  await reservar040(hA, outro, reserva)
+  const docs = await ex(`select private.executor_list_documents($1, $2, $3) r`, [hA, outro, reserva])
+  igual(docs.some((d) => d.document_id === a086.inicial.doc), false, 'trabalho comum')
+  await propor083(a086.t, { summary: 'Valor da causa: R$ 15.000,00', data: { case_value: 15000, case_value_evidence: 'INICIAL - BANCO PAN.pdf, p. 18: Dá-se à causa o valor de R$ 15.000,00' } })
+  igual((await um(db, `select case_value::text v, case_value_source s from legal_processes where id = $1`, [a086.t.proc])), { v: '15000.00', s: 'AGENT' }, 'valor gravado')
+  const depois = await ex(`select private.executor_list_documents($1, $2, $3) r`, [hA, a086.t.run, a086.t.reserva])
+  igual(depois.some((d) => d.document_id === a086.inicial.doc), false, 'respondido: as petições saem do trabalho')
+  await db.query(`update case_value_settings set agent_id = null where id`)
+})
+await deve('catálogo [086]: as portas dos documentos continuam só do dg_worker; a nova é interna', async () => {
+  const r = await linhas(db, `select p.proname f, has_function_privilege('authenticated', p.oid, 'execute') usr, has_function_privilege('dg_worker', p.oid, 'execute') wrk,
+      has_function_privilege('anon', p.oid, 'execute') anon, coalesce(array_to_string(p.proconfig, ','), '') cfg
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname = any ($1) order by 1`,
+    [['case_value_run_documents', 'executor_list_documents', 'worker_open_document', 'case_value_request_lookup']])
+  igual(r.map((x) => [x.f, x.usr, x.wrk, x.anon, x.cfg.includes('search_path=')]), [
+    ['case_value_request_lookup', false, false, false, true],
+    ['case_value_run_documents', false, false, false, true],
+    ['executor_list_documents', false, true, false, true],
+    ['worker_open_document', false, true, false, true],
+  ], 'permissões')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(
