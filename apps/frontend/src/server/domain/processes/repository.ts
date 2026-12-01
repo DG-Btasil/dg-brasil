@@ -23,7 +23,8 @@ const BASE_COLUMNS =
 const INTERNAL_COLUMNS = "responsible_user_id, operational_due_at, created_by";
 
 /** De onde veio o valor da causa e a busca automática (083). Só na ficha interna. */
-const CASE_VALUE_ORIGIN_COLUMNS = "case_value_source, case_value_note, case_value_set_at, case_value_lookup";
+const CASE_VALUE_ORIGIN_COLUMNS =
+  "case_value_note, case_value_set_at, case_value_lookup, case_value_check, case_value_check_note, case_value_checked_at, case_value_previous";
 
 /**
  * Monta o SELECT por superfície; o valor da causa só é lido quando o papel pode vê-lo.
@@ -34,6 +35,8 @@ export function processColumns(scope: "INTERNAL" | "PARTNER", withCaseValue: boo
     BASE_COLUMNS,
     scope === "INTERNAL" ? INTERNAL_COLUMNS : null,
     withCaseValue ? "case_value" : null,
+    // A bolinha da origem (084) aparece também na lista: a origem vai em toda leitura interna com o valor.
+    scope === "INTERNAL" && withCaseValue ? "case_value_source" : null,
     scope === "INTERNAL" && withCaseValue && withCaseValueOrigin ? CASE_VALUE_ORIGIN_COLUMNS : null,
   ].filter(Boolean).join(", ");
 }

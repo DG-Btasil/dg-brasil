@@ -10468,6 +10468,182 @@ await deve('catálogo [083]: funções com search_path fixo e definer; usuário 
   await db.query(`update case_value_settings set agent_id = null where id`)
 })
 
+// ═════════════════════════════ Valor da causa conferido [084] ═══════════
+
+secao('Valor da causa conferido: o DJEN confirma o valor que já estava lá [084]')
+const rodar084 = async () => db.exec(await readFile(new URL('migrations/20261201000084_valor_da_causa_conferido.sql', raiz), 'utf8'))
+const hoje084 = async () => (await um(db, `select to_char((now() at time zone 'America/Sao_Paulo')::date, 'YYYY-MM-DD') d`)).d
+const digitar084 = (proc, valor) => como(ids.lucas, (tx) => tx.query(`update legal_processes set case_value = $2 where id = $1`, [proc, valor]))
+// A seção [083] rodou a 083 de novo (ela redefine a leitura das publicações): a 084 vem depois, como no banco de verdade.
+await deve('cenário: a 084 roda depois da 083, sem erro (rodar duas vezes não quebra)', rodar084)
+await deve('publicação com o MESMO valor digitado confirma: a origem vira DJEN, o valor não muda e o trecho diz "confirma o valor"', async () => {
+  const proc = await novo083(20)
+  await digitar084(proc, 5000)
+  igual((await proc083(proc)).src, 'MANUAL', 'digitado')
+  const pub = await pub083(proc, cnj083(20), '2026-11-20', 'Certidão. Valor da causa: R$ 5.000,00.')
+  const p = await proc083(proc)
+  igual([p.v, p.src, p.pub, p.nota], ['5000.00', 'DJEN', pub, 'Publicação do DJEN de 20/11/2026 confirma o valor: "Valor da causa: R$ 5.000,00"'], 'conferido')
+})
+await deve('publicação mais ANTIGA que a edição à mão não passa por cima do digitado; a do dia (ou mais nova) passa', async () => {
+  const proc = await novo083(21)
+  await digitar084(proc, 6000)
+  await pub083(proc, cnj083(21), '2026-11-01', 'Valor da causa: R$ 7.000,00')
+  igual([(await proc083(proc)).v, (await proc083(proc)).src], ['6000.00', 'MANUAL'], 'antiga: o digitado fica')
+  await pub083(proc, cnj083(21), await hoje084(), 'Valor da causa: R$ 7.000,00')
+  igual([(await proc083(proc)).v, (await proc083(proc)).src], ['7000.00', 'DJEN'], 'do dia: atualiza (sempre atualiza)')
+})
+await deve('publicação antiga com o MESMO valor digitado ainda confirma', async () => {
+  const proc = await novo083(22)
+  await digitar084(proc, 6100)
+  await pub083(proc, cnj083(22), '2026-10-15', 'Valor atribuído à causa: R$ 6.100,00')
+  igual([(await proc083(proc)).v, (await proc083(proc)).src], ['6100.00', 'DJEN'], 'conferido')
+})
+await deve('ao aplicar, as publicações já capturadas só CONFIRMAM: valor igual vira DJEN; valor diferente não é trocado', async () => {
+  const igualP = await novo083(23), difP = await novo083(24)
+  await db.exec(`alter table judicial_publications disable trigger judicial_publications_case_value`)
+  await pub083(igualP, cnj083(23), '2026-11-28', 'Valor da causa: R$ 8.000,00')
+  await pub083(difP, cnj083(24), '2026-11-28', 'Valor da causa: R$ 9.999,00')
+  await db.exec(`alter table judicial_publications enable trigger judicial_publications_case_value`)
+  await digitar084(igualP, 8000)
+  await digitar084(difP, 9000)
+  await rodar084()
+  igual([(await proc083(igualP)).src, (await proc083(igualP)).v], ['DJEN', '8000.00'], 'igual: conferido')
+  igual([(await proc083(difP)).src, (await proc083(difP)).v], ['MANUAL', '9000.00'], 'diferente: o digitado fica')
+  igual((await um(db, `select coalesce(current_setting('dg.case_value_auto', true), '') v`)).v, '', 'o sinal não vaza da transação')
+})
+const c084 = {}
+const worker084 = (fn, args) => ex(`select private.${fn}(${args.map((_, i) => `$${i + 1}`).join(', ')}) r`, args)
+const djen084 = (proc, found, erro = null) => worker084('case_value_check_djen', [proc, found === null ? null : JSON.stringify(found), erro])
+const checar084 = (proc) => um(db, `select case_value::text v, case_value_source src, case_value_check st, case_value_previous::text antes,
+  case_value_check_note nota, case_value_checked_at is not null quando, case_value_lookup busca from legal_processes where id = $1`, [proc])
+await deve('botão "Conferir valor da causa" (advogado): o processo entra na fila do DJEN e o servidor recebe o número; sem CNJ, recusa', async () => {
+  c084.a = await novo083(30)
+  await digitar084(c084.a, 15000)
+  const r = await rpc043(ids.lucas, `select public.request_case_value_check($1) r`, [c084.a])
+  igual([r.legal_process_id, r.cnj], [c084.a, cnj083(30)], 'resposta')
+  igual((await checar084(c084.a)).st, 'PENDING', 'na fila')
+  const fila = await worker084('case_value_check_due', [200])
+  igual(fila.some((x) => x.legal_process_id === c084.a && x.cnj === cnj083(30)), true, 'o servidor vê o processo na fila (só id e número)')
+  const semCnj = (await um(db, `insert into legal_processes (legal_case_id, title) values ($1, 'Sem CNJ 084') returning id`, [j043.caso])).id
+  await como(ids.lucas, (tx) => tx.query(`select public.request_case_value_check($1)`, [semCnj])).then(
+    () => { throw new Error('conferiu sem CNJ') }, (e) => { if (!/sem número CNJ/.test(e.message)) throw e })
+})
+await deve('DJEN com o MESMO valor: CONFIRMED, origem DJEN (✓), "confirma o valor"', async () => {
+  const r = await djen084(c084.a, { amount: 15000, excerpt: 'Valor da causa: R$ 15.000,00', available_on: '2025-04-04' })
+  igual([r.result, r.case_value, r.previous], ['CONFIRMED', 15000, null], 'resposta')
+  const p = await checar084(c084.a)
+  igual([p.v, p.src, p.st, p.antes, p.quando], ['15000.00', 'DJEN', 'CONFIRMED', null, true], 'conferido')
+  igual((await proc083(c084.a)).nota, 'Publicação do DJEN de 04/04/2025 confirma o valor: "Valor da causa: R$ 15.000,00"', 'trecho')
+  igual((await djen084(c084.a, null)).result, 'SKIPPED', 'fora da fila: nada muda')
+})
+await deve('DJEN com valor DIFERENTE: CORRECTED, o valor é trocado e o antigo fica guardado; processo sem valor: FILLED', async () => {
+  c084.b = await novo083(31)
+  await digitar084(c084.b, 950000)
+  await rpc043(ids.lucas, `select public.request_case_value_check($1) r`, [c084.b])
+  const r = await djen084(c084.b, { amount: 9500, excerpt: 'Valor da causa: R$ 9.500,00', available_on: '2025-03-01' })
+  igual([r.result, r.case_value, r.previous], ['CORRECTED', 9500, 950000], 'resposta')
+  const p = await checar084(c084.b)
+  igual([p.v, p.src, p.st, p.antes], ['9500.00', 'DJEN', 'CORRECTED', '950000.00'], 'corrigido')
+  const vazio = await novo083(32)
+  await rpc043(ids.lucas, `select public.request_case_value_check($1) r`, [vazio])
+  igual((await djen084(vazio, { amount: 3000, excerpt: 'Valor da causa: R$ 3.000,00', available_on: '2025-01-10' })).result, 'FILLED', 'sem valor: preenchido')
+})
+await deve('DJEN falhou: continua na fila, com o motivo; o DJEN não informa e não há agente: NOT_FOUND', async () => {
+  const proc = await novo083(33)
+  await digitar084(proc, 1000)
+  await rpc043(ids.lucas, `select public.request_case_value_check($1) r`, [proc])
+  igual((await djen084(proc, null, 'HTTP 503')).result, 'PENDING', 'falha passageira')
+  const p = await checar084(proc)
+  igual([p.st, p.nota], ['PENDING', 'O DJEN não respondeu (HTTP 503); a conferência tenta de novo.'], 'na fila, com o motivo')
+  igual((await um(db, `select agent_id a from case_value_settings`)).a, null, 'sem agente')
+  igual((await djen084(proc, null)).result, 'NOT_FOUND', 'sem valor no DJEN, sem agente')
+  igual((await checar084(proc)).nota, 'O DJEN não informa o valor, e nenhum agente lê a petição inicial (DG Brasil → Integrações).', 'motivo')
+})
+await deve('valor digitado à mão depois da conferência: vira MANUAL (lápis) e a conferência some', async () => {
+  await digitar084(c084.b, 9600)
+  const p = await checar084(c084.b)
+  igual([p.src, p.st, p.antes, p.nota], ['MANUAL', null, null, null], 'digitado')
+})
+await deve('DJEN não informa e há agente: vai para a petição inicial; a rodada manda primeiro a conferência, mesmo com a rodada automática desligada', async () => {
+  await rpc043(ids.barbara, `select public.save_case_value_settings($1) r`, [JSON.stringify({ agent_id: ids.agente, auto_lookup: false })])
+  // Abre espaço na rodada: os trabalhos de valor da causa que ficaram abertos nas verificações anteriores terminam.
+  await db.query(`update agent_runs set status = 'CANCELLED' where id in (select case_value_lookup_run_id from legal_processes where case_value_lookup = 'SEARCHING')`)
+  c084.c = await novo083(34)
+  await digitar084(c084.c, 20000)
+  await rpc043(ids.lucas, `select public.request_case_value_check($1) r`, [c084.c])
+  igual((await djen084(c084.c, null)).result, 'AGENT', 'para o agente')
+  igual((await checar084(c084.c)).nota, 'O DJEN não informa o valor: o agente vai ler a petição inicial.', 'motivo')
+  igual((await um(db, `select private.case_value_kick() r`)).r >= 1, true, 'a rodada pediu o trabalho')
+  const p = await um(db, `select case_value_lookup b, case_value_lookup_run_id run from legal_processes where id = $1`, [c084.c])
+  igual(p.b, 'SEARCHING', 'o agente está lendo')
+  const reserva = lease()
+  igual((await reservar040(hA, p.run, reserva)).claimed, true, 'reservado')
+  c084.tc = { run: p.run, reserva, proc: c084.c }
+})
+await deve('agente lê um valor DIFERENTE na petição inicial: CORRECTED, o antigo guardado, linha do tempo diz "corrigido: era"', async () => {
+  const r = await propor083(c084.tc, { summary: 'Valor da causa: R$ 18.000,00', data: { case_value: 18000, case_value_evidence: 'Petição inicial, p. 10' } })
+  igual([r.created, r.applied], [true, true], 'aplicado')
+  const p = await checar084(c084.c)
+  igual([p.v, p.src, p.st, p.antes, p.busca], ['18000.00', 'AGENT', 'CORRECTED', '20000.00', null], 'corrigido pela petição inicial')
+  const ev = await linhas(db, `select message m from agent_run_events where agent_run_id = $1 and message like 'Valor da causa%'`, [c084.tc.run])
+  igual(ev.map((x) => x.m), ['Valor da causa lançado direto no processo, sem revisão: R$ 18.000,00 (corrigido: era R$ 20.000,00)'], 'linha do tempo')
+})
+await deve('agente não acha a petição inicial: NOT_FOUND na conferência, o valor que havia fica', async () => {
+  const proc = await novo083(35)
+  await digitar084(proc, 7000)
+  await rpc043(ids.lucas, `select public.request_case_value_check($1) r`, [proc])
+  await djen084(proc, null)
+  await um(db, `select private.case_value_kick() r`)
+  const run = (await um(db, `select case_value_lookup_run_id r from legal_processes where id = $1`, [proc])).r
+  const reserva = lease()
+  await reservar040(hA, run, reserva)
+  await propor083({ run, reserva, proc }, { summary: 'Valor da causa não encontrado', data: { case_value: null, case_value_evidence: 'a petição inicial não está nos documentos do caso' } })
+  const p = await checar084(proc)
+  igual([p.v, p.src, p.st, p.nota], ['7000.00', 'MANUAL', 'NOT_FOUND', 'Não encontrado na petição inicial: a petição inicial não está nos documentos do caso'], 'não encontrado')
+})
+await deve('"Conferir todas as causas": só ADMIN; põe na fila os não conferidos com CNJ (os já conferidos e os arquivados ficam de fora)', async () => {
+  await como(ids.lucas, (tx) => tx.query(`select public.request_case_value_check_all()`)).then(
+    () => { throw new Error('advogado conferiu todas') }, (e) => { if (!/Somente ADMIN/.test(e.message)) throw e })
+  const novo = await novo083(36)
+  await digitar084(novo, 4000)
+  const arq = await novo083(37)
+  await db.query(`update legal_processes set status = 'ARCHIVED' where id = $1`, [arq])
+  const r = await rpc043(ids.barbara, `select public.request_case_value_check_all() r`)
+  igual(r.queued >= 1, true, 'algum na fila')
+  igual([(await checar084(novo)).st, (await checar084(arq)).st, (await checar084(c084.a)).st, (await checar084(c084.c)).st],
+    ['PENDING', null, 'CONFIRMED', 'CORRECTED'], 'quem entra na fila')
+})
+await deve('resumo do Financeiro: contagens, soma antes e depois dos corrigidos e a lista para revisar', async () => {
+  const s = await rpc043(ids.lucas, `select public.get_case_value_check_summary() r`)
+  igual([s.can_check_all, s.agent_configured], [false, true], 'advogado vê, não confere todas')
+  // O "conferir todas" acabou de pôr de novo na fila os não encontrados: nenhum sobra como NOT_FOUND.
+  igual([s.counts.confirmed >= 1, s.counts.corrected >= 1, s.counts.pending >= 1, s.counts.not_found], [true, true, true, 0], 'contagens')
+  const corr = s.corrections.find((x) => x.legal_process_id === c084.c)
+  igual([corr.previous, corr.case_value, corr.source, corr.cnj], [20000, 18000, 'AGENT', cnj083(34)], 'corrigido na lista')
+  igual(s.corrections.some((x) => x.legal_process_id === c084.b), false, 'quem foi digitado de novo sai da lista')
+  igual(typeof s.total_value, 'number', 'soma')
+})
+await deve('catálogo [084b]: telas para usuário logado, portas do servidor só para o dg_worker', async () => {
+  const r = await linhas(db, `select n.nspname || '.' || p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg,
+      has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('service_role', p.oid, 'execute') srv,
+      has_function_privilege('authenticated', p.oid, 'execute') usr, has_function_privilege('dg_worker', p.oid, 'execute') wrk
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname = any ($1) order by 1`,
+    [['case_value_check_outcome', 'request_case_value_check', 'request_case_value_check_all', 'case_value_check_due', 'case_value_check_djen', 'get_case_value_check_summary', 'case_value_kick']])
+  igual(r.length, 7, 'uma versão de cada')
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.anon || x.srv).map((x) => x.f), [], 'search_path, sem anon nem service_role')
+  igual(r.filter((x) => x.usr).map((x) => x.f), ['private.get_case_value_check_summary', 'private.request_case_value_check', 'private.request_case_value_check_all'], 'usuário logado')
+  igual(r.filter((x) => x.wrk).map((x) => x.f), ['private.case_value_check_djen', 'private.case_value_check_due'], 'dg_worker')
+  await db.query(`update case_value_settings set agent_id = null where id`)
+})
+await deve('catálogo [084]: a leitura das publicações continua fechada (definer, search_path, ninguém chama direto)', async () => {
+  const r = await um(db, `select coalesce(array_to_string(p.proconfig, ','), '') cfg, p.prosecdef def,
+      has_function_privilege('authenticated', p.oid, 'execute') usr, has_function_privilege('dg_worker', p.oid, 'execute') wrk,
+      has_function_privilege('anon', p.oid, 'execute') anon
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = 'case_value_from_publication'`)
+  igual([r.cfg.includes('search_path='), r.def, r.usr, r.wrk, r.anon], [true, true, false, false, false], 'permissões')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

@@ -1,6 +1,6 @@
 import { ACTIVE_PROCESS_STATUSES, PROCESS_STATUSES, type ClientPole, type ProcessEventSource, type ProcessOrigin, type ProcessPhase, type ProcessStatus } from "@/lib/constants/status";
 import type { ID } from "@/types";
-import type { CaseValueLookup, CaseValueSource, ProcessEventDTO, ProcessInternalDTO, ProcessListItem, ProcessPartnerDTO, ProcessPartyDTO, ProcessStatusCountDTO } from "./dto";
+import type { CaseValueCheck, CaseValueLookup, CaseValueSource, ProcessEventDTO, ProcessInternalDTO, ProcessListItem, ProcessPartnerDTO, ProcessPartyDTO, ProcessStatusCountDTO } from "./dto";
 import type { AddPartyInput, CreatePartnerProcessInput, CreateProcessInput, PartyType, UpdatePartyInput, UpdateProcessInput } from "./schemas";
 
 /**
@@ -54,6 +54,10 @@ export interface ProcessRow {
   case_value_note?: string | null;
   case_value_set_at?: string | null;
   case_value_lookup?: CaseValueLookup | null;
+  case_value_check?: CaseValueCheck | null;
+  case_value_check_note?: string | null;
+  case_value_checked_at?: string | null;
+  case_value_previous?: number | string | null;
   /** Só na leitura interna. */
   responsible_user_id?: string | null;
   operational_due_at?: string | null;
@@ -157,6 +161,7 @@ export function listItemFromRow(row: ProcessRow, viewer: ProcessViewer): Process
     phase: opt(row.phase),
     distributionDate: opt(row.distribution_date),
     caseValue: viewer.canViewCaseValue ? money(row.case_value) : undefined,
+    caseValueSource: viewer.surface === "INTERNAL" && viewer.canViewCaseValue ? opt(row.case_value_source) : undefined,
     responsibleUserId: viewer.surface === "INTERNAL" ? opt(row.responsible_user_id) : undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -201,12 +206,16 @@ export function internalProcessFromRows(row: ProcessRow, internalRow: ProcessInt
     notes: opt(internalRow?.notes),
     feeAmount: money(internalRow?.fee_amount),
     feePercentage: money(internalRow?.fee_percentage),
-    caseValueOrigin: canViewCaseValue && row.case_value_source !== undefined
+    caseValueOrigin: canViewCaseValue && row.case_value_lookup !== undefined
       ? {
           source: opt(row.case_value_source),
           note: opt(row.case_value_note),
           setAt: opt(row.case_value_set_at),
           lookup: opt(row.case_value_lookup),
+          check: opt(row.case_value_check),
+          checkNote: opt(row.case_value_check_note),
+          checkedAt: opt(row.case_value_checked_at),
+          previous: money(row.case_value_previous),
         }
       : undefined,
   };

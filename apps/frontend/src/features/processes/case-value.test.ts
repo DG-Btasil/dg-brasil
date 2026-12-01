@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { caseValueStatus } from "./case-value";
+import { formatCurrency } from "@/lib/formatting";
+import { caseValueCheckLine, caseValueCheckToast, caseValueStatus } from "./case-value";
 
 describe("valor da causa na ficha (083)", () => {
   it("sem a origem (papel sem o valor, banco anterior à 083): nada embaixo do valor", () => {
@@ -8,10 +9,10 @@ describe("valor da causa na ficha (083)", () => {
 
   it("com valor: diz de onde veio; o trecho só quando foi automático", () => {
     expect(caseValueStatus(7969.17, { source: "DJEN", note: "Publicação do DJEN de 20/11/2026: \"Valor da causa: R$ 7.969,17\"" })).toEqual({
-      tone: "source", label: "Preenchido automaticamente pelo DJEN", detail: "Publicação do DJEN de 20/11/2026: \"Valor da causa: R$ 7.969,17\"",
+      tone: "source", label: "Conferido no DJEN", detail: "Publicação do DJEN de 20/11/2026: \"Valor da causa: R$ 7.969,17\"",
     });
-    expect(caseValueStatus(15000, { source: "AGENT", note: "Petição inicial (agente): p. 12" })?.label).toBe("Preenchido automaticamente pela petição inicial");
-    expect(caseValueStatus(15000, { source: "MANUAL" })).toEqual({ tone: "source", label: "Informado no cadastro", detail: undefined });
+    expect(caseValueStatus(15000, { source: "AGENT", note: "Petição inicial (agente): p. 12" })?.label).toBe("Lido da petição inicial pelo agente");
+    expect(caseValueStatus(15000, { source: "MANUAL" })).toEqual({ tone: "source", label: "Digitado à mão (ainda não conferido)", detail: undefined });
   });
 
   it("procurando: o agente está lendo a petição inicial (com ou sem valor)", () => {
@@ -24,5 +25,24 @@ describe("valor da causa na ficha (083)", () => {
       tone: "warning", label: "Não foi possível obter o valor automaticamente. Informe em “Editar”.", detail: "Não encontrado na petição inicial: sem documentos",
     });
     expect(caseValueStatus(undefined, {})?.tone).toBe("muted");
+  });
+});
+
+describe("conferência do valor da causa na ficha (084)", () => {
+  it("linha da conferência: igual, corrigido (com o antigo), não encontrado (com o motivo), na fila", () => {
+    expect(caseValueCheckLine(undefined)).toBeNull();
+    expect(caseValueCheckLine({ source: "DJEN" })).toBeNull();
+    expect(caseValueCheckLine({ check: "CONFIRMED" })).toEqual({ tone: "success", text: "Conferido: o valor confere." });
+    expect(caseValueCheckLine({ check: "CORRECTED", previous: 950000 })?.text).toBe(`Corrigido: era ${formatCurrency(950000)}.`);
+    expect(caseValueCheckLine({ check: "NOT_FOUND", checkNote: "sem petição inicial" })).toMatchObject({ tone: "warning", detail: "sem petição inicial" });
+    expect(caseValueCheckLine({ check: "PENDING" })?.tone).toBe("searching");
+    expect(caseValueCheckLine({ check: "AGENT" })?.text).toContain("petição inicial");
+  });
+
+  it("aviso depois do botão", () => {
+    expect(caseValueCheckToast({ result: "CONFIRMED" }).title).toBe("Valor conferido no DJEN");
+    expect(caseValueCheckToast({ result: "CORRECTED", case_value: 9500, previous: 950000 }).description).toBe(`Era ${formatCurrency(950000)}; agora ${formatCurrency(9500)}.`);
+    expect(caseValueCheckToast({ result: "AGENT" }).tone).toBe("info");
+    expect(caseValueCheckToast({ result: "PENDING" }).title).toBe("O DJEN não respondeu agora");
   });
 });
