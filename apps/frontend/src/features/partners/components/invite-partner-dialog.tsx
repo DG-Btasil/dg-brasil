@@ -35,7 +35,7 @@ export function InvitePartnerDialog({ onClose }: { onClose: () => void }) {
     const result = await invitePartnerOffice({ email, contactName, partnerPercentage: pct });
     setSending(false);
     if (!result.ok) return setError(result.error);
-    toast({ tone: "success", title: "Convite enviado", description: `${email.trim()} recebe o link para criar a senha e completar o cadastro.` });
+    toast({ tone: "success", title: "Convite enviado", description: `${email.trim()} recebe o link para criar a senha e completar o cadastro. O parceiro aparece em Parceiros depois de aceitar; até lá, o convite fica em Configurações → Equipe.` });
     refresh();
     onClose();
   }

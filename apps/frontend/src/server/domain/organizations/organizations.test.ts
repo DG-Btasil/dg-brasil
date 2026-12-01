@@ -13,7 +13,8 @@ import {
   type OrganizationRow,
   type PartnerSettingsRow,
 } from "./mappers";
-import { fromOrganizationDbError, quoteFilter } from "./repository";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { fromOrganizationDbError, listPartners, quoteFilter } from "./repository";
 import { changePartnerShareSchema, createPartnerSchema, listOrganizationUsersSchema, listPartnersSchema, setPartnerStatusSchema, updateOwnerOfficeSchema, updatePartnerSchema } from "./schemas";
 
 const OWNER = "00000000-0000-4000-8000-000000000001";
@@ -177,5 +178,30 @@ describe("erros e filtros", () => {
 
   it("texto do usuário no filtro or() fica entre aspas", () => {
     expect(quoteFilter('%a,b"c%')).toBe('"%a,b\\"c%"');
+  });
+});
+
+describe("lista de parceiros no banco", () => {
+  /** Consulta falsa: guarda os filtros pedidos ao PostgREST. */
+  function fakeDb() {
+    const calls: [string, ...unknown[]][] = [];
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "is", "like", "or", "neq", "order"]) q[m] = (...a: unknown[]) => (calls.push([m, ...a]), q);
+    q.range = async () => ({ data: [], error: null, count: 0 });
+    return { db: { from: () => q } as unknown as SupabaseClient, calls };
+  }
+  const page = { page: 1, pageSize: 25 } as Parameters<typeof listPartners>[2];
+  const sort = { column: "name", ascending: true };
+
+  it("página Parceiros: sem os escritórios com convite pendente", async () => {
+    const { db, calls } = fakeDb();
+    await listPartners(db, { excludePending: true }, page, sort);
+    expect(calls).toContainEqual(["neq", "status", "PENDING"]);
+  });
+
+  it("sem a opção (diretório de nomes): todos, inclusive o pendente", async () => {
+    const { db, calls } = fakeDb();
+    await listPartners(db, {}, page, sort);
+    expect(calls.some(([m]) => m === "neq")).toBe(false);
   });
 });
