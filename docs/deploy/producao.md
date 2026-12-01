@@ -226,6 +226,11 @@ Ligar no projeto de produção, depois de assinar o Pro (item 3):
     Anthropic é operadora, com DPA. Conferir o preço na página da Anthropic;
   - até lá, nenhum caso real nos agentes. A política de privacidade 1.0
     (seção 6) promete isso.
+- **Feito em 30/11/2026:** plano **Claude Team** contratado. No computador do
+  escritório, as sessões do DG Brasil (Vigia e passadas avulsas) rodam com
+  `CLAUDE_CONFIG_DIR=C:\DGBrasil\claude-team`, logadas no Team; a pasta `agents`
+  dessa configuração é uma junção para a do usuário. Sem essa variável, a sessão
+  usa a conta pessoal e não pode receber caso real.
 - Ver o risco R3 em [docs/mcp/relatorio-final.md](../mcp/relatorio-final.md).
 
 ## 8. Variáveis e chaves de produção
@@ -285,11 +290,17 @@ Não custam nada, mas precisam estar feitas antes de entrar o primeiro cliente d
 verdade:
 
 - **Textos jurídicos definitivos** dos termos de uso e da política de privacidade.
-  Hoje são provisórios.
+  Versão 1.0 aprovada em 28/11/2026 ([termos-e-privacidade.md](termos-e-privacidade.md)).
 - **Revisão LGPD:** provedor de IA (item 7) e Google Drive. As duas foram feitas
   (23 e 26/11/2026) e ficam com o escritório, fora deste repositório. Para o
-  Drive, o caminho indicado é o Google Workspace com Drive compartilhado e conta
+  Drive, o caminho indicado era o Google Workspace com Drive compartilhado e conta
   de serviço (caminho B de [docs/mcp/google-drive.md](../mcp/google-drive.md)).
+  **Feito em 30/11/2026:** Workspace com o Cloud Data Processing Addendum, pasta
+  dos clientes num Drive compartilhado e, no lugar da conta de serviço, OAuth de
+  app **Interno** da organização (organizações novas do Google Cloud bloqueiam a
+  criação de chave de conta de serviço). `GOOGLE_DRIVE_ROOT_FOLDER_ID` é o ID do
+  Drive compartilhado. No computador, a pasta passou a
+  `H:\Drives compartilhados\DG BRASIL`.
 - **Agendamentos atuais do computador do escritório**, que rodam com
   `--dangerously-skip-permissions`: decidir o que fazer (risco R1 em
   [docs/mcp/relatorio-final.md](../mcp/relatorio-final.md)).

@@ -14,8 +14,8 @@ Redigidos em 26/11/2026. Fecham o item 2 do
 
 ## Decisões antes de publicar
 
-Decididas pela dona do escritório em 28/11/2026: itens 1, 2, 4, 5 e 6. Falta só
-o item 3, que depende das contratações.
+Decididas pela dona do escritório em 28/11/2026: itens 1, 2, 4, 5 e 6. O item 3
+ficou valendo em 30/11/2026, com as contratações. Texto aprovado em 28/11/2026.
 
 1. **Encarregada (seção 2 da política).** *Decidido:* Barbara Amaral Cardoso,
    pelo e-mail adv@barbaracardosoadvocacia.com.br.
@@ -23,14 +23,16 @@ o item 3, que depende das contratações.
    *Decidido:* o parceiro também é controlador dos dados que coletou do próprio
    cliente. O contrato com o parceiro deve dizer o mesmo
    ([pos-mvp.md](pos-mvp.md), item 14).
-3. **IA e Google como operadores (seções 6 e 7 da política).** *Pendente.*
-   - O texto se compromete com isto: dado de cliente só vai ao provedor de IA
-     com contrato comercial, em que ele é operador e não treina modelos. Isso
-     precisa ser verdade no dia da publicação. Ver [producao.md](producao.md),
-     item 7.
-   - A seção 7 chama o Google de **operador**. Isso só vale com o Google
-     Workspace (Cloud Data Processing Addendum). Numa conta Gmail pessoal, o
-     Google é controlador. Publicar depois da troca, ou ajustar o texto.
+3. **IA e Google como operadores (seções 6 e 7 da política).** *Valendo desde
+   30/11/2026.*
+   - IA: plano **Claude Team** contratado (termos comerciais, a Anthropic como
+     operadora). As sessões do DG Brasil no computador do escritório entram por
+     uma configuração própria do Claude Code, logada no Team. Ver
+     [producao.md](producao.md), item 7.
+   - Google: **Google Workspace** contratado, com o Cloud Data Processing
+     Addendum aceito. A pasta dos clientes foi para um Drive compartilhado da
+     organização, e o site usa uma credencial OAuth de app **Interno** dessa
+     organização.
 4. **Transferência internacional (seção 8 da política).** *Decidido:* cláusulas-padrão
    da ANPD sempre que o fornecedor oferecer. Onde não houver, art. 33, IX, com o
    art. 7º, V e VI, da LGPD.

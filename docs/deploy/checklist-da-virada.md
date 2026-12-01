@@ -35,11 +35,12 @@ Marque cada passo quando terminar. Se um passo falhar, pare: não pule.
   privacidade, com versão nova em
   `apps/frontend/src/lib/auth/legal-documents.ts`
   ([producao.md](producao.md), item 9; [docs/auth.md](../auth.md)).
-  *Versão 1.0 redigida em 26/11/2026, com a página pública `/privacidade`. Falta
-  a aprovação e as decisões de [termos-e-privacidade.md](termos-e-privacidade.md).*
-- [ ] **3. Revisão LGPD** do provedor de IA e do Google Drive
+  *Versão 1.0 redigida em 26/11/2026, com a página pública `/privacidade`, aprovada
+  em 28/11/2026, com as decisões de [termos-e-privacidade.md](termos-e-privacidade.md).*
+- [x] **3. Revisão LGPD** do provedor de IA e do Google Drive
   ([producao.md](producao.md), itens 7 e 9). *Pós-MVP desde 14/11/2026, ainda antes
-  do primeiro cliente real.*
+  do primeiro cliente real.* Revisões feitas em 23 e 26/11/2026; Claude Team e
+  Google Workspace contratados e em uso desde 30/11/2026.
 - [ ] **4. Next.js atualizado e `npm run check` passando.** Feito em 13/11/2026
   (Next.js 16.4.6, commit `ee1e831`). Repetir o `npm run check` no commit que
   vai para a produção. **[novo]**
