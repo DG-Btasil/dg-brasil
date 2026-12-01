@@ -8,8 +8,10 @@
 #   1. copia agentes\bancario\*-dg.md e os agentes da ponte (Porteiro, Arquivista,
 #      Mensageiro, orquestrador) para %USERPROFILE%\.claude\agents;
 #   2. copia agentes\scripts para C:\DGBrasil\agentes\scripts;
-#   3. cria C:\DGBrasil\agentes\trabalho e, no Drive, DG BRASIL e
-#      DG BRASIL\BASE DE CONHECIMENTO. A pasta dos clientes fica em
+#   3. cria C:\DGBrasil\agentes\trabalho e, no Drive, DG BRASIL\BASE DE CONHECIMENTO.
+#      Desde 30/11/2026 a pasta DG BRASIL é um Drive compartilhado do Google
+#      Workspace (padrão H:\Drives compartilhados\DG BRASIL, parâmetro -PastaDG):
+#      ela é criada no Google, não aqui. A pasta dos clientes fica em
 #      DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\<NOME DO CLIENTE> (decisão de 13/11/2026):
 #      <ORIGEM> é o escritório de origem do cliente (o próprio escritório ou o
 #      parceiro), e quem cria essa pasta é o conector, no primeiro cliente de cada
@@ -27,10 +29,16 @@
 param(
   [string]$Repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path,
   [string]$Sessao = 'C:\DGBrasil\sessao',
-  [string]$Drive = 'G:\Meu Drive',
+  [string]$PastaDG = 'H:\Drives compartilhados\DG BRASIL',
   [switch]$Simular
 )
 $ErrorActionPreference = 'Stop'
+# Endereços de antes da migração para o Drive compartilhado (30/11/2026): saem do
+# ponte.json e das permissões da sessão quando o instalador roda de novo.
+$RaizAntiga = 'G:\Meu Drive\DG BRASIL'
+$RegrasAntigas = @('Read(//g/Meu Drive/DG BRASIL/**)', 'Edit(//g/Meu Drive/DG BRASIL/**)')
+# Caminho do Windows no formato das regras do Claude Code: H:\A\B -> //h/A/B
+function Regra($caminho) { $c = $caminho.TrimEnd('\'); '//' + $c.Substring(0, 1).ToLower() + ($c.Substring(2) -replace '\\', '/') }
 
 function Passo($t) { Write-Host ''; Write-Host "== $t" -ForegroundColor Cyan }
 function Ok($t) { Write-Host "  OK  $t" -ForegroundColor Green }
@@ -53,7 +61,7 @@ $DaPonte = Join-Path $Repo 'docs\mcp\pilotos\agentes'
 if (-not (Test-Path $Agentes)) { throw "Não achei $Agentes. Rode de dentro do repositório dg-brasil." }
 
 $Raiz = 'C:\DGBrasil\agentes'
-$RaizDrive = Join-Path $Drive 'DG BRASIL'
+$RaizDrive = $PastaDG.TrimEnd('\')
 # {origem}: o conector (1.3.4 em diante) troca pelo nome do escritório de origem do cliente, em MAIÚSCULAS e sem acento.
 $Clientes = Join-Path (Join-Path $RaizDrive '{origem}') 'CLIENTE BANCÁRIO'
 $Base = Join-Path $RaizDrive 'BASE DE CONHECIMENTO'
@@ -113,10 +121,10 @@ if (Test-Path $Scripts) {
 
 # ── 3. pastas do Drive ───────────────────────────────────────────────────────
 Passo 'Pastas no Drive'
-if (Test-Path -LiteralPath $Drive) {
-  CriarPasta $RaizDrive; CriarPasta $Base
+if (Test-Path -LiteralPath $RaizDrive) {
+  CriarPasta $Base
   Ok "Clientes em: $Clientes ({origem} = escritório de origem do cliente; o conector cria no primeiro cliente de cada origem)"
-} else { Aviso "O Drive ($Drive) não está acessível. Abra o Google Drive para computador e rode de novo." }
+} else { Aviso "A pasta $RaizDrive não está acessível. Confira o Drive compartilhado DG BRASIL no Google Drive para computador (ou passe -PastaDG) e rode de novo." }
 
 # ── 4. quem assina ───────────────────────────────────────────────────────────
 Passo 'Dados do escritório (quem assina)'
@@ -149,6 +157,7 @@ if (Test-Path $Ponte) {
 $raizes = @()
 if ($cfg.PSObject.Properties['raiz_permitida'] -and $cfg.raiz_permitida) { $raizes += $cfg.raiz_permitida; $cfg.PSObject.Properties.Remove('raiz_permitida') }
 if ($cfg.PSObject.Properties['raizes_permitidas']) { $raizes += @($cfg.raizes_permitidas) }
+if ($RaizDrive -ne $RaizAntiga) { $raizes = @($raizes | Where-Object { $_ -ne $RaizAntiga }) }
 if ($raizes -notcontains $RaizDrive) { $raizes += $RaizDrive }
 $cfg | Add-Member -NotePropertyName raizes_permitidas -NotePropertyValue @($raizes) -Force
 if (-not $cfg.PSObject.Properties['agentes']) { $cfg | Add-Member -NotePropertyName agentes -NotePropertyValue ([pscustomobject]@{}) }
@@ -170,7 +179,7 @@ if (-not (Test-Path $Settings)) {
 } else {
   $s = Get-Content -Raw -Encoding UTF8 $Settings | ConvertFrom-Json
   $novas = @(
-    'Read(//g/Meu Drive/DG BRASIL/**)', 'Edit(//g/Meu Drive/DG BRASIL/**)',
+    "Read($(Regra $RaizDrive)/**)", "Edit($(Regra $RaizDrive)/**)",
     'Read(//c/DGBrasil/agentes/**)', 'Edit(//c/DGBrasil/agentes/trabalho/**)',
     # modelos de recurso que o Rafael lê (só leitura; não é pasta de cliente)
     'Read(//g/Meu Drive/BASE DE CONHECIMENTO CLAUDE/**)',
@@ -178,6 +187,7 @@ if (-not (Test-Path $Settings)) {
     'mcp__dg-brasil__pedir_analise'
   )
   $allow = @($s.permissions.allow)
+  if ($novas -notcontains $RegrasAntigas[0]) { $allow = @($allow | Where-Object { $RegrasAntigas -notcontains $_ }) }
   foreach ($r in $novas) { if ($allow -notcontains $r) { $allow += $r } }
   # A Vigia tira da lista os agentes que não chama: os clones precisam ficar.
   $liberar = @(($nomes + $nomesGerais) | ForEach-Object { "Agent($_)" }) + @('Agent(orquestrador)')

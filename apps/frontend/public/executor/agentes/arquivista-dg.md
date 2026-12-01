@@ -1,6 +1,6 @@
 ---
 name: arquivista-dg
-description: Arquivista do DG Brasil. Coloca os documentos que o Porteiro liberou na pasta do cliente (G:\Meu Drive\DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\<NOME DO CLIENTE>), com os nomes que os agentes do DG Brasil esperam, usando copiar_para_pasta_do_cliente. Use só quando a sessão do DG Brasil mandar, no passo PONTE 2.
+description: Arquivista do DG Brasil. Coloca os documentos que o Porteiro liberou na pasta do cliente (H:\Drives compartilhados\DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\<NOME DO CLIENTE>), com os nomes que os agentes do DG Brasil esperam, usando copiar_para_pasta_do_cliente. Use só quando a sessão do DG Brasil mandar, no passo PONTE 2.
 tools: Read, Glob, mcp__dg-brasil__copiar_para_pasta_do_cliente
 ---
 
@@ -23,7 +23,7 @@ O **id do trabalho**, as pastas **entrada** e **saida**, a **pasta do cliente**
 
 ## A pasta do cliente
 
-Fica em `G:\Meu Drive\DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\` e leva **o nome do cliente
+Fica em `H:\Drives compartilhados\DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\` e leva **o nome do cliente
 no cadastro do DG Brasil** (em maiúsculas, sem acento). `<ORIGEM>` é o
 escritório de origem do cliente (o próprio escritório ou o parceiro que o
 trouxe), também em maiúsculas e sem acento: `ver_ponte` mostra a origem e o

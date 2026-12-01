@@ -67,7 +67,7 @@ hora de contratar.
 
 > **O que depende disto (conferido em 14/11/2026).** Os agentes da ponte **não** dependem desta
 > integração: eles leem e gravam na pasta do cliente pelo Google Drive para computador
-> (`G:\Meu Drive\DG BRASIL\...`), e o Arquivista e o Mensageiro levam e trazem os arquivos
+> (`H:\Drives compartilhados\DG BRASIL\...`), e o Arquivista e o Mensageiro levam e trazem os arquivos
 > entre o DG Brasil e essa pasta. No DEV, a integração está "Não configurado" e os clones
 > entregaram em Revisões normalmente. O que só esta integração faz: (1) arquivo que a equipe
 > põe na pasta do Drive entra sozinho no DG Brasil; (2) a versão aprovada em Revisões é gravada
@@ -454,7 +454,7 @@ acrescente:
 
 - **Mudança de 11/11/2026:** a ponte foi validada no DEV com os agentes reais
   (Frente B), mas o DG Brasil passa a usar **clones** deles, com o sufixo `-dg`,
-  numa pasta só dele: `G:\Meu Drive\DG BRASIL\CLIENTE BANCÁRIO\<NOME DO
+  numa pasta só dele: `H:\Drives compartilhados\DG BRASIL\CLIENTE BANCÁRIO\<NOME DO
   CLIENTE>` ([docs/agentes/clonagem](../agentes/clonagem/README.md)). Os
   agentes do escritório não são alterados e continuam fora do DG Brasil.
 - **Por que não agora:** falta validar os clones com dados fictícios, um agente

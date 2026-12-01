@@ -11,12 +11,17 @@
 #   4. prepara a pasta de sessão C:\DGBrasil\sessao com as permissões seguras;
 #   5. ponte com os agentes da máquina (docs/ponte.md): ponte.json, permissões
 #      das pastas dos clientes e os agentes Porteiro, Arquivista e Mensageiro;
-#   6. cria o atalho "DG Brasil - Vigia" na área de trabalho (sessão que
-#      processa a fila sozinha a cada 30 minutos enquanto estiver aberta, e na
-#      hora quando alguém clica em "Verificar agora" no DG Brasil);
-#   7. roda o diagnóstico.
+#   6. prepara a configuração própria do Claude Code para o DG Brasil
+#      (C:\DGBrasil\claude-team), que entra com a conta do plano comercial;
+#   7. cria os atalhos na área de trabalho: "DG Brasil - Vigia" (processa a fila
+#      sozinha a cada 30 minutos enquanto estiver aberta, e na hora quando alguém
+#      clica em "Verificar agora" no DG Brasil), "DG Brasil - Sessão" e
+#      "DG Brasil - Entrar no Claude" (login, uma vez);
+#   8. roda o diagnóstico.
 # Nada aqui mexe em outras pastas, nos agendamentos atuais nem no Claude Code
 # fora da pasta de sessão. Pode rodar de novo para atualizar.
+# Pasta dos clientes no computador (Drive compartilhado do Google Workspace):
+# padrão H:\Drives compartilhados\DG BRASIL; outra: $env:DG_BRASIL_PASTA_DRIVE.
 
 $ErrorActionPreference = 'Stop'
 $Base = if ($env:DG_BRASIL_URL) { $env:DG_BRASIL_URL.TrimEnd('/') } else { 'https://app.dgbrasil.adv.br' }
@@ -27,6 +32,13 @@ $Sessao = Join-Path $Root 'sessao'
 $Trabalhos = Join-Path $Sessao 'trabalhos'
 $CfgDir = Join-Path $env:APPDATA 'DGBrasil'
 $Cfg = Join-Path $CfgDir 'executor.json'
+# Configuração própria do Claude Code para as sessões do DG Brasil (LGPD, política
+# de privacidade 1.0, seção 6): dado de cliente só vai ao provedor de IA sob
+# contrato comercial. Os atalhos abrem com CLAUDE_CONFIG_DIR apontando para cá,
+# logada na conta do plano comercial (Team ou Enterprise); o resto do Claude Code
+# deste computador continua na conta de sempre.
+$ContaDG = Join-Path $Root 'claude-team'
+$PastaDG = if ($env:DG_BRASIL_PASTA_DRIVE) { $env:DG_BRASIL_PASTA_DRIVE.TrimEnd('\') } else { 'H:\Drives compartilhados\DG BRASIL' }
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 
 function Passo($texto) { Write-Host "`n==> $texto" -ForegroundColor Cyan }
@@ -34,6 +46,8 @@ function Ok($texto) { Write-Host "    OK  $texto" -ForegroundColor Green }
 function Aviso($texto) { Write-Host "    AVISO  $texto" -ForegroundColor Yellow }
 function Falha($texto) { Write-Host "    ERRO  $texto" -ForegroundColor Red; throw $texto }
 function Gravar($caminho, $conteudo) { [System.IO.File]::WriteAllText($caminho, $conteudo, $Utf8) }
+# Caminho do Windows no formato das regras do Claude Code: H:\A\B -> //h/A/B
+function Regra($caminho) { $c = $caminho.TrimEnd('\'); '//' + $c.Substring(0, 1).ToLower() + ($c.Substring(2) -replace '\\', '/') }
 
 Write-Host "DG Brasil — conectar o computador do escritório ($Base)" -ForegroundColor White
 
@@ -166,7 +180,8 @@ if ($ComPonte) {
     # agentes clonados do DG Brasil (docs/agentes/clonagem): pasta dos clientes, base de
     # conhecimento, scripts e pasta de trabalho. Quem instala os clones e os põe no
     # ponte.json é o apps/executor/scripts/instalar-agentes-bancario.ps1.
-    'Read(//g/Meu Drive/DG BRASIL/**)', 'Edit(//g/Meu Drive/DG BRASIL/**)',
+    # Desde 30/11/2026 a pasta fica no Drive compartilhado do Workspace ($PastaDG).
+    "Read($(Regra $PastaDG)/**)", "Edit($(Regra $PastaDG)/**)",
     'Read(//c/DGBrasil/agentes/**)', 'Edit(//c/DGBrasil/agentes/trabalho/**)',
     'Read(//g/Meu Drive/BASE DE CONHECIMENTO CLAUDE/**)',
     # modelos e bases que os redatores leem (só leitura)
@@ -295,6 +310,20 @@ if ($ComPonte) {
   }
 }
 
+Passo 'Conta do Claude do DG Brasil (plano comercial)'
+# A pasta agents desta configuração é uma junção para a do usuário: a Vigia vê os
+# mesmos agentes, e o que o instalador grava em ~/.claude/agents vale para os dois.
+# Frases sem acento de propósito (o script chega por "irm | iex").
+New-Item -ItemType Directory -Force -Path $ContaDG, $PastaAgentes | Out-Null
+$AgentesConta = Join-Path $ContaDG 'agents'
+if (-not (Test-Path $AgentesConta)) { & cmd /c mklink /J "$AgentesConta" "$PastaAgentes" | Out-Null }
+if (Test-Path $AgentesConta) { Ok "$ContaDG (agentes de $PastaAgentes)" } else { Aviso "Nao deu para ligar $AgentesConta a $PastaAgentes." }
+if (Test-Path (Join-Path $ContaDG '.credentials.json')) {
+  Ok 'Login feito nesta configuracao (confira a conta com /status na Vigia)'
+} else {
+  Aviso 'Falta o login: abra o atalho "DG Brasil - Entrar no Claude" e entre com a conta do plano comercial (Team ou Enterprise). Nunca com conta pessoal.'
+}
+
 Passo 'Atalhos na área de trabalho'
 # "DG Brasil - Sessão": modo assistido (a pessoa digita /mcp__dg-brasil__trabalhos).
 # "DG Brasil - Vigia": processa a fila sozinha a cada 30 minutos enquanto estiver
@@ -312,24 +341,29 @@ try {
       # O prompt vem ANTES das opções: --mcp-config aceita vários arquivos e, depois
       # dele, o texto do /loop era lido como outro arquivo de configuração ("MCP
       # config file not found") e o Claude Code saía na hora (Frente B, 10/11/2026).
-      @{ nome = 'DG Brasil - Vigia'; cmd = "claude '$Loop' --strict-mcp-config --mcp-config .mcp.json"; desc = 'Abre o Claude Code processando a fila do DG Brasil a cada 30 minutos' })) {
+      @{ nome = 'DG Brasil - Vigia'; cmd = "claude '$Loop' --strict-mcp-config --mcp-config .mcp.json"; desc = 'Abre o Claude Code processando a fila do DG Brasil a cada 30 minutos' },
+      # Login na conta do plano comercial (uma vez; para trocar de conta, /login).
+      @{ nome = 'DG Brasil - Entrar no Claude'; cmd = 'claude'; desc = 'Login do DG Brasil na conta do plano comercial do Claude (uma vez)' })) {
     $atalho = $shell.CreateShortcut((Join-Path $desktop "$($a.nome).lnk"))
     $atalho.TargetPath = (Get-Command powershell.exe).Source
-    $atalho.Arguments = "-NoExit -Command `"Set-Location '$Sessao'; $($a.cmd)`""
+    # Todos abrem com a configuração própria do DG Brasil (conta do plano comercial).
+    $atalho.Arguments = "-NoExit -Command `"`$env:CLAUDE_CONFIG_DIR='$ContaDG'; Set-Location '$Sessao'; $($a.cmd)`""
     $atalho.WorkingDirectory = $Sessao
     $atalho.Description = $a.desc
     $atalho.Save()
     Ok (Join-Path $desktop "$($a.nome).lnk")
   }
-} catch { Aviso "Não foi possível criar os atalhos. Abra manualmente: cd $Sessao; $Isolado" }
+} catch { Aviso "Não foi possível criar os atalhos. Abra manualmente: `$env:CLAUDE_CONFIG_DIR='$ContaDG'; cd $Sessao; $Isolado" }
 
 Passo 'Diagnóstico'
 & node $Exe doctor
 
 Write-Host "`nPronto. Para processar os trabalhos:" -ForegroundColor Green
+Write-Host '  - Primeira vez: abra "DG Brasil - Entrar no Claude" e entre com a conta do plano comercial (Team ou Enterprise).'
 Write-Host '  - Modo assistido: abra o atalho "DG Brasil - Sessão" e digite /mcp__dg-brasil__trabalhos'
 Write-Host '  - Sozinho, a cada 30 minutos: abra o atalho "DG Brasil - Vigia" (feche no fim do dia)'
 Write-Host '    Com a Vigia aberta, "Verificar agora" no DG Brasil (Computador do escritório) faz ela rodar na hora.'
 Write-Host 'Abra sempre pelos atalhos: eles carregam só o DG Brasil, sem os conectores do claude.ai.'
+Write-Host 'Os atalhos usam a conta do plano comercial. Abrir o claude direto na pasta da sessao usa a conta pessoal, que nao pode receber caso real.' -ForegroundColor Yellow
 Write-Host 'Nunca autorize um conector (link de login) pedido nessa janela.' -ForegroundColor Yellow
 Write-Host 'No DG Brasil, a aba Conexões mostra este computador como conectado.'

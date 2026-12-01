@@ -239,7 +239,7 @@ Para ver o que ele faria sem gravar nada, acrescente `-Simular`. Ele:
 - cria `C:\DGBrasil\agentes\escritorio.json` (quem assina) a partir de um
   exemplo fictício, se ainda não existir. **Preencha com os dados reais**;
 - acrescenta os clones ao `ponte.json` (com a pasta
-  `G:\Meu Drive\DG BRASIL\{origem}\CLIENTE BANCÁRIO`) e libera as pastas deles
+  `H:\Drives compartilhados\DG BRASIL\{origem}\CLIENTE BANCÁRIO`) e libera as pastas deles
   na sessão do DG Brasil, guardando o arquivo anterior com o final `.anterior`.
 
 A pasta com a origem exige o **conector 1.3.4 ou mais novo** e a **migration
@@ -283,7 +283,7 @@ Campos do `ponte.json`:
 | `raizes_permitidas` | As árvores do Drive onde a ponte pode ler e gravar. Fora delas, as ferramentas recusam. |
 | `pasta_pelo_nome` | `false` (padrão): sem pasta do Drive ligada ao cliente no DG Brasil, a ponte para com `SEM_PASTA_NO_DRIVE`. `true`: usa o nome do cliente em MAIÚSCULAS, sem acento. |
 | `antivirus` | `true` (padrão): o Porteiro passa o antivírus do Windows em cada arquivo. |
-| `agentes.<nome>.pasta` | A etapa (ou etapas, em ordem) onde ficam as pastas dos clientes desse agente. Pode levar o marcador `{origem}` como uma pasta inteira do caminho (`G:\Meu Drive\DG BRASIL\{origem}\CLIENTE BANCÁRIO`): o conector troca pelo nome do escritório de origem do cliente, em MAIÚSCULAS e sem acento, e cria a pasta da origem quando ela não existe. Sem o marcador, nada muda. |
+| `agentes.<nome>.pasta` | A etapa (ou etapas, em ordem) onde ficam as pastas dos clientes desse agente. Pode levar o marcador `{origem}` como uma pasta inteira do caminho (`H:\Drives compartilhados\DG BRASIL\{origem}\CLIENTE BANCÁRIO`): o conector troca pelo nome do escritório de origem do cliente, em MAIÚSCULAS e sem acento, e cria a pasta da origem quando ela não existe. Sem o marcador, nada muda. |
 | `agentes.<nome>.trazer` | Os nomes dos arquivos que o Mensageiro traz (`*` vale qualquer coisa; maiúsculas e acentos não importam). |
 | `agentes.<nome>.dados_do_cadastro` | Gravar o `DADOS DO CADASTRO.txt` quando faltar (padrão `true`; os redatores não usam). |
 | `agentes.<nome>.criar_pasta` | Criar a pasta do cliente quando ela não existe em nenhuma etapa (padrão `true`; para os redatores, `false`). |
@@ -332,8 +332,19 @@ Claude Code em `C:\DGBrasil\sessao` já rodando, a cada 30 minutos (eram 15 até
 11/11/2026):
 
 ```powershell
+$env:CLAUDE_CONFIG_DIR = 'C:\DGBrasil\claude-team'
 claude "/loop 30m Use a ferramenta roteiro_vigia do servidor dg-brasil e siga exatamente o roteiro que ela devolver." --strict-mcp-config --mcp-config .mcp.json
 ```
+
+- **Conta do Claude (desde 30/11/2026):** as sessões do DG Brasil usam uma
+  configuração própria do Claude Code, `C:\DGBrasil\claude-team`, logada na
+  conta do **plano comercial** (Team ou Enterprise). É a condição da política de
+  privacidade 1.0 (seção 6) para dado de cliente ir ao provedor de IA. O
+  instalador cria essa configuração (a pasta `agents` dela é uma junção para
+  `~/.claude/agents`) e os atalhos já abrem com `CLAUDE_CONFIG_DIR`. O login é
+  uma vez, pelo atalho **"DG Brasil - Entrar no Claude"**; `/status` mostra a
+  conta e a organização. Abrir o `claude` direto na pasta da sessão, sem a
+  variável, usa a conta pessoal do computador, que **não** pode receber caso real.
 
 - O texto do `/loop` vem **antes** das opções. O `--mcp-config` aceita vários
   arquivos: escrito depois dele, o texto vira "outro arquivo de configuração",
@@ -345,6 +356,7 @@ claude "/loop 30m Use a ferramenta roteiro_vigia do servidor dg-brasil e siga ex
   hora), peça o roteiro com `avulsa=true`:
 
   ```powershell
+  $env:CLAUDE_CONFIG_DIR = 'C:\DGBrasil\claude-team'
   claude -p 'Use a ferramenta roteiro_vigia do servidor dg-brasil com avulsa=true e siga exatamente o roteiro que ela devolver.' --strict-mcp-config --mcp-config .mcp.json
   ```
 

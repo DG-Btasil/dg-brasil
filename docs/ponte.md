@@ -14,7 +14,7 @@ ponte. Pode ser seguido por uma pessoa ou pelo Claude Code em outra máquina.
 > reais do escritório dentro da esteira dele. Os agentes da esteira bancária
 > foram **clonados** (nomes com o sufixo `-dg`; os arquivos ficam só no
 > computador do escritório, fora do GitHub) e trabalham
-> numa pasta só do DG Brasil: `G:\Meu Drive\DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\<NOME DO
+> numa pasta só do DG Brasil: `H:\Drives compartilhados\DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\<NOME DO
 > CLIENTE>`. Porteiro, Arquivista, Mensageiro, a ordem fixa e as travas deste
 > documento continuam valendo. O que mudou (pasta pelo nome do cliente, cadastro
 > completo, quem assina, ficha de revisão) está em
@@ -540,7 +540,7 @@ Conector 1.3.4 e migration 060.
 do parceiro X ou Y, para identificar de qual parceiro o cliente vem."
 
 ```
-G:\Meu Drive\DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\<NOME DO CLIENTE>
+H:\Drives compartilhados\DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\<NOME DO CLIENTE>
 ```
 
 - **De onde vem a origem:** do cadastro do cliente no DG Brasil
@@ -555,7 +555,7 @@ G:\Meu Drive\DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\<NOME DO CLIENTE>
   cliente. Caractere que o Windows não aceita (a barra de "S/S", dois-pontos)
   vira espaço; `..`, nome reservado do Windows e nome vazio são recusados.
 - **No `ponte.json`:** a `pasta` do agente leva o marcador `{origem}`, uma pasta
-  inteira do caminho: `G:\Meu Drive\DG BRASIL\{origem}\CLIENTE BANCÁRIO`. Sem o
+  inteira do caminho: `H:\Drives compartilhados\DG BRASIL\{origem}\CLIENTE BANCÁRIO`. Sem o
   marcador, tudo como antes (os agentes de `nome_da_pasta: "drive"`).
 - **Sem a origem** (banco sem a 060): a ponte **não cria pasta**. `ver_ponte`
   responde "o DG Brasil não informou o escritório de origem do cliente; aplique
