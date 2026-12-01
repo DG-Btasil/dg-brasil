@@ -25,6 +25,7 @@ import {
   statusCountsFromRows,
 } from "./mappers";
 import * as repo from "./repository";
+import { processSort } from "./schemas";
 import type {
   AddPartyInput,
   CreateEventInput,
@@ -89,10 +90,8 @@ export async function listProcesses(ctx: ServiceContext, input: ListProcessesInp
   requirePermission(ctx, "processes.view");
   const scope = scopeOf(ctx);
   const viewer = { surface: scope, canViewCaseValue: canViewCaseValue(ctx) } as const;
-  const { rows, total } = await repo.listProcesses(ctx.db, repo.processColumns(scope, viewer.canViewCaseValue), processFilters(ctx, input), input, {
-    column: input.column,
-    ascending: input.ascending,
-  });
+  const { rows, total } = await repo.listProcesses(ctx.db, repo.processColumns(scope, viewer.canViewCaseValue), processFilters(ctx, input), input,
+    processSort(input, viewer.canViewCaseValue));
   const items = rows.map((r) => listItemFromRow(r, viewer));
   return toPage(scope === "INTERNAL" ? await withNextDeadline(ctx, items) : items, total, input);
 }
@@ -108,7 +107,7 @@ export async function exportProcesses(ctx: ServiceContext, input: ListProcessesI
   const viewer = { surface: "INTERNAL", canViewCaseValue: canViewCaseValue(ctx) } as const;
   const columns = repo.processColumns("INTERNAL", viewer.canViewCaseValue);
   const filters = processFilters(ctx, input);
-  const sort = { column: input.column, ascending: input.ascending };
+  const sort = processSort(input, viewer.canViewCaseValue);
   const { rows, total, truncated } = await collectForExport((page) => repo.listProcesses(ctx.db, columns, filters, page, sort));
   const items = rows.map((r) => listItemFromRow(r, viewer));
   // Próximo prazo e responsável em blocos de 100 (os ids vão na URL da consulta).

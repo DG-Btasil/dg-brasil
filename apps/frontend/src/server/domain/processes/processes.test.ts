@@ -30,6 +30,7 @@ import {
   createPartnerProcessSchema,
   createProcessSchema,
   listProcessesSchema,
+  processSort,
   updatePartySchema,
   updateProcessSchema,
 } from "./schemas";
@@ -138,6 +139,10 @@ describe("schemas — CNJ e cadastro", () => {
     const parsed = listProcessesSchema.parse({ sortBy: "cnj", sortDirection: "asc", status: "RECEIVED" });
     expect(parsed).toMatchObject({ column: "cnj_number", ascending: true, status: "RECEIVED", page: 1, pageSize: 25 });
     expect(listProcessesSchema.safeParse({ sortBy: "case_value" }).success).toBe(false);
+    // Por valor da causa: só quem vê o valor; os demais caem em "atualização".
+    const byValue = listProcessesSchema.parse({ sortBy: "caseValue", sortDirection: "desc" });
+    expect(processSort(byValue, true)).toEqual({ column: "case_value", ascending: false });
+    expect(processSort(byValue, false)).toEqual({ column: "updated_at", ascending: false });
     expect(listProcessesSchema.safeParse({ pageSize: 500 }).success).toBe(false);
   });
 

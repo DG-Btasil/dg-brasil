@@ -30,7 +30,18 @@ export const PROCESS_SORT_FIELDS = {
   title: "title",
   cnj: "cnj_number",
   distributionDate: "distribution_date",
+  /** Só para quem vê o valor da causa (o serviço troca por "atualização" para os demais). */
+  caseValue: "case_value",
 } as const;
+
+/**
+ * Ordem da lista. Por valor da causa só quem pode ver o valor: para os demais
+ * vale "atualização" (a ordem revelaria quais processos valem mais).
+ */
+export function processSort(input: { column: string; ascending: boolean }, canViewValue: boolean): { column: string; ascending: boolean } {
+  if (input.column === "case_value" && !canViewValue) return { column: "updated_at", ascending: false };
+  return { column: input.column, ascending: input.ascending };
+}
 
 export const PROCESS_DEADLINE_FILTERS = ["OVERDUE", "NEXT_5_DAYS"] as const;
 export type ProcessDeadlineFilter = (typeof PROCESS_DEADLINE_FILTERS)[number];
