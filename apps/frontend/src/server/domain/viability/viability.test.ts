@@ -111,6 +111,18 @@ describe("decisão do advogado e tarefas gerais — entrada", () => {
     expect(decisionTopicsSchema.parse({ topics: [] })).toEqual({ topics: [] });
   });
 
+  it("filtros da caixa (089): origem do escritório ou id do parceiro; assunto, prazo e situação conhecidos", () => {
+    expect(listPublicationsSchema.parse({ decision: true, origin: "OWN", topic: "SENTENCE", due: "NEXT_7_DAYS", decisionState: "RESOLVED", search: " maria " }))
+      .toMatchObject({ origin: "OWN", topic: "SENTENCE", due: "NEXT_7_DAYS", decisionState: "RESOLVED", search: "maria" });
+    expect(listPublicationsSchema.parse({ origin: id(5), responsibleId: id(6) })).toMatchObject({ origin: id(5), responsibleId: id(6) });
+    expect(listPublicationsSchema.parse({ court: "TJRJ" })).toMatchObject({ court: "TJRJ" });
+    expect(listAllProcessTasksSchema.parse({ origin: "OWN" })).toMatchObject({ origin: "OWN" });
+    expect(listAllProcessTasksSchema.safeParse({ origin: "parceiro" }).success).toBe(false);
+    for (const bad of [{ origin: "parceiro" }, { topic: "QUALQUER" }, { due: "30dias" }, { decisionState: "X" }, { court: "<script>" }]) {
+      expect(listPublicationsSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
   it("filtro de decisão na lista de publicações; 'resolvido, sem tarefa' exige o texto", () => {
     expect(listPublicationsSchema.parse({ decision: true })).toMatchObject({ decision: true, page: 1 });
     expect(resolveDecisionSchema.safeParse({ id: id(1), note: "  " }).success).toBe(false);

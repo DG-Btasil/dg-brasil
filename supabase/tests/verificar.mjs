@@ -11192,6 +11192,101 @@ await deve('catálogo [088]: search_path fixo; as portas da tela só para usuár
   igual((await como(ids.ferreiraAdm, (tx) => um(tx, `select count(*)::int n from partner_request_items where partner_request_id = $1`, [c088.req]))).n, 0, 'outro parceiro não')
 })
 
+// ═════════════════════════════ Filtros das publicações [089] ═════════════
+
+secao('Filtros da caixa de publicações e da decisão do advogado: origem/parceiro, assunto, advogado, prazo, busca e situação [089]')
+const f089 = {}
+const rodar089 = async () => db.exec(await readFile(new URL('migrations/20261209000089_filtros_das_publicacoes.sql', raiz), 'utf8'))
+const lista089 = async (uid, filtro) => (await como(uid, (tx) => um(tx, `select public.list_judicial_publications($1) r`, [JSON.stringify(filtro)]))).r
+const ids089 = async (filtro) => (await lista089(ids.lucas, filtro)).items.map((p) => p.id)
+await deve('cenário: a 089 roda sem erro; um processo do escritório (087) e um de caso do parceiro, com sentença, liminar e despacho; um prazo perto e um longe', async () => {
+  await rodar087()
+  await rodar089()
+  const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '99908900001', $1) returning id`, [ids.almeida])).id
+  await db.query(`insert into individual_client_details (client_id, full_name) values ($1, 'Cliente Fictícia Parceiro 089')`, [cli])
+  f089.caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id, assigned_lawyer_id)
+    values ($1, $2, 'Caso do parceiro 089', 'IN_PROGRESS', $3, $3, $3, $4) returning id`, [cli, ids.banking, ids.almeida, ids.barbara])).id
+  f089.proc = (await um(db, `insert into legal_processes (legal_case_id, cnj_number, title, court) values ($1, $2, 'Parceira x Banco 089', 'TJRJ') returning id`,
+    [f089.caso, cnj087(9)])).id
+  f089.sentencaParceiro = await pub087(f089.proc, 9, 'Sentença', 'Julgo procedente o pedido.')
+  f089.liminarEscritorio = await pub087(d087.proc, 1, 'Decisão', 'Defiro a liminar.')
+  f089.despachoParceiro = await pub087(f089.proc, 9, 'Despacho', 'Cite-se.')
+  // Prazo lançado: perto (3 dias) na liminar; longe (40 dias) na sentença.
+  const prazo = async (pub, proc, caso, dias) => {
+    const d = (await um(db, `insert into deadlines (legal_case_id, legal_process_id, title, due_at) values ($1, $2, 'Prazo 089', now() + ($3 || ' days')::interval) returning id`, [caso, proc, dias])).id
+    await db.query(`update judicial_publications set deadline_id = $2 where id = $1`, [pub, d])
+  }
+  await prazo(f089.liminarEscritorio, d087.proc, d087.caso, 3)
+  await prazo(f089.sentencaParceiro, f089.proc, f089.caso, 40)
+})
+
+await deve('origem: "do escritório" só caso sem parceiro; o parceiro escolhido só os casos dele; o JSON traz a origem e o parceiro', async () => {
+  const doEscritorio = await ids089({ decision: true, origin: 'OWN' })
+  const doParceiro = await ids089({ decision: true, origin: ids.almeida })
+  igual([doEscritorio.includes(f089.liminarEscritorio), doEscritorio.includes(f089.sentencaParceiro)], [true, false], 'do escritório')
+  igual([doParceiro.includes(f089.sentencaParceiro), doParceiro.includes(f089.liminarEscritorio)], [true, false], 'do parceiro')
+  igual(await ids089({ decision: true, origin: ids.ferreira }), [], 'outro parceiro: nada')
+  igual((await ids089({ status: 'OPEN', origin: ids.almeida })).includes(f089.despachoParceiro), true, 'vale nas outras abas também')
+  const j = (await lista089(ids.lucas, { decision: true, origin: ids.almeida })).items.find((p) => p.id === f089.sentencaParceiro)
+  igual([j.origin_organization_id, j.partner_organization_id], [ids.almeida, ids.almeida], 'origem e parceiro no JSON')
+})
+
+await deve('assunto, advogado responsável, prazo e busca', async () => {
+  const lim = await ids089({ decision: true, topic: 'INJUNCTION' })
+  igual([lim.includes(f089.liminarEscritorio), lim.includes(f089.sentencaParceiro)], [true, false], 'só liminar')
+  const daBarbara = await ids089({ decision: true, responsible: ids.barbara })
+  igual(daBarbara.includes(f089.sentencaParceiro) && daBarbara.includes(f089.liminarEscritorio), true, 'responsável do processo ou, sem ele, advogado do caso')
+  igual((await ids089({ decision: true, responsible: ids.lucas })).includes(f089.sentencaParceiro), false, 'de outro advogado não')
+  const perto = await ids089({ decision: true, due: 'NEXT_7_DAYS' })
+  igual([perto.includes(f089.liminarEscritorio), perto.includes(f089.sentencaParceiro)], [true, false], 'vence em até 7 dias')
+  const semPrazo = await ids089({ decision: true, due: 'NONE', legal_process_id: d087.proc })
+  igual(semPrazo.includes(f089.liminarEscritorio), false, 'com prazo não entra em "sem prazo"')
+  igual(await ids089({ decision: true, search: 'cliente ficticia parceiro 089' }), [f089.sentencaParceiro], 'busca pelo cliente, sem acento')
+  igual((await ids089({ decision: true, search: cnj087(9).slice(0, 10) })).includes(f089.sentencaParceiro), true, 'busca pelo número do processo')
+  await deveFalhar('assunto desconhecido', () => lista089(ids.lucas, { decision: true, topic: 'QUALQUER' }), /Filtro inválido/)
+  await deveFalhar('origem que não é id', () => lista089(ids.lucas, { decision: true, origin: 'parceiro' }), /Filtro inválido/)
+})
+
+await deve('na aba de decisão, o prazo mais próximo vem primeiro; "resolvidas" mostra o histórico e "todas" junta as duas', async () => {
+  const ordem = await ids089({ decision: true, origin: undefined, search: '089' })
+  const lista = (await lista089(ids.lucas, { decision: true, page_size: 50 })).items.map((p) => p.id)
+  igual(lista.indexOf(f089.liminarEscritorio) < lista.indexOf(f089.sentencaParceiro), true, 'prazo em 3 dias antes do prazo em 40 dias')
+  igual(Array.isArray(ordem), true, 'busca combinada')
+  await como(ids.barbara, (tx) => tx.query(`select public.resolve_publication_decision($1, 'Só acompanhar.')`, [f089.liminarEscritorio]))
+  igual((await ids089({ decision: true })).includes(f089.liminarEscritorio), false, 'pendentes: saiu')
+  igual((await ids089({ decision: true, decision_state: 'RESOLVED' })).includes(f089.liminarEscritorio), true, 'resolvidas: entrou')
+  const todas = await ids089({ decision: true, decision_state: 'ALL' })
+  igual([todas.includes(f089.liminarEscritorio), todas.includes(f089.sentencaParceiro)], [true, true], 'todas')
+  await deveFalhar('situação desconhecida', () => lista089(ids.lucas, { decision: true, decision_state: 'X' }), /Filtro inválido/)
+  await deveFalhar('parceiro não lê', () => lista089(ids.almeidaAdm, { decision: true }), /Somente a equipe/)
+})
+
+await deve('tribunal e vara; contadores de decisões pendentes por origem; tribunais com publicação; filtro de origem nas tarefas', async () => {
+  // Tribunal (sigla, sem diferenciar maiúscula) e vara pela busca.
+  await db.query(`update judicial_publications set court = 'TRF2', organ = '3ª Vara Federal Fictícia 089' where id = $1`, [f089.sentencaParceiro])
+  igual(await ids089({ decision: true, court: 'trf2' }), [f089.sentencaParceiro], 'só o TRF2')
+  igual(await ids089({ decision: true, search: 'vara federal ficticia 089' }), [f089.sentencaParceiro], 'busca pela vara')
+  // Contadores: só decisões PENDENTES, por origem (escritório = "OWN").
+  const origens = (await como(ids.lucas, (tx) => um(tx, `select public.publication_decision_origins() r`))).r
+  const doParceiro = origens.find((o) => o.origin === ids.almeida)
+  const esperado = (await lista089(ids.lucas, { decision: true, origin: ids.almeida })).total
+  igual(doParceiro.total, esperado, 'parceiro: o mesmo total do filtro')
+  igual(origens[0].origin, 'OWN', 'o escritório primeiro')
+  igual(origens.find((o) => o.origin === 'OWN').total, (await lista089(ids.lucas, { decision: true, origin: 'OWN' })).total, 'escritório: o mesmo total do filtro')
+  // Tribunais com publicação.
+  const tribunais = (await como(ids.lucas, (tx) => um(tx, `select public.list_publication_courts() r`))).r.map((x) => x.court)
+  igual([tribunais.includes('TRF2'), tribunais.includes('TJRJ')], [true, true], 'tribunais')
+  // Tarefas: a mesma regra de origem, com o parceiro em cada tarefa.
+  await como(ids.barbara, (tx) => tx.query(`select public.create_process_task($1, 'Tarefa do parceiro 089', 'x', null, null, 'NORMAL', false, null)`, [f089.proc]))
+  const doParceiroT = await tarefasTodas087(ids.lucas, { origin: ids.almeida, search: '089' })
+  igual(doParceiroT.items.map((t) => [t.title, t.partner_organization_id]), [['Tarefa do parceiro 089', ids.almeida]], 'tarefas do parceiro')
+  igual((await tarefasTodas087(ids.lucas, { origin: 'OWN', search: 'tarefa do parceiro 089' })).total, 0, 'não entra no escritório')
+  await deveFalhar('origem inválida nas tarefas', () => tarefasTodas087(ids.lucas, { origin: 'x' }), /Filtros inválidos/)
+  for (const fn of ['publication_decision_origins', 'list_publication_courts']) {
+    await deveFalhar(`parceiro não lê (${fn})`, () => como(ids.almeidaAdm, (tx) => tx.query(`select public.${fn}()`)), /Somente a equipe/)
+  }
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

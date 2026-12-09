@@ -174,6 +174,9 @@ export interface JudicialPublicationDTO {
   caseTitle?: string;
   clientName?: string;
   responsibleUserId?: string;
+  /** Origem e parceiro do caso (089): para o filtro e a etiqueta "Parceiro: …". */
+  originOrganizationId?: string;
+  partnerOrganizationId?: string;
   court?: string;
   organ?: string;
   communicationType?: string;
@@ -213,6 +216,18 @@ export interface JudicialPublicationDTO {
   agentError?: string;
   pendingReviewId?: string;
   capturedAt: ISODateTime;
+}
+
+/** Decisões pendentes por origem (089): "OWN" = escritório; senão, o id do parceiro. */
+export interface DecisionOriginCountDTO {
+  origin: string;
+  total: number;
+}
+
+/** Tribunal com publicação (opção do filtro, 089). */
+export interface PublicationCourtDTO {
+  court: string;
+  total: number;
 }
 
 export interface DeadlineCountDTO {

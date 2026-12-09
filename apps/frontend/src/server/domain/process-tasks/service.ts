@@ -44,6 +44,7 @@ export async function listAllProcessTasks(ctx: ServiceContext, input: ListAllPro
   if (input.status?.length) filters.status = input.status;
   if (input.agentId) filters.agent_id = input.agentId;
   if (input.processId) filters.legal_process_id = input.processId;
+  if (input.origin) filters.origin = input.origin;
   if (input.mine) filters.mine = true;
   if (input.decision) filters.decision = true;
   if (input.search) filters.search = input.search;

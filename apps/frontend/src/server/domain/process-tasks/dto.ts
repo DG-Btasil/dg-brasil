@@ -36,6 +36,8 @@ export interface ProcessTaskListItemDTO extends ProcessTaskDTO {
   caseTitle?: string;
   clientName?: string;
   responsibleUserId?: ID;
+  /** Parceiro do caso (o parceiro ou, sem ele, a origem quando é parceiro), 089. Vazio = escritório. */
+  partnerOrganizationId?: ID;
   sourceDeadlineId?: ID;
   sourcePublicationId?: ID;
   /** Assuntos da publicação de origem que pedem decisão do advogado (sentença, liminar…). */
