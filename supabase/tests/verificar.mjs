@@ -11261,6 +11261,32 @@ await deve('na aba de decisão, o prazo mais próximo vem primeiro; "resolvidas"
   await deveFalhar('parceiro não lê', () => lista089(ids.almeidaAdm, { decision: true }), /Somente a equipe/)
 })
 
+await deve('tribunal e vara; contadores de decisões pendentes por origem; tribunais com publicação; filtro de origem nas tarefas', async () => {
+  // Tribunal (sigla, sem diferenciar maiúscula) e vara pela busca.
+  await db.query(`update judicial_publications set court = 'TRF2', organ = '3ª Vara Federal Fictícia 089' where id = $1`, [f089.sentencaParceiro])
+  igual(await ids089({ decision: true, court: 'trf2' }), [f089.sentencaParceiro], 'só o TRF2')
+  igual(await ids089({ decision: true, search: 'vara federal ficticia 089' }), [f089.sentencaParceiro], 'busca pela vara')
+  // Contadores: só decisões PENDENTES, por origem (escritório = "OWN").
+  const origens = (await como(ids.lucas, (tx) => um(tx, `select public.publication_decision_origins() r`))).r
+  const doParceiro = origens.find((o) => o.origin === ids.almeida)
+  const esperado = (await lista089(ids.lucas, { decision: true, origin: ids.almeida })).total
+  igual(doParceiro.total, esperado, 'parceiro: o mesmo total do filtro')
+  igual(origens[0].origin, 'OWN', 'o escritório primeiro')
+  igual(origens.find((o) => o.origin === 'OWN').total, (await lista089(ids.lucas, { decision: true, origin: 'OWN' })).total, 'escritório: o mesmo total do filtro')
+  // Tribunais com publicação.
+  const tribunais = (await como(ids.lucas, (tx) => um(tx, `select public.list_publication_courts() r`))).r.map((x) => x.court)
+  igual([tribunais.includes('TRF2'), tribunais.includes('TJRJ')], [true, true], 'tribunais')
+  // Tarefas: a mesma regra de origem, com o parceiro em cada tarefa.
+  await como(ids.barbara, (tx) => tx.query(`select public.create_process_task($1, 'Tarefa do parceiro 089', 'x', null, null, 'NORMAL', false, null)`, [f089.proc]))
+  const doParceiroT = await tarefasTodas087(ids.lucas, { origin: ids.almeida, search: '089' })
+  igual(doParceiroT.items.map((t) => [t.title, t.partner_organization_id]), [['Tarefa do parceiro 089', ids.almeida]], 'tarefas do parceiro')
+  igual((await tarefasTodas087(ids.lucas, { origin: 'OWN', search: 'tarefa do parceiro 089' })).total, 0, 'não entra no escritório')
+  await deveFalhar('origem inválida nas tarefas', () => tarefasTodas087(ids.lucas, { origin: 'x' }), /Filtros inválidos/)
+  for (const fn of ['publication_decision_origins', 'list_publication_courts']) {
+    await deveFalhar(`parceiro não lê (${fn})`, () => como(ids.almeidaAdm, (tx) => tx.query(`select public.${fn}()`)), /Somente a equipe/)
+  }
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

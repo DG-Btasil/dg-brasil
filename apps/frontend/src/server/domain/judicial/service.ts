@@ -10,7 +10,7 @@ import { DjenClient } from "@/server/integrations/judicial/djen";
 import { JUDICIAL_DB_FUNCTIONS, runJudicialSync, type JudicialDbFunction, type JudicialSyncDeps } from "@/server/integrations/judicial/sync";
 import type {
   CaseValueSettingsDTO, CoverageDayDTO, DeadlineCountDTO, JudicialCaptureAlertDTO, JudicialOverviewDTO, JudicialPublicationDetailDTO, JudicialSyncNowDTO,
-  MyJudicialMonitorsDTO, ProcessJudicialStatusDTO, PublicationPageDTO, DecisionTopic,
+  MyJudicialMonitorsDTO, ProcessJudicialStatusDTO, PublicationPageDTO, DecisionTopic, DecisionOriginCountDTO, PublicationCourtDTO,
 } from "./dto";
 import type { z } from "zod";
 import type {
@@ -149,6 +149,7 @@ export async function listPublications(ctx: ServiceContext, v: z.infer<typeof li
       topic: v.topic ?? null,
       responsible: v.responsibleId ?? null,
       due: v.due ?? null,
+      court: v.court || null,
       search: v.search || null,
       page: v.page,
       page_size: v.pageSize,
@@ -160,6 +161,18 @@ export async function listPublications(ctx: ServiceContext, v: z.infer<typeof li
 export async function countDecisions(ctx: ServiceContext, v: z.infer<typeof countDecisionsSchema>): Promise<number> {
   requireInternal(ctx);
   return Number(await rpc<number>(ctx.db, "count_publication_decisions", { p_mine: v.mine }));
+}
+
+/** Decisões pendentes por origem (escritório e cada parceiro), 089. */
+export async function decisionOrigins(ctx: ServiceContext): Promise<DecisionOriginCountDTO[]> {
+  requireInternal(ctx);
+  return camel<DecisionOriginCountDTO[]>(await rpc(ctx.db, "publication_decision_origins"));
+}
+
+/** Tribunais que têm publicação (opções do filtro), 089. */
+export async function publicationCourts(ctx: ServiceContext): Promise<PublicationCourtDTO[]> {
+  requireInternal(ctx);
+  return camel<PublicationCourtDTO[]>(await rpc(ctx.db, "list_publication_courts"));
 }
 
 /** "Resolvido, sem tarefa" (087): o advogado decidiu e não há o que pedir aos agentes. */

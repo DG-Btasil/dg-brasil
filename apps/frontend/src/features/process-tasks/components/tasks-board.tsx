@@ -18,6 +18,7 @@ import { cn } from "@/lib/cn";
 import { formatCNJ, formatDateTime } from "@/lib/formatting";
 import { useDebouncedCallback } from "@/lib/hooks/use-server-list";
 import { usePermission } from "@/features/auth/hooks";
+import { useOrganizationName, useOrgDirectory } from "@/features/directory/directory-context";
 import { DECISION_TOPIC_LABEL, type DecisionTopic } from "@/server/domain/judicial/dto";
 import { listAllProcessTasksAction, listTaskAgentsAction } from "@/server/domain/process-tasks/actions";
 import type { ProcessTaskListItemDTO, ProcessTaskPageDTO, TaskAgentDTO } from "@/server/domain/process-tasks/dto";
@@ -63,6 +64,8 @@ export function TasksBoard({ initialView = "abertas" }: { initialView?: TasksVie
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [agentId, setAgentId] = useState("");
+  const [origin, setOrigin] = useState("");
+  const { owner, partners } = useOrgDirectory();
   const [agents, setAgents] = useState<TaskAgentDTO[]>([]);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<ActionResult<ProcessTaskPageDTO> | null>(null);
@@ -85,12 +88,12 @@ export function TasksBoard({ initialView = "abertas" }: { initialView?: TasksVie
 
   useEffect(() => {
     let alive = true;
-    const input = { ...FILTER[view], search: query || undefined, agentId: agentId || undefined, page, pageSize: PAGE };
+    const input = { ...FILTER[view], search: query || undefined, agentId: agentId || undefined, origin: origin || undefined, page, pageSize: PAGE };
     callAction(() => listAllProcessTasksAction(input)).then((r) => alive && setData(r));
     return () => {
       alive = false;
     };
-  }, [view, query, agentId, page, version]);
+  }, [view, query, agentId, origin, page, version]);
 
   // Tarefa com os agentes muda no computador do escritório: confere de tempos em tempos.
   const busy = data?.ok && data.data.items.some((t) => t.status === "QUEUED" || t.status === "IN_PROGRESS");
@@ -156,6 +159,17 @@ export function TasksBoard({ initialView = "abertas" }: { initialView?: TasksVie
           }}
           className="h-8 w-[240px] text-[12.5px]"
         />
+        <Select
+          aria-label="Origem"
+          placeholder="Todas as origens"
+          options={[{ value: "OWN", label: `${owner.name || "Escritório"} (sem parceiro)` }, ...partners.map((p) => ({ value: p.id, label: `Parceiro: ${p.name}` }))]}
+          value={origin}
+          onChange={(e) => {
+            setOrigin(e.target.value);
+            setPage(1);
+          }}
+          className="h-8 w-[220px] text-[12.5px]"
+        />
       </div>
       {!data ? (
         <div className="p-5">
@@ -167,7 +181,7 @@ export function TasksBoard({ initialView = "abertas" }: { initialView?: TasksVie
         <EmptyState
           compact
           icon={view === "decisao" ? Gavel : ClipboardList}
-          title={query || agentId ? "Nenhuma tarefa corresponde aos filtros." : EMPTY[view]}
+          title={query || agentId || origin ? "Nenhuma tarefa corresponde aos filtros." : EMPTY[view]}
           description={view === "abertas" && canWork && !query ? "Ex.: “Embargos de declaração contra a sentença”, “Parecer: vale a pena recorrer?”." : undefined}
         />
       ) : (
@@ -242,6 +256,7 @@ function TaskLine({ task, canWork, onAct }: { task: ProcessTaskListItemDTO; canW
           {task.processTitle || task.caseTitle || (task.cnjNumber ? formatCNJ(task.cnjNumber) : "Processo")}
         </Link>
         <span className="block text-muted">{[task.clientName, task.cnjNumber ? formatCNJ(task.cnjNumber) : undefined].filter(Boolean).join(" · ")}</span>
+        {task.partnerOrganizationId && <PartnerTag id={task.partnerOrganizationId} />}
       </Td>
       <Td className="text-[12.5px] text-foreground">{task.agentName ?? <span className="text-muted">Orquestrador decide</span>}</Td>
       <Td className="whitespace-nowrap tabular text-[12.5px]">{task.dueAt ? formatDateTime(task.dueAt) : <span className="text-subtle">—</span>}</Td>
@@ -270,5 +285,15 @@ function TaskLine({ task, canWork, onAct }: { task: ProcessTaskListItemDTO; canW
         )}
       </Td>
     </Tr>
+  );
+}
+
+/** Parceiro do caso da tarefa (089). */
+function PartnerTag({ id }: { id: string }) {
+  const name = useOrganizationName(id);
+  return (
+    <Badge tone="gold" className="mt-0.5">
+      Parceiro: {name ?? "—"}
+    </Badge>
   );
 }

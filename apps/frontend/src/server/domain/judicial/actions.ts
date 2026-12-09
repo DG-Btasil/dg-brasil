@@ -68,6 +68,13 @@ export async function createDeadlineFromPublicationAction(input: unknown) {
 export async function countPublicationDecisionsAction(input: unknown) {
   return runAction({ name: "judicial.decision_count", permission: "processes.view", schema: countDecisionsSchema, input, handler: (ctx, v) => service.countDecisions(ctx, v) });
 }
+/** Decisões pendentes por origem e tribunais com publicação (089). */
+export async function getDecisionOriginsAction() {
+  return runAction({ name: "judicial.decision_origins", permission: "processes.view", schema: empty, input: {}, handler: (ctx) => service.decisionOrigins(ctx) });
+}
+export async function listPublicationCourtsAction() {
+  return runAction({ name: "judicial.publication_courts", permission: "processes.view", schema: empty, input: {}, handler: (ctx) => service.publicationCourts(ctx) });
+}
 /** "Resolvido, sem tarefa": o advogado registra o que decidiu (087). */
 export async function resolvePublicationDecisionAction(input: unknown) {
   return runAction({ name: "judicial.decision_resolve", permission: "processes.edit", schema: resolveDecisionSchema, input, handler: (ctx, v) => service.resolveDecision(ctx, v) });

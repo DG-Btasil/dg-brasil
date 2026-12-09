@@ -17,8 +17,16 @@ import { callAction, type ActionResult } from "@/lib/actions/result";
 import { formatCNJ, formatDate } from "@/lib/formatting";
 import { useDebouncedCallback } from "@/lib/hooks/use-server-list";
 import { useLawyerOptions, useOrganizationName, useOrgDirectory } from "@/features/directory/directory-context";
-import { listJudicialPublicationsAction } from "@/server/domain/judicial/actions";
-import { DECISION_TOPIC_LABEL, DECISION_TOPICS, type DecisionTopic, type JudicialPublicationDTO, type PublicationPageDTO } from "@/server/domain/judicial/dto";
+import { getDecisionOriginsAction, listJudicialPublicationsAction, listPublicationCourtsAction } from "@/server/domain/judicial/actions";
+import {
+  DECISION_TOPIC_LABEL,
+  DECISION_TOPICS,
+  type DecisionOriginCountDTO,
+  type DecisionTopic,
+  type JudicialPublicationDTO,
+  type PublicationCourtDTO,
+  type PublicationPageDTO,
+} from "@/server/domain/judicial/dto";
 import { decisionLabel, TRIAGE_LABEL, TRIAGE_TONE } from "../labels";
 import { PublicationDrawer } from "./publication-drawer";
 
@@ -47,7 +55,8 @@ const isView = (v: string | null): v is View => v === "minhas" || v === "abertas
  * Filtros (089), na URL para o link abrir igual (a busca fica só na tela: pode
  * ter CPF/número). Valem em todas as abas; "situação" só na de decisão.
  */
-const P = { origin: "origem", topic: "assunto", responsible: "advogado", due: "prazo", state: "situacao" } as const;
+const P = { origin: "origem", topic: "assunto", responsible: "advogado", due: "prazo", state: "situacao", court: "tribunal" } as const;
+const COURT = /^[A-Za-z0-9 .-]{2,40}$/;
 const DUE_OPTIONS = [
   { value: "7dias", label: "Prazo vence em até 7 dias (inclui vencidos)" },
   { value: "sem", label: "Sem prazo lançado" },
@@ -109,8 +118,30 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
   const responsible = UUID.test(params.get(P.responsible) ?? "") ? (params.get(P.responsible) as string) : "";
   const due = DUE_TO_SERVER[params.get(P.due) ?? ""] ? (params.get(P.due) as string) : "";
   const state = view === "decisao" && STATE_TO_SERVER[params.get(P.state) ?? ""] ? (params.get(P.state) as string) : "";
-  const activeFilters = [origin, topic, responsible, due, state, query].filter(Boolean).length;
-  const filterKey = JSON.stringify({ origin, topic, responsible, due, state, query });
+  const court = COURT.test(params.get(P.court) ?? "") ? (params.get(P.court) as string) : "";
+  const activeFilters = [origin, topic, responsible, due, state, court, query].filter(Boolean).length;
+  const filterKey = JSON.stringify({ origin, topic, responsible, due, state, court, query });
+  const [courts, setCourts] = useState<PublicationCourtDTO[]>([]);
+  const [origins, setOrigins] = useState<DecisionOriginCountDTO[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    callAction(() => listPublicationCourtsAction()).then((r) => alive && r.ok && setCourts(r.data));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Decisões pendentes por origem (089): a faixa de contadores da aba de decisão.
+  const showOrigins = view === "decisao" && !processId;
+  useEffect(() => {
+    if (!showOrigins) return;
+    let alive = true;
+    callAction(() => getDecisionOriginsAction()).then((r) => alive && r.ok && setOrigins(r.data));
+    return () => {
+      alive = false;
+    };
+  }, [showOrigins, version]);
 
   useEffect(() => {
     let alive = true;
@@ -119,13 +150,14 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
         ? { decision: true }
         : { status: view === "tratadas" ? "DONE" : view === "agente" ? "WITH_AGENT" : "OPEN" }
       : FILTER[view];
-    const x = JSON.parse(filterKey) as { origin: string; topic: string; responsible: string; due: string; state: string; query: string };
+    const x = JSON.parse(filterKey) as { origin: string; topic: string; responsible: string; due: string; state: string; court: string; query: string };
     const filters = {
       origin: x.origin || undefined,
       topic: x.topic || undefined,
       responsibleId: x.responsible || undefined,
       due: x.due ? DUE_TO_SERVER[x.due] : undefined,
       decisionState: x.state ? STATE_TO_SERVER[x.state] : undefined,
+      court: x.court || undefined,
       search: x.query || undefined,
     };
     callAction(() => listJudicialPublicationsAction({ ...f, ...filters, processId, page, pageSize: PAGE })).then((r) => alive && setData(r));
@@ -193,8 +225,8 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
       </div>
       <div className="flex flex-wrap items-center gap-2.5 border-b border-line px-5 py-3" role="search" aria-label="Filtrar publicações">
         <SearchInput
-          aria-label="Buscar por cliente, caso, processo ou número CNJ"
-          placeholder="Buscar por cliente, caso, processo ou número"
+          aria-label="Buscar por cliente, caso, processo, vara ou número CNJ"
+          placeholder="Buscar por cliente, caso, processo, vara ou número"
           value={search}
           maxLength={120}
           onChange={(e) => {
@@ -231,6 +263,16 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
             className="h-8 w-[200px] text-[12.5px]"
           />
         )}
+        {!processId && courts.length > 0 && (
+          <Select
+            aria-label="Tribunal"
+            placeholder="Todos os tribunais"
+            options={courts.map((c) => ({ value: c.court, label: c.court }))}
+            value={court}
+            onChange={(e) => setFilter(P.court, e.target.value)}
+            className="h-8 w-[160px] text-[12.5px]"
+          />
+        )}
         <Select
           aria-label="Prazo"
           placeholder="Qualquer prazo"
@@ -260,6 +302,30 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
           </p>
         )}
       </div>
+      {showOrigins && origins.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2.5" role="group" aria-label="Decisões pendentes por origem">
+          <span className="text-[12px] font-medium text-muted">Pendentes por origem:</span>
+          {origins.map((o) => {
+            const value = o.origin === "OWN" ? "escritorio" : o.origin;
+            const active = originParam === value;
+            const name = o.origin === "OWN" ? owner.name || "Escritório" : partners.find((p) => p.id === o.origin)?.name ?? "Parceiro";
+            return (
+              <button
+                key={o.origin}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(P.origin, active ? "" : value)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-medium transition-colors ${
+                  active ? "border-navy bg-navy text-white" : "border-line-strong bg-surface text-foreground hover:border-navy hover:bg-navy-50"
+                }`}
+              >
+                {o.origin === "OWN" ? name : `Parceiro: ${name}`}
+                <span className={`tabular ${active ? "text-white/80" : "text-muted"}`}>{o.total}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {!data ? (
         <div className="p-5">
           <SkeletonRows rows={5} />

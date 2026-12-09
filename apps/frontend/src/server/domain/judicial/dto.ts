@@ -218,6 +218,18 @@ export interface JudicialPublicationDTO {
   capturedAt: ISODateTime;
 }
 
+/** Decisões pendentes por origem (089): "OWN" = escritório; senão, o id do parceiro. */
+export interface DecisionOriginCountDTO {
+  origin: string;
+  total: number;
+}
+
+/** Tribunal com publicação (opção do filtro, 089). */
+export interface PublicationCourtDTO {
+  court: string;
+  total: number;
+}
+
 export interface DeadlineCountDTO {
   availableOn: ISODate;
   publishedOn: ISODate;

@@ -38,6 +38,7 @@ export interface ProcessTaskListRow extends ProcessTaskRow {
   case_title: string | null;
   client_name: string | null;
   responsible_user_id: string | null;
+  partner_organization_id?: string | null;
   source_deadline_id: string | null;
   source_publication_id: string | null;
   decision_topics: string[] | null;
@@ -98,6 +99,7 @@ export function taskListItemFromRow(row: ProcessTaskListRow): ProcessTaskListIte
     caseTitle: opt(row.case_title),
     clientName: opt(row.client_name),
     responsibleUserId: opt(row.responsible_user_id),
+    partnerOrganizationId: opt(row.partner_organization_id),
     sourceDeadlineId: opt(row.source_deadline_id),
     sourcePublicationId: opt(row.source_publication_id),
     decisionTopics: row.decision_topics?.length ? row.decision_topics : undefined,

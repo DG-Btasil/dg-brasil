@@ -34,6 +34,8 @@ export const listAllProcessTasksSchema = z.object({
   status: z.array(z.enum(TASK_LIST_STATUSES)).max(TASK_LIST_STATUSES.length).optional(),
   agentId: zUuid().optional(),
   processId: zUuid().optional(),
+  /** "OWN" = caso do escritório (sem parceiro) ou o id do parceiro (089). */
+  origin: z.union([z.literal("OWN"), zUuid()]).optional(),
   mine: z.boolean().optional(),
   /** Só as que esperam decisão do advogado. */
   decision: z.boolean().optional(),

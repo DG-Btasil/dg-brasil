@@ -115,7 +115,10 @@ describe("decisão do advogado e tarefas gerais — entrada", () => {
     expect(listPublicationsSchema.parse({ decision: true, origin: "OWN", topic: "SENTENCE", due: "NEXT_7_DAYS", decisionState: "RESOLVED", search: " maria " }))
       .toMatchObject({ origin: "OWN", topic: "SENTENCE", due: "NEXT_7_DAYS", decisionState: "RESOLVED", search: "maria" });
     expect(listPublicationsSchema.parse({ origin: id(5), responsibleId: id(6) })).toMatchObject({ origin: id(5), responsibleId: id(6) });
-    for (const bad of [{ origin: "parceiro" }, { topic: "QUALQUER" }, { due: "30dias" }, { decisionState: "X" }]) {
+    expect(listPublicationsSchema.parse({ court: "TJRJ" })).toMatchObject({ court: "TJRJ" });
+    expect(listAllProcessTasksSchema.parse({ origin: "OWN" })).toMatchObject({ origin: "OWN" });
+    expect(listAllProcessTasksSchema.safeParse({ origin: "parceiro" }).success).toBe(false);
+    for (const bad of [{ origin: "parceiro" }, { topic: "QUALQUER" }, { due: "30dias" }, { decisionState: "X" }, { court: "<script>" }]) {
       expect(listPublicationsSchema.safeParse(bad).success).toBe(false);
     }
   });

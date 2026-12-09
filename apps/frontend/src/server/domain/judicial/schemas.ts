@@ -67,7 +67,9 @@ export const listPublicationsSchema = z.object({
   responsibleId: zUuid().optional(),
   /** Prazo vencendo em até 7 dias (inclui vencidos) ou sem prazo lançado (089). */
   due: z.enum(["NEXT_7_DAYS", "NONE"]).optional(),
-  /** Cliente, caso, processo ou número CNJ (089). */
+  /** Tribunal (sigla, ex.: TJRJ), 089. */
+  court: z.string().trim().regex(/^[A-Za-z0-9 .-]{2,40}$/, "Tribunal inválido.").optional(),
+  /** Cliente, caso, processo, vara ou número CNJ (089). */
   search: z.string().trim().max(120).optional(),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(50).default(25),
