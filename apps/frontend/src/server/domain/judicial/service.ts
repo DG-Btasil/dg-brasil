@@ -139,7 +139,20 @@ export async function getCoverage(ctx: ServiceContext, v: z.infer<typeof coverag
 export async function listPublications(ctx: ServiceContext, v: z.infer<typeof listPublicationsSchema>): Promise<PublicationPageDTO> {
   requireInternal(ctx);
   return camel<PublicationPageDTO>(await rpc(ctx.db, "list_judicial_publications", {
-    p_filter: { status: v.status ?? null, legal_process_id: v.processId ?? null, mine: v.mine ?? false, decision: v.decision ?? false, page: v.page, page_size: v.pageSize },
+    p_filter: {
+      status: v.status ?? null,
+      legal_process_id: v.processId ?? null,
+      mine: v.mine ?? false,
+      decision: v.decision ?? false,
+      decision_state: v.decisionState ?? null,
+      origin: v.origin ?? null,
+      topic: v.topic ?? null,
+      responsible: v.responsibleId ?? null,
+      due: v.due ?? null,
+      search: v.search || null,
+      page: v.page,
+      page_size: v.pageSize,
+    },
   }));
 }
 

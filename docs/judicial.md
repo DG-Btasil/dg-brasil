@@ -400,6 +400,13 @@ como a gente decidir o que tem que ser feito".
   observação, modelos rápidos, agente opcional e "Anexar os autos"). Da
   publicação sai "Criar tarefa", ligada a ela (`source_publication_id`). Só a
   equipe do escritório; o parceiro não vê.
+- **Filtros (089)**, em todas as abas da caixa: origem (escritório sem
+  parceiro, ou um parceiro: origem ou parceiro do caso), assunto da decisão,
+  advogado responsável, prazo (vence em até 7 dias, incluindo vencidos; ou sem
+  prazo lançado) e busca (cliente, caso, processo, número CNJ). Na aba de
+  decisão, também a situação (pendentes, já decididas, todas) e a ordem pelo
+  prazo mais próximo. Os filtros vão na URL (a busca não, por poder ter
+  número). Cada linha mostra o parceiro do caso.
 
 ## Ciclo de conferência em dupla (antes de o DG Brasil virar a fonte única)
 

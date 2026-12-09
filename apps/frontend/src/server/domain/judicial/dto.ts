@@ -174,6 +174,9 @@ export interface JudicialPublicationDTO {
   caseTitle?: string;
   clientName?: string;
   responsibleUserId?: string;
+  /** Origem e parceiro do caso (089): para o filtro e a etiqueta "Parceiro: …". */
+  originOrganizationId?: string;
+  partnerOrganizationId?: string;
   court?: string;
   organ?: string;
   communicationType?: string;

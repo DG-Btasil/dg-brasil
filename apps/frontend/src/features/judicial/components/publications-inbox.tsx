@@ -3,19 +3,22 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Gavel, Newspaper } from "lucide-react";
+import { Gavel, Newspaper, SearchX } from "lucide-react";
 import { ActionErrorState } from "@/components/feedback/action-error";
 import { EmptyState, SkeletonRows } from "@/components/feedback/states";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SearchInput, Select } from "@/components/ui/form";
 import { Pagination } from "@/components/ui/pagination";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { TBody, THead, Table, Td, Th, Tr } from "@/components/ui/table";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { callAction, type ActionResult } from "@/lib/actions/result";
 import { formatCNJ, formatDate } from "@/lib/formatting";
+import { useDebouncedCallback } from "@/lib/hooks/use-server-list";
+import { useLawyerOptions, useOrganizationName, useOrgDirectory } from "@/features/directory/directory-context";
 import { listJudicialPublicationsAction } from "@/server/domain/judicial/actions";
-import type { PublicationPageDTO } from "@/server/domain/judicial/dto";
+import { DECISION_TOPIC_LABEL, DECISION_TOPICS, type DecisionTopic, type JudicialPublicationDTO, type PublicationPageDTO } from "@/server/domain/judicial/dto";
 import { decisionLabel, TRIAGE_LABEL, TRIAGE_TONE } from "../labels";
 import { PublicationDrawer } from "./publication-drawer";
 
@@ -39,6 +42,25 @@ const PAGE = 25;
 /** Parâmetro da URL com a aba escolhida ("aba" já é a aba da ficha do processo). */
 const VIEW_PARAM = "lista";
 const isView = (v: string | null): v is View => v === "minhas" || v === "abertas" || v === "decisao" || v === "agente" || v === "tratadas";
+
+/**
+ * Filtros (089), na URL para o link abrir igual (a busca fica só na tela: pode
+ * ter CPF/número). Valem em todas as abas; "situação" só na de decisão.
+ */
+const P = { origin: "origem", topic: "assunto", responsible: "advogado", due: "prazo", state: "situacao" } as const;
+const DUE_OPTIONS = [
+  { value: "7dias", label: "Prazo vence em até 7 dias (inclui vencidos)" },
+  { value: "sem", label: "Sem prazo lançado" },
+];
+const DUE_TO_SERVER: Record<string, "NEXT_7_DAYS" | "NONE"> = { "7dias": "NEXT_7_DAYS", sem: "NONE" };
+const STATE_OPTIONS = [
+  { value: "", label: "Pendentes" },
+  { value: "resolvidas", label: "Já decididas" },
+  { value: "todas", label: "Pendentes e decididas" },
+];
+const STATE_TO_SERVER: Record<string, "RESOLVED" | "ALL"> = { resolvidas: "RESOLVED", todas: "ALL" };
+const TOPIC_OPTIONS = DECISION_TOPICS.map((t) => ({ value: t, label: DECISION_TOPIC_LABEL[t] }));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Lista vazia: a frase diz qual aba está vazia. */
 const EMPTY_TITLE: Record<View, string> = {
@@ -71,6 +93,24 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
   const [version, setVersion] = useState(0);
   const openId = params.get("id");
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const lawyers = useLawyerOptions();
+  const { owner, partners } = useOrgDirectory();
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const commitSearch = useDebouncedCallback((text: string) => {
+    setQuery(text.trim());
+    setPage(1);
+  });
+
+  // Filtros da URL (089), só valores conhecidos.
+  const originParam = params.get(P.origin) ?? "";
+  const origin = originParam === "escritorio" ? "OWN" : UUID.test(originParam) ? originParam : "";
+  const topic = (DECISION_TOPICS as readonly string[]).includes(params.get(P.topic) ?? "") ? (params.get(P.topic) as DecisionTopic) : "";
+  const responsible = UUID.test(params.get(P.responsible) ?? "") ? (params.get(P.responsible) as string) : "";
+  const due = DUE_TO_SERVER[params.get(P.due) ?? ""] ? (params.get(P.due) as string) : "";
+  const state = view === "decisao" && STATE_TO_SERVER[params.get(P.state) ?? ""] ? (params.get(P.state) as string) : "";
+  const activeFilters = [origin, topic, responsible, due, state, query].filter(Boolean).length;
+  const filterKey = JSON.stringify({ origin, topic, responsible, due, state, query });
 
   useEffect(() => {
     let alive = true;
@@ -79,11 +119,41 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
         ? { decision: true }
         : { status: view === "tratadas" ? "DONE" : view === "agente" ? "WITH_AGENT" : "OPEN" }
       : FILTER[view];
-    callAction(() => listJudicialPublicationsAction({ ...f, processId, page, pageSize: PAGE })).then((r) => alive && setData(r));
+    const x = JSON.parse(filterKey) as { origin: string; topic: string; responsible: string; due: string; state: string; query: string };
+    const filters = {
+      origin: x.origin || undefined,
+      topic: x.topic || undefined,
+      responsibleId: x.responsible || undefined,
+      due: x.due ? DUE_TO_SERVER[x.due] : undefined,
+      decisionState: x.state ? STATE_TO_SERVER[x.state] : undefined,
+      search: x.query || undefined,
+    };
+    callAction(() => listJudicialPublicationsAction({ ...f, ...filters, processId, page, pageSize: PAGE })).then((r) => alive && setData(r));
     return () => {
       alive = false;
     };
-  }, [view, page, processId, version]);
+  }, [view, page, processId, version, filterKey]);
+
+  /** Troca um filtro na URL e volta para a página 1. */
+  const setFilter = (key: (typeof P)[keyof typeof P], value: string) => {
+    const next = new URLSearchParams(params.toString());
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setPage(1);
+    router.replace(`${pathname}${next.size ? `?${next}` : ""}`, { scroll: false });
+  };
+  const clearFilters = () => {
+    const next = new URLSearchParams(params.toString());
+    Object.values(P).forEach((k) => next.delete(k));
+    setSearch("");
+    setQuery("");
+    setPage(1);
+    router.replace(`${pathname}${next.size ? `?${next}` : ""}`, { scroll: false });
+  };
+  const originOptions = [
+    { value: "escritorio", label: `${owner.name || "Escritório"} (sem parceiro)` },
+    ...partners.map((p) => ({ value: p.id, label: `Parceiro: ${p.name}` })),
+  ];
 
   const open = (id: string | null) => {
     const next = new URLSearchParams(params.toString());
@@ -121,6 +191,75 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
           label="Filtro das publicações"
         />
       </div>
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-line px-5 py-3" role="search" aria-label="Filtrar publicações">
+        <SearchInput
+          aria-label="Buscar por cliente, caso, processo ou número CNJ"
+          placeholder="Buscar por cliente, caso, processo ou número"
+          value={search}
+          maxLength={120}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            commitSearch(e.target.value);
+          }}
+          className="w-[300px] max-w-full"
+        />
+        {!processId && (
+          <Select
+            aria-label="Origem"
+            placeholder="Todas as origens"
+            options={originOptions}
+            value={originParam === "escritorio" || UUID.test(originParam) ? originParam : ""}
+            onChange={(e) => setFilter(P.origin, e.target.value)}
+            className="h-8 w-[220px] text-[12.5px]"
+          />
+        )}
+        <Select
+          aria-label="Assunto da decisão"
+          placeholder="Qualquer assunto"
+          options={TOPIC_OPTIONS}
+          value={topic}
+          onChange={(e) => setFilter(P.topic, e.target.value)}
+          className="h-8 w-[190px] text-[12.5px]"
+        />
+        {!processId && (
+          <Select
+            aria-label="Advogado responsável"
+            placeholder="Qualquer advogado"
+            options={lawyers}
+            value={responsible}
+            onChange={(e) => setFilter(P.responsible, e.target.value)}
+            className="h-8 w-[200px] text-[12.5px]"
+          />
+        )}
+        <Select
+          aria-label="Prazo"
+          placeholder="Qualquer prazo"
+          options={DUE_OPTIONS}
+          value={due}
+          onChange={(e) => setFilter(P.due, e.target.value)}
+          className="h-8 w-[260px] text-[12.5px]"
+        />
+        {view === "decisao" && (
+          <Select
+            aria-label="Situação da decisão"
+            options={STATE_OPTIONS}
+            value={state}
+            onChange={(e) => setFilter(P.state, e.target.value)}
+            className="h-8 w-[190px] text-[12.5px]"
+          />
+        )}
+        {activeFilters > 0 && (
+          <Button size="sm" variant="ghost" onClick={clearFilters}>
+            Limpar filtros
+          </Button>
+        )}
+        {data?.ok && (
+          <p className="ml-auto text-[12.5px] text-muted" aria-live="polite">
+            {data.data.total} {data.data.total === 1 ? "publicação" : "publicações"}
+            {view === "decisao" && " · prazo mais próximo primeiro"}
+          </p>
+        )}
+      </div>
       {!data ? (
         <div className="p-5">
           <SkeletonRows rows={5} />
@@ -128,7 +267,20 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
       ) : !data.ok ? (
         <ActionErrorState error={data} title="Não foi possível carregar as publicações." />
       ) : data.data.items.length === 0 ? (
-        <EmptyState compact icon={Newspaper} title={EMPTY_TITLE[view]} description={EMPTY_DESCRIPTION[view]} />
+        activeFilters > 0 ? (
+          <EmptyState
+            compact
+            icon={SearchX}
+            title="Nenhuma publicação corresponde aos filtros."
+            action={
+              <Button variant="secondary" onClick={clearFilters}>
+                Limpar filtros
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState compact icon={Newspaper} title={EMPTY_TITLE[view]} description={EMPTY_DESCRIPTION[view]} />
+        )
       ) : (
         <>
           <Table caption="Publicações">
@@ -152,6 +304,7 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
                         {p.processTitle || p.caseTitle || formatCNJ(p.cnjNumber)}
                       </Link>
                       <span className="block text-muted">{p.clientName ?? ""}</span>
+                      <OriginTag p={p} />
                     </Td>
                   )}
                   <Td className="text-[12.5px]">
@@ -174,6 +327,11 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
                       </Badge>
                     )}
                     <span className="mt-0.5 block line-clamp-2 text-muted">{p.excerpt}</span>
+                    {view === "decisao" && (
+                      <span className={`mt-0.5 block font-medium ${p.deadline ? "text-foreground" : "text-warning"}`}>
+                        {p.deadline ? `Prazo: ${formatDate(p.deadline.dueOn ?? p.deadline.dueAt)}` : "Sem prazo lançado"}
+                      </span>
+                    )}
                   </Td>
                   <Td>
                     <StatusBadge status={p.triageStatus} labels={TRIAGE_LABEL} tones={TRIAGE_TONE} />
@@ -203,5 +361,18 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
       )}
       {openId && <PublicationDrawer key={openId} id={openId} onClose={() => open(null)} onChanged={reload} />}
     </Panel>
+  );
+}
+
+/** De onde é o caso: o parceiro do caso ou, sem ele, a origem quando ela é um parceiro (089). */
+function OriginTag({ p }: { p: JudicialPublicationDTO }) {
+  const { owner } = useOrgDirectory();
+  const partnerId = p.partnerOrganizationId ?? (p.originOrganizationId && p.originOrganizationId !== owner.id ? p.originOrganizationId : undefined);
+  const name = useOrganizationName(partnerId);
+  if (!partnerId) return null;
+  return (
+    <Badge tone="gold" className="mt-0.5">
+      Parceiro: {name ?? "—"}
+    </Badge>
   );
 }

@@ -55,8 +55,20 @@ export const listPublicationsSchema = z.object({
   status: z.enum(["OPEN", "PENDING", "WITH_AGENT", "DONE"]).optional(),
   processId: zUuid().optional(),
   mine: z.boolean().optional(),
-  /** Só as que pedem decisão do advogado e ainda não foram resolvidas (087). */
+  /** Só as que pedem decisão do advogado (087). */
   decision: z.boolean().optional(),
+  /** Na aba de decisão: pendentes (padrão), resolvidas ou todas (089). */
+  decisionState: z.enum(["PENDING", "RESOLVED", "ALL"]).optional(),
+  /** "OWN" = caso do escritório (sem parceiro) ou o id do parceiro (089). */
+  origin: z.union([z.literal("OWN"), zUuid()]).optional(),
+  /** Um assunto de decisão (sentença, liminar…), 089. */
+  topic: z.enum(DECISION_TOPICS).optional(),
+  /** Advogado responsável (do processo ou, sem ele, do caso), 089. */
+  responsibleId: zUuid().optional(),
+  /** Prazo vencendo em até 7 dias (inclui vencidos) ou sem prazo lançado (089). */
+  due: z.enum(["NEXT_7_DAYS", "NONE"]).optional(),
+  /** Cliente, caso, processo ou número CNJ (089). */
+  search: z.string().trim().max(120).optional(),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(50).default(25),
 });
