@@ -11287,6 +11287,48 @@ await deve('tribunal e vara; contadores de decisões pendentes por origem; tribu
   }
 })
 
+// ═════════════════════════════ Decisão: pendentes e ordem [090] ══════════
+
+secao('Decisão do advogado: o que já estava tratado antes da aba sai das pendentes; "a tratar" primeiro; ato ordinatório sem tipo não é decisão [090]')
+const g090 = {}
+const rodar090 = async () => db.exec(await readFile(new URL('migrations/20261209000090_decisao_pendentes_e_ordem.sql', raiz), 'utf8'))
+await deve('cenário: publicações antigas (antes de 09/12/2026) já tratadas, uma com tarefa ligada, uma nova tratada e uma nova a tratar; um ato ordinatório antigo sem tipo', async () => {
+  const pub = async (tipo, texto, dia, tratada) => {
+    const id = await pub087(f089.proc, 9, tipo, texto, { dia })
+    if (tratada) await db.query(`update judicial_publications set triage_status = 'DONE', triage_outcome = 'NO_DEADLINE', triage_notes = 'x', triaged_by = $2, triaged_at = now() where id = $1`, [id, ids.lucas])
+    return id
+  }
+  g090.antigaTratada = await pub('Sentença', 'Julgo procedente 090 A.', '2026-12-01', true)
+  g090.antigaComTarefa = await pub('Sentença', 'Julgo procedente 090 B.', '2026-12-01', true)
+  await como(ids.barbara, (tx) => tx.query(`select public.create_process_task($1, 'Recorrer 090', 'x', null, null, 'NORMAL', false, $2)`, [f089.proc, g090.antigaComTarefa]))
+  g090.antigaATratar = await pub('Sentença', 'Julgo procedente 090 C.', '2026-12-01', false)
+  g090.novaTratada = await pub('Sentença', 'Julgo procedente 090 D.', await dia059(), true)
+  g090.novaATratar = await pub('Decisão', 'Defiro a liminar 090 E.', await dia059(), false)
+  g090.atoOrdinatorio = await pub(null, 'ADVOGADO(A): FULANA. ATO ORDINATÓRIO Em cumprimento ao art. 16 da Lei 9.099/95 foi designada sessão de conciliação; em caso de ausência, extinção do feito.', '2026-12-01', false)
+  igual((await classe087(g090.atoOrdinatorio)).t, ['DISMISSAL'], 'antes da 090: virava "Extinção"')
+  await rodar090()
+})
+
+await deve('as antigas já tratadas, sem tarefa, ficam decididas com a nota; com tarefa, a tratar ou de hoje em diante continuam pendentes', async () => {
+  const r = async (id) => um(db, `select decision_resolved_at is not null ok, decision_resolved_by por, decision_note n from judicial_publications where id = $1`, [id])
+  const a = await r(g090.antigaTratada)
+  igual([a.ok, a.por, a.n], [true, ids.lucas, 'Tratada antes da aba de decisão do advogado (09/12/2026): o prazo já tinha sido tratado.'], 'antiga tratada: decidida')
+  igual((await r(g090.antigaComTarefa)).ok, false, 'com tarefa ligada: pendente')
+  igual((await r(g090.antigaATratar)).ok, false, 'antiga a tratar: pendente')
+  igual((await r(g090.novaTratada)).ok, false, 'de hoje (a Diana lançou o prazo): pendente')
+  igual((await classe087(g090.atoOrdinatorio)), { k: 'CLERICAL', t: [] }, 'ato ordinatório sem tipo: não pede decisão')
+})
+
+await deve('na aba de decisão, "a tratar" vem antes de "tratada"; depois, o prazo mais próximo', async () => {
+  const itens = (await lista089(ids.lucas, { decision: true, origin: ids.almeida, page_size: 50 })).items
+  const pos = (id) => itens.findIndex((p) => p.id === id)
+  igual([pos(g090.novaATratar) >= 0, pos(g090.novaTratada) >= 0], [true, true], 'as duas na lista')
+  igual(pos(g090.novaATratar) < pos(g090.novaTratada) && pos(g090.antigaATratar) < pos(g090.novaTratada), true, 'a tratar primeiro')
+  const ultimaATratar = Math.max(...itens.map((p, i) => (p.triage_status !== 'DONE' ? i : -1)))
+  const primeiraTratada = itens.findIndex((p) => p.triage_status === 'DONE')
+  igual(primeiraTratada === -1 || ultimaATratar < primeiraTratada, true, 'nenhuma tratada antes de uma a tratar')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

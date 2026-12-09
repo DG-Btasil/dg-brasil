@@ -410,6 +410,11 @@ como a gente decidir o que tem que ser feito".
   URL (a busca não, por poder ter número). Cada linha mostra o parceiro do
   caso. A seção Tarefas ganhou o mesmo filtro de origem e a etiqueta do
   parceiro.
+- **Primeiro uso (090)**: as publicações de antes de 09/12/2026 que já tinham
+  o prazo tratado saem das pendentes (decisão registrada com a nota "Tratada
+  antes da aba…"). Na aba, "a tratar" vem primeiro e a coluna Situação mostra
+  a decisão ("Esperando decisão" / "Decidido"), com a situação do prazo
+  embaixo: prazo tratado não quer dizer caminho decidido.
 
 ## Ciclo de conferência em dupla (antes de o DG Brasil virar a fonte única)
 
