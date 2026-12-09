@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CalendarPlus, ExternalLink, FileCheck2, RotateCcw, XCircle } from "lucide-react";
+import { CalendarPlus, ClipboardList, ExternalLink, FileCheck2, Gavel, RotateCcw, XCircle } from "lucide-react";
 import { ActionErrorState } from "@/components/feedback/action-error";
 import { Callout, SkeletonRows } from "@/components/feedback/states";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Drawer } from "@/components/ui/dialog";
+import { Dialog, Drawer } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { DefinitionGrid } from "@/components/ui/panel";
 import { callAction, type ActionResult } from "@/lib/actions/result";
@@ -17,10 +17,13 @@ import { useCan } from "@/features/auth/hooks";
 import { useDirectoryUser, useResponsibleUserOptions } from "@/features/directory/directory-context";
 import {
   createDeadlineFromPublicationAction, decideJudicialPublicationAction, getJudicialPublicationAction, previewJudicialDeadlineAction,
+  resolvePublicationDecisionAction,
 } from "@/server/domain/judicial/actions";
+import { NewTaskDialog, TASK_STATUS_LABEL } from "@/features/process-tasks/components/task-dialogs";
+import type { ProcessTaskStatus } from "@/server/domain/process-tasks/dto";
 import type { DeadlineCountDTO, JudicialPublicationDetailDTO } from "@/server/domain/judicial/dto";
 import { useToast } from "@/store/ui-store";
-import { agentBlocker, DEADLINE_TYPE_OPTIONS, TRIAGE_LABEL, TRIAGE_TONE, waitingFor } from "../labels";
+import { agentBlocker, DEADLINE_TYPE_OPTIONS, decisionLabel, TRIAGE_LABEL, TRIAGE_TONE, waitingFor } from "../labels";
 
 type Mode = "view" | "deadline" | "no-deadline" | "reopen";
 
@@ -39,6 +42,8 @@ export function PublicationDrawer({ id, onClose, onChanged }: { id: string; onCl
   const [mode, setMode] = useState<Mode>("view");
   const [version, setVersion] = useState(0);
   const [takingOver, setTakingOver] = useState(false);
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [resolving, setResolving] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -55,6 +60,7 @@ export function PublicationDrawer({ id, onClose, onChanged }: { id: string; onCl
   };
   const p = data?.ok ? data.data : null;
   const canDecide = can("processes.edit");
+  const canTask = can("analyses.start");
 
   // "Tratar eu mesmo": tira a publicação do agente e devolve para a triagem da equipe.
   async function takeOver() {
@@ -78,7 +84,8 @@ export function PublicationDrawer({ id, onClose, onChanged }: { id: string; onCl
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={p.triageStatus} labels={TRIAGE_LABEL} tones={TRIAGE_TONE} />
-              {p.communicationType && <Badge tone="navy">{p.communicationType}</Badge>}
+              {p.documentType && <Badge tone="navy">{p.documentType}</Badge>}
+              {p.communicationType && <Badge tone="neutral">{p.communicationType}</Badge>}
               {p.cancelledAt && <Badge tone="danger">Cancelada pelo tribunal</Badge>}
             </div>
             {p.cancelledAt && (
@@ -86,6 +93,12 @@ export function PublicationDrawer({ id, onClose, onChanged }: { id: string; onCl
                 {p.cancelReason ?? "Sem motivo informado."} Confira se o prazo criado a partir dela ainda vale.
               </Callout>
             )}
+            <DecisionBlock
+              p={p}
+              canAct={canTask && canDecide}
+              onCreateTask={() => setCreatingTask(true)}
+              onResolve={() => setResolving(true)}
+            />
             <DefinitionGrid
               items={[
                 {
@@ -127,6 +140,11 @@ export function PublicationDrawer({ id, onClose, onChanged }: { id: string; onCl
 
             {canDecide && mode === "view" && (
               <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+                {canTask && !(p.decisionNeeded && !p.decisionResolvedAt) && (
+                  <Button variant="secondary" icon={<ClipboardList className="size-4" aria-hidden />} onClick={() => setCreatingTask(true)}>
+                    Criar tarefa
+                  </Button>
+                )}
                 {p.triageStatus !== "DONE" ? (
                   <>
                     <Button icon={<CalendarPlus className="size-4" aria-hidden />} onClick={() => setMode("deadline")}>
@@ -147,6 +165,34 @@ export function PublicationDrawer({ id, onClose, onChanged }: { id: string; onCl
             {(mode === "no-deadline" || mode === "reopen") && <DecideForm p={p} action={mode === "reopen" ? "REOPEN" : "NO_DEADLINE"} onCancel={() => setMode("view")} onDone={done} />}
           </div>
         )
+      )}
+      {creatingTask && p && (
+        <NewTaskDialog
+          process={{ id: p.legalProcessId, label: p.processTitle || p.caseTitle || formatCNJ(p.cnjNumber), description: p.clientName, legalCaseId: p.legalCaseId }}
+          sourcePublicationId={p.id}
+          context={`${p.documentType ?? p.communicationType ?? "Publicação"} disponibilizada em ${formatDate(p.availableOn)}. A tarefa fica ligada a esta publicação${
+            p.decisionNeeded && !p.decisionResolvedAt ? " e, ao ser enviada, registra a decisão do advogado" : ""
+          }.`}
+          onClose={() => setCreatingTask(false)}
+          onCreated={(queued) => {
+            setCreatingTask(false);
+            toast({ tone: "success", title: queued ? "Tarefa enviada para a fila dos agentes" : "Tarefa registrada" });
+            done();
+          }}
+          failed={failed}
+        />
+      )}
+      {resolving && p && (
+        <ResolveDecisionDialog
+          id={p.id}
+          topics={decisionLabel(p.decisionTopics)}
+          onClose={() => setResolving(false)}
+          onDone={() => {
+            setResolving(false);
+            toast({ tone: "success", title: "Decisão registrada" });
+            done();
+          }}
+        />
       )}
     </Drawer>
   );
@@ -322,5 +368,118 @@ function DecideForm({ p, action, onCancel, onDone }: { p: JudicialPublicationDet
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Publicação que pede decisão do advogado (sentença, liminar, gratuidade…,
+ * 087): o sistema não segue sozinho. O advogado decide e cria a tarefa (ou
+ * envia a "Decidir: …" que o prazo da Diana já abriu), ou registra que não há
+ * o que fazer.
+ */
+function DecisionBlock({ p, canAct, onCreateTask, onResolve }: { p: JudicialPublicationDetailDTO; canAct: boolean; onCreateTask: () => void; onResolve: () => void }) {
+  const resolver = useDirectoryUser(p.decisionResolvedBy);
+  const tasks = p.tasks ?? [];
+  const waiting = tasks.find((t) => t.status === "OPEN" && t.title.startsWith("Decidir: "));
+  if (!p.decisionNeeded && tasks.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      {p.decisionNeeded && !p.decisionResolvedAt && (
+        <Callout tone="danger" title={`Decisão do advogado: ${decisionLabel(p.decisionTopics)}`}>
+          O DG Brasil não segue sozinho nesta publicação. Leia o teor, decida o caminho (recorrer, embargar, cumprir, só acompanhar…) e crie a tarefa para os agentes, ou registre que não há o que fazer.
+          {waiting && (
+            <span className="mt-1 block">
+              O prazo já abriu a tarefa <strong>{waiting.title}</strong>: envie-a com o caminho escolhido em{" "}
+              <Link href={`/processos/${p.legalProcessId}?aba=tarefas`} className="font-medium underline underline-offset-2">
+                Tarefas do processo
+              </Link>
+              .
+            </span>
+          )}
+          {canAct && (
+            <span className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" icon={<Gavel className="size-3.5" aria-hidden />} onClick={onCreateTask}>
+                Criar tarefa com a decisão
+              </Button>
+              <Button size="sm" variant="secondary" onClick={onResolve}>
+                Resolvido, sem tarefa
+              </Button>
+            </span>
+          )}
+        </Callout>
+      )}
+      {p.decisionNeeded && p.decisionResolvedAt && (
+        <Callout tone="success" title="Decisão registrada">
+          {p.decisionNote ?? "—"}
+          <span className="block text-[12px] opacity-80">
+            {formatEventTime(p.decisionResolvedAt)}
+            {resolver ? ` · ${resolver.name}` : ""}
+          </span>
+        </Callout>
+      )}
+      {tasks.length > 0 && (
+        <div>
+          <p className="mb-1 text-[11.5px] font-medium uppercase tracking-[0.06em] text-subtle">Tarefas desta publicação</p>
+          <ul className="space-y-1">
+            {tasks.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                <Link href={`/processos/${p.legalProcessId}?aba=tarefas`} className="font-medium text-navy hover:underline underline-offset-2">
+                  {t.title}
+                </Link>
+                <Badge tone="neutral">{TASK_STATUS_LABEL[t.status as ProcessTaskStatus] ?? t.status}</Badge>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ResolveDecisionDialog({ id, topics, onClose, onDone }: { id: string; topics: string; onClose: () => void; onDone: () => void }) {
+  const failed = useActionFeedback();
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  async function confirm() {
+    if (!note.trim()) return setError("Escreva o que foi decidido.");
+    setSaving(true);
+    const r = await callAction(() => resolvePublicationDecisionAction({ id, note: note.trim() }));
+    setSaving(false);
+    if (!r.ok) return failed(r, "Não foi possível registrar a decisão.");
+    onDone();
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title="Resolvido, sem tarefa"
+      description={`Registre o que foi decidido sobre esta publicação (${topics}). Fica no histórico, com o seu nome.`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            Voltar
+          </Button>
+          <Button onClick={confirm} loading={saving}>
+            Registrar decisão
+          </Button>
+        </>
+      }
+    >
+      <Field label="O que foi decidido" requirement="required" error={error} hint="Ex.: “Não recorrer: sentença favorável, só acompanhar o pagamento”.">
+        {(a) => (
+          <Textarea
+            {...a}
+            rows={3}
+            maxLength={2000}
+            value={note}
+            onChange={(e) => {
+              setNote(e.target.value);
+              setError(undefined);
+            }}
+          />
+        )}
+      </Field>
+    </Dialog>
   );
 }

@@ -2,10 +2,10 @@ import "server-only";
 
 import type { ServiceContext } from "@/server/core/context";
 import { requireInternal, requirePermission } from "@/server/core/context";
-import type { ProcessTaskDTO, TaskAgentDTO } from "./dto";
-import { agentFromRow, sortTasks, taskFromRow } from "./mappers";
+import type { ProcessTaskDTO, ProcessTaskPageDTO, TaskAgentDTO } from "./dto";
+import { agentFromRow, sortTasks, taskFromRow, taskListItemFromRow } from "./mappers";
 import * as repo from "./repository";
-import type { CreateProcessTaskInput } from "./schemas";
+import type { CreateProcessTaskInput, ListAllProcessTasksInput } from "./schemas";
 
 /**
  * Tarefas do processo (047). Ler: equipe interna. Criar, reenviar, concluir e
@@ -30,9 +30,25 @@ export async function createProcessTask(ctx: ServiceContext, input: CreateProces
     dueAt: input.dueAt ?? null,
     priority: input.priority,
     send: input.send,
+    sourcePublicationId: input.sourcePublicationId ?? null,
   });
   ctx.log.info("process_task.created", { taskId: r.task_id, queued: !!r.agent_run_id });
   return { taskId: r.task_id, agentRunId: r.agent_run_id ?? undefined, status: r.status };
+}
+
+/** Tarefas de todos os processos (aba Tarefas em Publicações, 087). Só equipe interna. */
+export async function listAllProcessTasks(ctx: ServiceContext, input: ListAllProcessTasksInput): Promise<ProcessTaskPageDTO> {
+  requireInternal(ctx);
+  requirePermission(ctx, "processes.view");
+  const filters: Record<string, unknown> = {};
+  if (input.status?.length) filters.status = input.status;
+  if (input.agentId) filters.agent_id = input.agentId;
+  if (input.processId) filters.legal_process_id = input.processId;
+  if (input.mine) filters.mine = true;
+  if (input.decision) filters.decision = true;
+  if (input.search) filters.search = input.search;
+  const { total, items } = await repo.listAll(ctx.db, filters, input.pageSize, (input.page - 1) * input.pageSize);
+  return { total, page: input.page, pageSize: input.pageSize, items: items.map(taskListItemFromRow) };
 }
 
 export async function sendProcessTask(ctx: ServiceContext, input: { taskId: string; note?: string }): Promise<{ status: string }> {

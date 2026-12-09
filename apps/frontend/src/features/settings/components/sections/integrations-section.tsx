@@ -3,6 +3,7 @@
 import { DataImportSection } from "@/features/data-import/components/data-import-section";
 import { DriveSettingsPanel } from "@/features/drive/components/drive-settings-panel";
 import { usePermission } from "@/features/auth/hooks";
+import { DecisionSettingsPanel } from "@/features/judicial/components/decision-settings-panel";
 import { JudicialSettingsPanel } from "@/features/judicial/components/judicial-settings-panel";
 import { SectionHeader } from "../section-header";
 
@@ -16,6 +17,7 @@ export function IntegrationsSection() {
       />
       <div className="space-y-8">
         {canSeeJudicial && <JudicialSettingsPanel />}
+        {canSeeJudicial && <DecisionSettingsPanel />}
         <DriveSettingsPanel />
         <DataImportSection />
       </div>

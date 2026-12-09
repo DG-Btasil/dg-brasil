@@ -4,7 +4,7 @@ import { caseValueFromText, checkOneCaseValue, latestCaseValue, runCaseValueChec
 import { DjenError, type DjenItem } from "./djen";
 
 const item = (available_on: string, content: string, extra: Partial<DjenItem> = {}): DjenItem => ({
-  external_id: available_on, cnj: "08215065120248190002", court: "TJRJ", organ: null, communication_type: null, class_name: null,
+  external_id: available_on, cnj: "08215065120248190002", court: "TJRJ", organ: null, communication_type: null, document_type: null, class_name: null,
   available_on, content, link: null, hash: null, cancelled: false, cancel_reason: null, ...extra,
 });
 const log = { info: () => {}, warn: () => {}, error: () => {} } as unknown as Logger;

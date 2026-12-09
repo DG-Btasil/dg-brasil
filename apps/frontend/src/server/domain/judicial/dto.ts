@@ -138,6 +138,32 @@ export interface CoverageDayDTO {
 
 export type TriageStatus = "PENDING" | "WITH_AGENT" | "DONE";
 
+/** Tipo do ato normalizado (087). */
+export type ActKind = "SENTENCE" | "JUDGMENT" | "DECISION" | "ORDER" | "CLERICAL" | "EDICT" | "OTHER";
+
+/** Assuntos que param a automação e pedem decisão do advogado (087, decisão da advogada em 09/12/2026). */
+export const DECISION_TOPICS = ["SENTENCE", "JUDGMENT", "INJUNCTION", "LEGAL_AID", "DISMISSAL", "JURISDICTION", "AMENDMENT", "EXPERT"] as const;
+export type DecisionTopic = (typeof DECISION_TOPICS)[number];
+export const DECISION_TOPIC_LABEL: Record<DecisionTopic, string> = {
+  SENTENCE: "Sentença",
+  JUDGMENT: "Acórdão",
+  INJUNCTION: "Liminar ou tutela",
+  LEGAL_AID: "Gratuidade de justiça",
+  DISMISSAL: "Extinção",
+  JURISDICTION: "Incompetência",
+  AMENDMENT: "Emenda",
+  EXPERT: "Perícia",
+};
+export const ACT_KIND_LABEL: Record<ActKind, string> = {
+  SENTENCE: "Sentença",
+  JUDGMENT: "Acórdão",
+  DECISION: "Decisão",
+  ORDER: "Despacho",
+  CLERICAL: "Ato ordinatório",
+  EDICT: "Edital",
+  OTHER: "Outro",
+};
+
 export interface JudicialPublicationDTO {
   id: string;
   externalId: string;
@@ -151,6 +177,19 @@ export interface JudicialPublicationDTO {
   court?: string;
   organ?: string;
   communicationType?: string;
+  /** Tipo do ato como veio do DJEN ("Sentença", "Decisão", "Despacho"…), 087. */
+  documentType?: string;
+  /** Tipo normalizado (087). */
+  actKind?: ActKind;
+  /** Assuntos que pedem decisão do advogado, achados no tipo e no texto (087). */
+  decisionTopics?: DecisionTopic[];
+  /** Pede decisão do advogado agora (assunto da lista em vigor, não cancelada). */
+  decisionNeeded?: boolean;
+  decisionResolvedAt?: ISODateTime;
+  decisionResolvedBy?: string;
+  decisionNote?: string;
+  /** Tarefas para os agentes que saíram desta publicação (087). */
+  tasks?: { id: string; title: string; status: string }[];
   className?: string;
   availableOn: ISODate;
   foundBy: string[];

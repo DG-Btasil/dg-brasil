@@ -1,7 +1,7 @@
 import { now } from "@/lib/clock";
 import type { Tone } from "@/lib/constants/status";
 import { pluralize } from "@/lib/formatting";
-import type { JudicialRunDTO, TriageStatus } from "@/server/domain/judicial/dto";
+import { DECISION_TOPIC_LABEL, type DecisionTopic, type JudicialRunDTO, type TriageStatus } from "@/server/domain/judicial/dto";
 
 /** Rótulos da integração judicial (043). */
 
@@ -110,3 +110,6 @@ export function weekendName(day: string): "sábado" | "domingo" | null {
   const w = d.getUTCDay();
   return w === 6 ? "sábado" : w === 0 ? "domingo" : null;
 }
+
+/** Os assuntos da decisão do advogado em palavras ("Sentença, Gratuidade de justiça"), 087. */
+export const decisionLabel = (topics?: DecisionTopic[]) => (topics ?? []).map((t) => DECISION_TOPIC_LABEL[t] ?? t).join(", ");

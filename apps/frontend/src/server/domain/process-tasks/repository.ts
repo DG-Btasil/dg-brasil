@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { unwrap } from "@/server/core/db-errors";
-import type { ProcessTaskRow, TaskAgentRow } from "./mappers";
+import type { ProcessTaskListRow, ProcessTaskRow, TaskAgentRow } from "./mappers";
 
 /**
  * Acesso a dados das tarefas (047). Leitura direta (RLS: só equipe interna);
@@ -18,7 +18,16 @@ export async function listByProcess(db: SupabaseClient, processId: string): Prom
 
 export async function create(
   db: SupabaseClient,
-  input: { processId: string; title: string; instructions: string; agentId: string | null; dueAt: string | null; priority: string; send: boolean },
+  input: {
+    processId: string;
+    title: string;
+    instructions: string;
+    agentId: string | null;
+    dueAt: string | null;
+    priority: string;
+    send: boolean;
+    sourcePublicationId: string | null;
+  },
 ): Promise<{ task_id: string; agent_run_id: string | null; status: string }> {
   return unwrap(
     await db.rpc("create_process_task", {
@@ -29,8 +38,23 @@ export async function create(
       p_due_at: input.dueAt,
       p_priority: input.priority,
       p_send: input.send,
+      p_source_publication_id: input.sourcePublicationId,
     }),
   ) as { task_id: string; agent_run_id: string | null; status: string };
+}
+
+/** Tarefas de todos os processos (087): filtros, ordem e página no banco. */
+export async function listAll(
+  db: SupabaseClient,
+  filters: Record<string, unknown>,
+  limit: number,
+  offset: number,
+): Promise<{ total: number; items: ProcessTaskListRow[] }> {
+  const r = unwrap(await db.rpc("list_process_tasks_all", { p_filters: filters, p_limit: limit, p_offset: offset })) as {
+    total: number;
+    items: ProcessTaskListRow[];
+  } | null;
+  return { total: Number(r?.total ?? 0), items: r?.items ?? [] };
 }
 
 export async function send(db: SupabaseClient, taskId: string, note: string | null): Promise<{ status: string; agent_run_id: string | null }> {

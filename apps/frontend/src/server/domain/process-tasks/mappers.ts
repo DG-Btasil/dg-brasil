@@ -1,4 +1,11 @@
-import { PROCESS_TASK_STATUSES, type ProcessTaskDTO, type ProcessTaskPriority, type ProcessTaskStatus, type TaskAgentDTO } from "./dto";
+import {
+  PROCESS_TASK_STATUSES,
+  type ProcessTaskDTO,
+  type ProcessTaskListItemDTO,
+  type ProcessTaskPriority,
+  type ProcessTaskStatus,
+  type TaskAgentDTO,
+} from "./dto";
 
 export interface ProcessTaskRow {
   id: string;
@@ -21,6 +28,19 @@ export interface ProcessTaskRow {
   completion_note: string | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
+}
+
+/** Linha de list_process_tasks_all (087). */
+export interface ProcessTaskListRow extends ProcessTaskRow {
+  agent_name: string | null;
+  process_title: string | null;
+  cnj_number: string | null;
+  case_title: string | null;
+  client_name: string | null;
+  responsible_user_id: string | null;
+  source_deadline_id: string | null;
+  source_publication_id: string | null;
+  decision_topics: string[] | null;
 }
 
 export interface TaskAgentRow {
@@ -67,4 +87,19 @@ export function agentFromRow(row: TaskAgentRow): TaskAgentDTO {
 const ORDER: Record<ProcessTaskStatus, number> = { IN_REVIEW: 0, OPEN: 1, QUEUED: 2, IN_PROGRESS: 3, DONE: 4, CANCELLED: 5 };
 export function sortTasks(tasks: ProcessTaskDTO[]): ProcessTaskDTO[] {
   return [...tasks].sort((a, b) => ORDER[a.status] - ORDER[b.status] || b.createdAt.localeCompare(a.createdAt));
+}
+
+export function taskListItemFromRow(row: ProcessTaskListRow): ProcessTaskListItemDTO {
+  return {
+    ...taskFromRow(row),
+    agentName: opt(row.agent_name),
+    processTitle: opt(row.process_title),
+    cnjNumber: opt(row.cnj_number),
+    caseTitle: opt(row.case_title),
+    clientName: opt(row.client_name),
+    responsibleUserId: opt(row.responsible_user_id),
+    sourceDeadlineId: opt(row.source_deadline_id),
+    sourcePublicationId: opt(row.source_publication_id),
+    decisionTopics: row.decision_topics?.length ? row.decision_topics : undefined,
+  };
 }

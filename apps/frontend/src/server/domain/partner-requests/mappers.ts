@@ -26,6 +26,8 @@ export interface PartnerRequestRow {
   legal_case_id: string;
   legal_process_id: string | null;
   type: DbPartnerRequestType;
+  /** CASE_DOCUMENTS: a lista "Documentos para a ação" (088). */
+  purpose?: string | null;
   title: string;
   description: string | null;
   due_at: string | null;
@@ -78,6 +80,7 @@ function baseFromRow(row: PartnerRequestRow): PartnerRequestListItem {
     caseTitle: (Array.isArray(row.legal_cases) ? row.legal_cases[0] : row.legal_cases)?.title,
     processId: opt(row.legal_process_id),
     type: PARTNER_REQUEST_TYPE_FROM_DB[row.type],
+    purpose: row.purpose === "CASE_DOCUMENTS" ? "CASE_DOCUMENTS" : undefined,
     title: row.title,
     description: opt(row.description),
     status: row.status,

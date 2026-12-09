@@ -4221,7 +4221,7 @@ await deve('manutenção (pg_cron): proposta aprovada vira prazo; execução fec
 })
 await deve('agendamentos do pg_cron registrados (manutenção a cada minuto; lembretes de prazo; importações diária [042]; DataJud a cada 20 min [043]; valor da causa a cada 10 min [083])', async () => {
   const j = await linhas(db, `select jobname, schedule from cron.job where jobname like 'dg-%' order by jobname`)
-  igual(j.map((x) => [x.jobname, x.schedule]), [['dg-expurgo-de-pedidos', '27 6 * * *'], ['dg-importacoes', '17 6 * * *'], ['dg-judicial', '*/5 * * * *'], ['dg-judicial-vigia', '*/15 * * * *'], ['dg-lembretes-de-prazo', '*/15 * * * *'], ['dg-limpeza-do-agendador', '43 6 * * *'], ['dg-limpeza-operacional', '37 6 * * *'], ['dg-manutencao', '* * * * *'], ['dg-valor-da-causa', '*/10 * * * *'], ['dg-vigia-da-plataforma', '30 11 * * 1-5']], 'jobs')
+  igual(j.map((x) => [x.jobname, x.schedule]), [['dg-documentos-do-parceiro', '7 * * * *'], ['dg-expurgo-de-pedidos', '27 6 * * *'], ['dg-importacoes', '17 6 * * *'], ['dg-judicial', '*/5 * * * *'], ['dg-judicial-vigia', '*/15 * * * *'], ['dg-lembretes-de-prazo', '*/15 * * * *'], ['dg-limpeza-do-agendador', '43 6 * * *'], ['dg-limpeza-operacional', '37 6 * * *'], ['dg-manutencao', '* * * * *'], ['dg-valor-da-causa', '*/10 * * * *'], ['dg-vigia-da-plataforma', '30 11 * * 1-5']], 'jobs')
 })
 
 secao('Computador do escritório: interrupção, falha, devolução e queda [040]')
@@ -5867,9 +5867,13 @@ const agente056 = async (slug, status = 'ACTIVE') => {
 const modelo056 = async (nome, proximos = [], pedidos = {}) => (await um(db,
   `insert into analysis_templates (legal_area_id, name, primary_agent_id, next_agent_ids, next_agent_requests)
    values ($1, $2, $3, $4, $5) returning id`, [ids.banking, nome, ids.clara056, proximos, JSON.stringify(pedidos)])).id
+// Caso do PRÓPRIO escritório: desde a 088, caso de parceiro espera a decisão "cabe ação?" e os documentos
+// antes de chamar alguém (verificado na seção [088]); a lista fixa continua valendo para o caso do escritório.
+ids.caso056 = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id)
+  values ($1, $2, 'Consignado 056 (escritório)', 'SUBMITTED', $3, $3) returning id`, [ids.joao, ids.banking, ids.owner])).id
 // Análise enviada, reservada e entregue: a revisão do RESULTADO fica pendente.
 const analise056 = async (modelo) => {
-  const r = await iniciar(ids.lucas, randomUUID(), ids.casoA, modelo, {}, true, 'Analise o HISCON')
+  const r = await iniciar(ids.lucas, randomUUID(), ids.caso056, modelo, {}, true, 'Analise o HISCON')
   await reservar039(r.agent_run_id, 'worker-056')
   const e = await entregarAnalise(r.agent_run_id, 'worker-056', 'Resumo da análise 056', resultado039)
   return { analise: r.analysis_id, revisao: e.review_id, resultado: e.result_id }
@@ -5879,7 +5883,7 @@ const sequencia056 = (resultado) => linhas(db, `select r.agent_id, r.requested_b
    where i.parameters ->> 'legal_analysis_result_id' = $1 order by r.queue_msg_id`, [resultado])
 const atividade056 = (resultado) => linhas(db, `select action, metadata from audit_events
    where entity_type = 'legal_cases' and entity_id = $1 and action like 'AUTO_SEQUENCE_%'
-     and metadata ->> 'legal_analysis_result_id' = $2 order by created_at, (metadata ->> 'position')::int`, [ids.casoA, resultado])
+     and metadata ->> 'legal_analysis_result_id' = $2 order by created_at, (metadata ->> 'position')::int`, [ids.caso056, resultado])
 ids.clara056 = await agente056('clara-056')
 ids.lucas056 = await agente056('lucas-056')
 ids.alice056 = await agente056('alice-056')
@@ -5921,7 +5925,7 @@ await deve('aprovar a revisão da análise enfileira Lucas e depois Alice, no me
   igual((await um(db, `select status from legal_analyses where id = $1`, [a.analise])).status, 'COMPLETED', 'análise concluída')
   const s = await sequencia056(a.resultado)
   igual(s.map((r) => [r.agent_id, r.requested_by, r.legal_case_id, r.operation, r.status]),
-    [[ids.lucas056, ids.lucas, ids.casoA, 'EXECUTE', 'QUEUED'], [ids.alice056, ids.lucas, ids.casoA, 'EXECUTE', 'QUEUED']], 'na ordem')
+    [[ids.lucas056, ids.lucas, ids.caso056, 'EXECUTE', 'QUEUED'], [ids.alice056, ids.lucas, ids.caso056, 'EXECUTE', 'QUEUED']], 'na ordem')
   igual(s.map((r) => r.request_text), [
     'Sequência automática depois da análise aprovada: ' + pedidos056[ids.lucas056],
     'Sequência automática depois da análise aprovada: ' + pedidos056[ids.alice056]], 'pedidos')
@@ -10823,6 +10827,369 @@ await deve('catálogo [086]: search_path fixo; as duas novas da tela só para us
   igual(r.filter((x) => x.usr).map((x) => x.f), ['private.list_review_agents', 'private.list_review_queue_ids', 'public.list_review_agents', 'public.list_review_queue_ids'],
     'usuário logado: só as da tela')
   igual(r.filter((x) => x.f.startsWith('public.') && x.def).length, 0, 'as públicas rodam como quem chama')
+})
+
+// ═════════════════════════════ Decisão do advogado e tarefas gerais [087] ═
+
+secao('Decisão do advogado: o tipo do ato do DJEN, sentença/liminar/gratuidade param a automação, aviso e tarefas gerais [087]')
+const d087 = {}
+const rodar087 = async () => db.exec(await readFile(new URL('migrations/20261209000087_decisao_do_advogado_e_tarefas.sql', raiz), 'utf8'))
+const cnj087 = (n) => cnj(8700 + n, '2026', '8', '19', '0087')
+let seq087 = 0
+// Publicação direta no banco (o gatilho classifica). Devolve o id.
+async function pub087(proc, n, tipo, texto, extra = {}) {
+  const k = 87000 + ++seq087
+  return (await um(db, `insert into judicial_publications (external_id, legal_process_id, cnj_number, court, organ, communication_type, document_type, available_on, content)
+    values ($1, $2, $3, 'TJRJ', '1ª Vara Cível Fictícia', 'Intimação', $4, $5, $6) returning id`,
+    [String(k), proc, cnj087(n), tipo, extra.dia ?? d087.hoje, texto])).id
+}
+const classe087 = (id) => um(db, `select act_kind k, decision_topics t from judicial_publications where id = $1`, [id])
+// Publicação → trabalho da Diana → prazo direto (os ajudantes da 059), com o tipo e o texto escolhidos.
+async function prazo087(proc, n, tipo, texto, chave) {
+  const pub = await pub087(proc, n, tipo, texto)
+  const run = (await um(db, `select private.judicial_request_deadline_proposal($1) r`, [pub])).r
+  if (!run) throw new Error(`agente não acionado: ${(await um(db, `select agent_error e from judicial_publications where id = $1`, [pub])).e}`)
+  const reserva = lease()
+  igual((await reservar040(hA, run, reserva)).claimed, true, 'trabalho reservado')
+  const dias = (await um(db, `select parameters p from agent_run_inputs where agent_run_id = $1`, [run])).p.business_days
+  const r = await propor059({ run, reserva }, 'CREATE_DEADLINE', prazo059(dias[14], { title: 'Recurso inominado', description: 'Lei 9.099, art. 42: 10 dias.' }), chave)
+  const p = await proposta059(r.proposal_id)
+  return { pub, run, prazo: p.prazo, tarefa: (await um(db, `select * from process_tasks where source_deadline_id = $1`, [p.prazo])) }
+}
+const tarefasTodas087 = async (uid, filtros, extra = '50, 0') =>
+  (await como(uid, (tx) => um(tx, `select public.list_process_tasks_all($1, ${extra}) r`, [JSON.stringify(filtros)]))).r
+
+await deve('cenário: a 087 roda depois das outras sem erro; caso com os autos e dois processos (com e sem responsável); Diana e orquestrador em vigor', async () => {
+  await rodar087()
+  igual((await um(db, `select decision_topics t from judicial_settings where id`)).t,
+    ['SENTENCE', 'JUDGMENT', 'INJUNCTION', 'LEGAL_AID', 'DISMISSAL', 'JURISDICTION', 'AMENDMENT', 'EXPERT'], 'todos os assuntos param a automação por padrão')
+  const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '99908700001', $1) returning id`, [ids.owner])).id
+  await db.query(`insert into individual_client_details (client_id, full_name) values ($1, 'Cliente Fictícia Sentença 087')`, [cli])
+  d087.caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, assigned_lawyer_id)
+    values ($1, $2, 'Caso fictício 087', 'IN_PROGRESS', $3, $3, $4) returning id`, [cli, ids.banking, ids.owner, ids.lucas])).id
+  d087.proc = (await um(db, `insert into legal_processes (legal_case_id, cnj_number, title, court, responsible_user_id) values ($1, $2, 'Fictícia x Banco 087', 'TJRJ', $3) returning id`,
+    [d087.caso, cnj087(1), ids.barbara])).id
+  d087.proc2 = (await um(db, `insert into legal_processes (legal_case_id, cnj_number, title, court) values ($1, $2, 'Fictícia x Banco 087 B', 'TJRJ') returning id`,
+    [d087.caso, cnj087(2)])).id
+  await documento061(d087.caso, 'Autos do processo 087 (cópia integral)', 'UPLOAD')
+  await db.query(`update agents set status = 'ACTIVE', deleted_at = null where id = $1`, [t061.orq])
+  await como(ids.barbara, (tx) => tx.query(`select public.save_process_task_settings($1)`, [t061.orq]))
+  await db.query(`update judicial_settings set deadline_agent_id = $1, deadline_auto_apply = true, deadline_auto_task = true where id`, [ids.agente])
+  d087.hoje = await dia059()
+})
+
+await deve('o tipo do ato: sentença e acórdão pelo tipo do DJEN (ou pelo texto, sem tipo); liminar, gratuidade, extinção, incompetência, emenda e perícia pelo texto; despacho simples, ato ordinatório e edital não pedem decisão', async () => {
+  const casos = [
+    ['Sentença', 'Ante o exposto, JULGO PROCEDENTE o pedido.', 'SENTENCE', ['SENTENCE']],
+    ['Acórdão', 'Acordam os juízes da Turma Recursal em negar provimento.', 'JUDGMENT', ['JUDGMENT']],
+    ['Decisão', 'Defiro a TUTELA DE URGÊNCIA e a gratuidade de justiça. Cite-se.', 'DECISION', ['INJUNCTION', 'LEGAL_AID']],
+    ['DESPACHO/DECISÃO', 'Declaro a incompetência deste Juízo e julgo extinto o feito.', 'DECISION', ['DISMISSAL', 'JURISDICTION']],
+    ['Despacho', 'Emende a parte autora a inicial em 15 dias.', 'ORDER', ['AMENDMENT']],
+    ['Despacho', 'Nomeio perito para a perícia grafotécnica.', 'ORDER', ['EXPERT']],
+    ['Despacho', 'Cite-se. Intime-se.', 'ORDER', []],
+    ['Ato ordinatório', 'Manifeste-se a parte sobre o laudo pericial e sobre a liminar.', 'CLERICAL', []],
+    ['Edital', 'Edital de citação com prazo de 20 dias. Tutela de urgência.', 'EDICT', []],
+    ['Certidão', 'Certifico o trânsito em julgado.', 'OTHER', []],
+    [null, 'Isto posto, julgo improcedentes os pedidos.', 'SENTENCE', ['SENTENCE']],
+    [null, 'Fica a parte intimada para réplica.', null, []],
+  ]
+  for (const [tipo, texto, kind, topics] of casos) {
+    const c = await classe087(await pub087(d087.proc2, 2, tipo, texto))
+    igual([c.k, c.t], [kind, topics], `${tipo ?? 'sem tipo'}: ${texto}`)
+  }
+  // Mudar o texto ou o tipo reclassifica.
+  const id = await pub087(d087.proc2, 2, 'Despacho', 'Cite-se.')
+  await db.query(`update judicial_publications set document_type = 'Sentença' where id = $1`, [id])
+  igual((await classe087(id)).t, ['SENTENCE'], 'reclassificada')
+})
+
+await deve('ao chegar, publicação que pede decisão avisa (urgente) o responsável do processo, o advogado do caso e os ADMIN; despacho simples não; cancelada também não', async () => {
+  const sentenca = await pub087(d087.proc, 1, 'Sentença', 'Julgo parcialmente procedente o pedido.')
+  const av = await linhas(db, `select user_id u, severity s, title t from notifications where event_key = $1 order by user_id`, ['pubdec:' + sentenca])
+  const admins = (await linhas(db, `select * from private.active_admin_ids() u`)).map((x) => x.u)
+  igual(av.map((a) => a.u).sort(), [...new Set([ids.barbara, ids.lucas, ...admins])].sort(), 'responsável, advogado do caso e ADMIN, uma vez cada')
+  igual([av[0].s, av[0].t], ['URGENT', 'Decisão do advogado: Sentença — Fictícia x Banco 087'], 'urgente, com o assunto e o processo')
+  const simples = await pub087(d087.proc, 1, 'Despacho', 'Cite-se.')
+  igual((await um(db, `select count(*)::int n from notifications where event_key = $1`, ['pubdec:' + simples])).n, 0, 'despacho simples: nenhum aviso de decisão')
+  const cancelada = (await um(db, `insert into judicial_publications (external_id, legal_process_id, cnj_number, court, document_type, available_on, content, cancelled_at)
+    values ('87999', $1, $2, 'TJRJ', 'Sentença', $3, 'Julgo procedente.', now()) returning id`, [d087.proc, cnj087(1), d087.hoje])).id
+  igual((await um(db, `select count(*)::int n from notifications where event_key = $1`, ['pubdec:' + cancelada])).n, 0, 'cancelada: nenhum aviso')
+})
+
+await deve('a captura do DJEN grava o tipo do ato; publicação já capturada sem tipo ganha o tipo quando volta', async () => {
+  const item = (id, tipo) => ({ external_id: id, cnj: cnj087(1), court: 'TJRJ', organ: 'Vara 087', communication_type: 'Intimação', document_type: tipo,
+    class_name: 'PROCEDIMENTO DO JUIZADO ESPECIAL CÍVEL', available_on: d087.hoje, content: 'Ante o exposto, julgo procedente.', link: null })
+  await worker043(`select private.judicial_ingest_djen($1, '225006', 'RJ', $2, $2, true, null, $3) r`, [j043.run, d087.hoje, JSON.stringify([item('870501', 'Sentença')])])
+  igual(await um(db, `select document_type t, act_kind k from judicial_publications where external_id = '870501'`), { t: 'Sentença', k: 'SENTENCE' }, 'tipo gravado')
+  await db.query(`update judicial_publications set document_type = null where external_id = '870501'`)
+  await worker043(`select private.judicial_ingest_djen($1, '225006', 'RJ', $2, $2, true, null, $3) r`, [j043.run, d087.hoje, JSON.stringify([item('870501', 'Sentença')])])
+  igual((await um(db, `select document_type t from judicial_publications where external_id = '870501'`)).t, 'Sentença', 'preenchido na segunda captura')
+  igual((await um(db, `select title from process_events where external_id = '870501'`)).title, 'Publicação — Sentença — Vara 087', 'a movimentação diz o tipo do ato')
+})
+
+await deve('prazo da SENTENÇA: a Diana lança o prazo, mas a tarefa nasce ABERTA ("Decidir: …", urgente, com o motivo) e NÃO vai ao orquestrador; prazo de despacho comum segue sozinho', async () => {
+  const s = d087.sentenca = await prazo087(d087.proc, 1, 'Sentença', 'Ante o exposto, JULGO IMPROCEDENTE o pedido.', 'k-087-sentenca')
+  igual(!!s.prazo, true, 'o prazo entrou na agenda (a Diana continua igual)')
+  const t = s.tarefa
+  igual([t.status, t.title, t.priority, t.agent_run_id, t.attempts, t.source_publication_id],
+    ['OPEN', 'Decidir: Recurso inominado', 'URGENT', null, 0, s.pub], 'tarefa aberta, ligada à publicação')
+  igual(t.last_error.startsWith('DECISÃO DO ADVOGADO (Sentença): escreva o caminho escolhido na observação e envie a tarefa.'), true, 'o motivo vem na frente')
+  igual(t.instructions.includes('DECISÃO DO ADVOGADO: a publicação é sentença.'), true, 'o pedido diz que é decisão do advogado')
+  igual(t.instructions.includes('Tipo: Sentença'), true, 'o tipo do ato no pedido')
+  const c = await prazo087(d087.proc, 1, 'Despacho', 'Intime-se a parte autora para réplica.', 'k-087-despacho')
+  igual([c.tarefa.status, c.tarefa.title.startsWith('Preparar: '), !!c.tarefa.agent_run_id, c.tarefa.source_publication_id], ['QUEUED', true, true, c.pub], 'despacho: vai sozinho, como na 061')
+})
+
+await deve('a decisão se resolve quando a tarefa sai de ABERTA (enviada com o caminho) ou com "resolvido, sem tarefa"; o filtro de decisão só mostra as pendentes', async () => {
+  const pend = async () => (await como(ids.lucas, (tx) => um(tx, `select public.list_judicial_publications($1) r`, [JSON.stringify({ decision: true, legal_process_id: d087.proc })]))).r
+  const antes = await pend()
+  igual(antes.items.some((p) => p.id === d087.sentenca.pub), true, 'a sentença está entre as que pedem decisão')
+  const j = antes.items.find((p) => p.id === d087.sentenca.pub)
+  igual([j.document_type, j.act_kind, j.decision_topics, j.decision_needed, j.decision_resolved_at, j.tasks.map((x) => x.title)],
+    ['Sentença', 'SENTENCE', ['SENTENCE'], true, null, ['Decidir: Recurso inominado']], 'o JSON da tela')
+  await como(ids.lucas, (tx) => tx.query(`select public.send_process_task($1, $2)`, [d087.sentenca.tarefa.id, 'Decisão: recorrer. Recurso inominado contra a sentença.']))
+  const r = await um(db, `select decision_resolved_at at, decision_resolved_by por, decision_note n from judicial_publications where id = $1`, [d087.sentenca.pub])
+  igual([!!r.at, r.por, r.n], [true, ids.lucas, 'Tarefa "Decidir: Recurso inominado" enviada aos agentes.'], 'resolvida ao enviar')
+  const pedido = (await um(db, `select i.request_text t from process_tasks t join agent_run_inputs i on i.agent_run_id = t.agent_run_id where t.id = $1`, [d087.sentenca.tarefa.id])).t
+  igual(pedido.includes('Decisão: recorrer. Recurso inominado contra a sentença.'), true, 'o caminho escolhido vai ao orquestrador')
+  igual((await pend()).items.some((p) => p.id === d087.sentenca.pub), false, 'saiu do filtro')
+  // Sem tarefa: o advogado registra o que decidiu.
+  const lim = await pub087(d087.proc, 1, 'Decisão', 'Indefiro a liminar.')
+  await deveFalhar('sem texto, não registra', () => como(ids.lucas, (tx) => tx.query(`select public.resolve_publication_decision($1, '  ')`, [lim])), /Escreva o que foi decidido/)
+  await como(ids.lucas, (tx) => tx.query(`select public.resolve_publication_decision($1, 'Só acompanhar: sem recurso.')`, [lim]))
+  igual((await um(db, `select decision_note n from judicial_publications where id = $1`, [lim])).n, 'Só acompanhar: sem recurso.', 'registrado')
+  await deveFalhar('não registra duas vezes', () => como(ids.lucas, (tx) => tx.query(`select public.resolve_publication_decision($1, 'de novo')`, [lim])), /já foi registrada/)
+  await deveFalhar('assistente não registra', () => como(ids.ana, (tx) => tx.query(`select public.resolve_publication_decision($1, 'x')`, [d087.sentenca.pub])), /Somente advogado ou ADMIN/)
+  const total = (await como(ids.lucas, (tx) => um(tx, `select public.list_judicial_publications($1) r`, [JSON.stringify({ decision: true, page_size: 1 })]))).r.total
+  igual((await como(ids.lucas, (tx) => um(tx, `select public.count_publication_decisions(false) n`))).n, total, 'contador = total do filtro')
+})
+
+await deve('configuração: só o ADMIN escolhe o que para a automação; tirando "Sentença", a sentença segue sozinha; assunto desconhecido é recusado', async () => {
+  await deveFalhar('advogado não muda', () => como(ids.lucas, (tx) => tx.query(`select public.save_decision_topics(array['SENTENCE'])`)), /Somente ADMIN/)
+  await deveFalhar('assunto desconhecido', () => como(ids.barbara, (tx) => tx.query(`select public.save_decision_topics(array['QUALQUER'])`)), /inválido/)
+  await como(ids.barbara, (tx) => tx.query(`select public.save_decision_topics(array['LEGAL_AID', 'INJUNCTION'])`))
+  igual((await como(ids.lucas, (tx) => um(tx, `select public.get_decision_settings() r`))).r, { decision_topics: ['INJUNCTION', 'LEGAL_AID'] }, 'gravado, em ordem')
+  const s = await prazo087(d087.proc, 1, 'Sentença', 'Julgo procedente.', 'k-087-sem-sentenca')
+  igual([s.tarefa.status, s.tarefa.title.startsWith('Preparar: ')], ['QUEUED', true], 'sem "Sentença" na lista, segue sozinha')
+  await como(ids.barbara, (tx) => tx.query(`select public.save_decision_topics(array['SENTENCE', 'JUDGMENT', 'INJUNCTION', 'LEGAL_AID', 'DISMISSAL', 'JURISDICTION', 'AMENDMENT', 'EXPERT'])`))
+})
+
+await deve('tarefas gerais: criar com a publicação de origem (do mesmo processo), listar de todos os processos com filtros e rótulos; assistente lê, parceiro não', async () => {
+  const pub = await pub087(d087.proc, 1, 'Sentença', 'Julgo procedente em parte.')
+  await deveFalhar('publicação de outro processo', () => como(ids.lucas, (tx) => tx.query(
+    `select public.create_process_task($1, 'Embargos', 'Fazer embargos', null, null, 'HIGH', false, $2)`, [d087.proc2, pub])), /não é deste processo/)
+  const r = (await como(ids.lucas, (tx) => um(tx, `select public.create_process_task($1, 'Embargos de declaração', 'Omissão sobre os juros.', null, null, 'HIGH', false, $2) r`, [d087.proc, pub]))).r
+  igual(r.status, 'OPEN', 'criada sem enviar')
+  igual((await um(db, `select source_publication_id p from process_tasks where id = $1`, [r.task_id])).p, pub, 'ligada à publicação')
+  igual((await um(db, `select decision_resolved_at from judicial_publications where id = $1`, [pub])).decision_resolved_at, null, 'aberta não resolve a decisão')
+  const todas = await tarefasTodas087(ids.lucas, { legal_process_id: d087.proc })
+  const it = todas.items.find((x) => x.id === r.task_id)
+  igual([it.title, it.process_title, it.client_name, it.case_title, it.source_publication_id, it.decision_topics, it.priority],
+    ['Embargos de declaração', 'Fictícia x Banco 087', 'Cliente Fictícia Sentença 087', 'Caso fictício 087', pub, ['SENTENCE'], 'HIGH'], 'rótulos')
+  igual(todas.total, todas.items.length, 'total')
+  igual((await tarefasTodas087(ids.lucas, { search: 'cliente ficticia sentenca 087' })).total, todas.total, 'busca pelo cliente (sem acento)')
+  igual((await tarefasTodas087(ids.lucas, { search: cnj087(1).slice(0, 9) })).total, todas.total, 'busca pelo número do processo')
+  igual((await tarefasTodas087(ids.lucas, { decision: true, legal_process_id: d087.proc })).items.map((x) => x.id).includes(r.task_id), true, 'esperando decisão')
+  igual((await tarefasTodas087(ids.lucas, { status: ['DONE'], legal_process_id: d087.proc })).items.some((x) => x.id === r.task_id), false, 'filtro de situação')
+  igual((await tarefasTodas087(ids.lucas, { status: ['OPEN_ALL'], legal_process_id: d087.proc })).items.some((x) => x.id === r.task_id), true, '"não terminadas"')
+  const pagina = await tarefasTodas087(ids.lucas, { legal_process_id: d087.proc }, '1, 1')
+  igual([pagina.total, pagina.items.length, pagina.items[0].id], [todas.total, 1, todas.items[1].id], 'paginação')
+  igual((await tarefasTodas087(ids.ana, { legal_process_id: d087.proc })).total, todas.total, 'assistente lê')
+  await deveFalhar('parceiro não lê', () => tarefasTodas087(ids.almeidaAdm, {}), /Somente a equipe/)
+  await deveFalhar('filtro inválido', () => como(ids.lucas, (tx) => tx.query(`select public.list_process_tasks_all('[]')`)), /Filtros inválidos/)
+  // Cancelar a tarefa também resolve a decisão (o advogado decidiu não fazer).
+  await como(ids.lucas, (tx) => tx.query(`select public.cancel_process_task($1, 'Decidimos não embargar.')`, [r.task_id]))
+  igual((await um(db, `select decision_note n from judicial_publications where id = $1`, [pub])).n, 'Tarefa "Embargos de declaração" cancelada: Decidimos não embargar.', 'resolvida ao cancelar')
+})
+
+await deve('catálogo [087]: search_path fixo; telas só para usuário logado; blocos internos fechados; a assinatura antiga de create_process_task saiu', async () => {
+  const r = await linhas(db, `select n.nspname || '.' || p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg,
+      has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('authenticated', p.oid, 'execute') usr
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('private', 'public') and p.proname = any ($1) order by 1`,
+    [['publication_act_kind', 'publication_decision_topics', 'publication_classify', 'publication_needs_decision', 'decision_topics_label',
+      'publication_decision_notify', 'process_tasks_resolve_decision', 'resolve_publication_decision', 'get_decision_settings', 'save_decision_topics',
+      'count_publication_decisions', 'list_process_tasks_all', 'create_process_task']])
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.anon).map((x) => x.f), [], 'search_path fixo, sem visitante')
+  igual(r.filter((x) => x.usr).map((x) => x.f), ['private.list_process_tasks_all', 'public.count_publication_decisions', 'public.create_process_task',
+    'public.get_decision_settings', 'public.list_process_tasks_all', 'public.resolve_publication_decision', 'public.save_decision_topics'], 'usuário logado: só as da tela')
+  igual((await um(db, `select count(*)::int n from pg_proc where proname = 'create_process_task'`)).n, 1, 'uma versão só de create_process_task')
+})
+
+// ═════════════════════════════ Cabe ação e documentos do parceiro [088] ═══
+
+secao('"Cabe ação?": a análise aprovada espera o advogado; cabendo, o parceiro recebe a lista de documentos (48 h) e, ao enviar, o caso volta ao orquestrador [088]')
+const c088 = {}
+const rodar088 = async () => db.exec(await readFile(new URL('migrations/20261209000088_cabe_acao_e_documentos_do_parceiro.sql', raiz), 'utf8'))
+// Caso de parceiro com análise entregue e esperando em Revisões.
+async function casoDoParceiro088(cpf, nome, extra = {}) {
+  const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', $1, $2) returning id`, [cpf, ids.almeida])).id
+  await db.query(`insert into individual_client_details (client_id, full_name, profession) values ($1, $2, $3)`, [cli, nome, extra.profissao ?? null])
+  const caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id, assigned_lawyer_id)
+    values ($1, $2, $3, 'SUBMITTED', $4, $4, $4, $5) returning id`, [cli, ids.banking, `Caso do parceiro ${nome}`, ids.almeida, extra.advogado === undefined ? ids.lucas : extra.advogado])).id
+  const r = await iniciar(ids.lucas, randomUUID(), caso, ids.tpl039, {}, true, 'Analise o HISCON')
+  await reservar039(r.agent_run_id, 'worker-088')
+  const e = await entregarAnalise(r.agent_run_id, 'worker-088', 'Cabem duas ações contra o Banco 088.', resultado039)
+  return { cli, caso, revisao: e.review_id, resultado: e.result_id }
+}
+// Documento do caso, visível ao parceiro (como o envio dele pela tela).
+async function docParceiro088(caso, titulo, visib = 'PARTNER_VISIBLE') {
+  const cli = (await um(db, `select client_id from legal_cases where id = $1`, [caso])).client_id
+  const doc = randomUUID(), v = randomUUID()
+  await db.query(`insert into documents (id, client_id, category, title, visibility) values ($1, $2, 'OTHER', $3, $4)`, [doc, cli, titulo, visib])
+  await db.query(`insert into case_documents (legal_case_id, document_id) values ($1, $2)`, [caso, doc])
+  await db.query(`insert into document_versions (id, document_id, storage_object_name, source) values ($1, $2, $3, 'UPLOAD')`, [v, doc, `clients/${cli}/documents/${doc}/${v}/arquivo.pdf`])
+  return doc
+}
+const decidir088 = (uid, caso, cabe, dados, revisao = null) =>
+  como(uid, async (tx) => (await um(tx, `select public.decide_case_viability($1, $2, $3, $4) r`, [caso, cabe, JSON.stringify(dados), revisao])).r)
+const pendencia088 = async (uid, id) => (await como(uid, (tx) => um(tx, `select public.get_documents_request($1) r`, [id]))).r
+
+await deve('cenário: a 088 roda sem erro; caso do parceiro só com nome e CPF (profissão já informada), análise entregue; orquestrador de caso ligado', async () => {
+  await rodar088()
+  await rodar087()
+  await db.query(`update process_task_settings set case_orchestration = true where id`)
+  c088.a = await casoDoParceiro088('99908800001', 'Cliente Fictícia Parceiro 088', { profissao: 'Aposentada' })
+  igual((await um(db, `select private.client_missing_fields($1) f`, [c088.a.cli])).f, ['nationality', 'marital_status', 'email', 'phone', 'address'],
+    'faltam os dados de qualificação e contato (a profissão já existe)')
+})
+
+await deve('análise APROVADA em caso de parceiro não chama o orquestrador: avisa o advogado do caso para decidir se cabe ação', async () => {
+  const b = c088.b = await casoDoParceiro088('99908800002', 'Cliente Fictício Sem Ação 088')
+  await decidir(ids.barbara, b.revisao, 'APPROVE')
+  igual((await linhas(db, `select r.id from agent_runs r join agent_run_inputs i on i.agent_run_id = r.id where i.parameters ->> 'legal_analysis_result_id' = $1`, [b.resultado])).length,
+    0, 'nenhum trabalho (nem orquestrador, nem lista fixa)')
+  igual((await linhas(db, `select action a, metadata ->> 'error' e from audit_events where action like 'AUTO_SEQUENCE_%' and entity_id = $1`, [b.caso])).map((x) => [x.a, x.e]),
+    [['AUTO_SEQUENCE_WAITING_VIABILITY', null]], 'registrado')
+  const av = await linhas(db, `select user_id u, title t from notifications where event_key = $1`, ['viability-pending:' + b.revisao])
+  igual(av.map((a) => [a.u, a.t]), [[ids.lucas, 'Análise aprovada: cabe ação?']], 'o advogado do caso é avisado para decidir')
+})
+
+await deve('NÃO CABE: o caso é rejeitado com "Não tem viabilidade." + complemento, que o parceiro vê; decidir de novo é recusado', async () => {
+  await deveFalhar('parceiro não decide', () => decidir088(ids.almeidaAdm, c088.b.caso, false, {}), /Somente ADMIN ou advogado/)
+  const r = await decidir088(ids.lucas, c088.b.caso, false, { reason: 'Contratos fora do prazo.', internal_note: 'Conferido com a dona.' })
+  igual(r.viable, false, 'resposta')
+  const c = await um(db, `select status, rejection_reason_public m, viability v, viability_decided_by por from legal_cases where id = $1`, [c088.b.caso])
+  igual([c.status, c.m, c.v, c.por], ['REJECTED', 'Não tem viabilidade. Contratos fora do prazo.', 'NOT_VIABLE', ids.lucas], 'rejeitado com o motivo')
+  igual((await como(ids.almeidaAdm, (tx) => um(tx, `select rejection_reason_public m from legal_cases where id = $1`, [c088.b.caso]))).m, 'Não tem viabilidade. Contratos fora do prazo.', 'o parceiro lê o motivo')
+  await deveFalhar('decidir de novo', () => decidir088(ids.lucas, c088.b.caso, true, { actions: 'x' }), /já foi registrada/)
+})
+
+await deve('CABE, aprovando a análise na mesma hora: caso aceito, ações gravadas, nenhuma chamada ao orquestrador; nasce UMA pendência "Documentos para a ação" com os 6 documentos e os dados que faltam, prazo de 48 h, e o parceiro é avisado', async () => {
+  await deveFalhar('sem as ações', () => decidir088(ids.lucas, c088.a.caso, true, {}, c088.a.revisao), /quais ações vão seguir/)
+  const r = await decidir088(ids.lucas, c088.a.caso, true, { actions: 'Fraude do consignado contra o Banco 088 (2 contratos).', message: 'Urgente: prazo prescricional.' }, c088.a.revisao)
+  c088.req = r.partner_request_id
+  igual((await um(db, `select status from reviews where id = $1`, [c088.a.revisao])).status, 'APPROVED', 'análise aprovada junto')
+  igual((await linhas(db, `select r.id from agent_runs r join agent_run_inputs i on i.agent_run_id = r.id where i.parameters ->> 'legal_analysis_result_id' = $1`, [c088.a.resultado])).length,
+    0, 'Lucas e Alice NÃO começam antes dos documentos')
+  igual((await um(db, `select count(*)::int n from notifications where event_key = $1`, ['viability-pending:' + c088.a.revisao])).n, 0, 'sem aviso de "decida": a decisão veio junto')
+  const c = await um(db, `select status, viability v, viability_actions a, assigned_lawyer_id adv from legal_cases where id = $1`, [c088.a.caso])
+  igual([c.status, c.v, c.a, c.adv], ['ACCEPTED', 'VIABLE', 'Fraude do consignado contra o Banco 088 (2 contratos).', ids.lucas], 'caso aceito')
+  const q = await um(db, `select type, purpose, title, description, status, due_at between now() + interval '47 hours' and now() + interval '49 hours' prazo48, checklist from partner_requests where id = $1`, [c088.req])
+  igual([q.type, q.purpose, q.title, q.status, q.prazo48], ['DOCUMENT', 'CASE_DOCUMENTS', 'Documentos para a ação', 'OPEN', true], 'pendência')
+  igual(q.checklist.documents.map((d) => d.key), ['IDENTITY', 'RESIDENCE', 'INCOME', 'POWER_OF_ATTORNEY', 'FEE_CONTRACT', 'HARDSHIP_DECLARATION'], 'os 6 documentos padrão')
+  igual(q.checklist.client_fields, ['nationality', 'marital_status', 'email', 'phone', 'address'], 'os dados que faltam')
+  igual(q.description.includes('Urgente: prazo prescricional.'), true, 'o recado do advogado')
+  igual((await um(db, `select count(*)::int n from notifications where event_key = $1 and user_id in (select * from private.org_member_ids($2))`, ['request-created:' + c088.req, ids.almeida])).n > 0, true, 'o parceiro é avisado')
+  await deveFalhar('uma lista em aberto por caso', () => db.query(`insert into partner_requests (partner_organization_id, legal_case_id, type, purpose, title) values ($1, $2, 'DOCUMENT', 'CASE_DOCUMENTS', 'x')`, [ids.almeida, c088.a.caso]), /duplicate key|unique/)
+})
+
+await deve('o parceiro: vê a lista e o que falta; não envia incompleto; anexa um arquivo por item (só documento do caso, visível a ele); completa os dados sem sobrescrever', async () => {
+  // Uma dúvida na conversa não "responde" a lista: ela continua aberta até o envio.
+  igual((await como(ids.almeidaAdm, (tx) => um(tx, `select public.answer_partner_request($1, $2, 'Não tenho o comprovante de renda, serve o extrato?') r`, [c088.req, randomUUID()]))).r,
+    'OPEN', 'mensagem do parceiro não fecha a lista')
+  const v = await pendencia088(ids.almeidaAdm, c088.req)
+  igual([v.status, v.client_kind, v.pending.documents.length, v.pending.client_fields], ['OPEN', 'INDIVIDUAL', 6, ['nationality', 'marital_status', 'email', 'phone', 'address']], 'o que falta')
+  await deveFalhar('incompleto', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.submit_partner_documents($1)`, [c088.req])), /Ainda falta: Documento de identificação/)
+  const interno = await docParceiro088(c088.a.caso, 'Nota interna 088', 'INTERNAL')
+  await deveFalhar('documento interno', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.attach_partner_request_item($1, 'IDENTITY', $2)`, [c088.req, interno])), /não é deste caso/)
+  const outro = await docParceiro088(c088.b.caso, 'RG de outro caso')
+  await deveFalhar('documento de outro caso', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.attach_partner_request_item($1, 'IDENTITY', $2)`, [c088.req, outro])), /não é deste caso/)
+  await deveFalhar('item que não existe', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.attach_partner_request_item($1, 'XYZ', $2)`, [c088.req, outro])), /Item da lista/)
+  await deveFalhar('outro parceiro', () => como(ids.ferreiraAdm, (tx) => tx.query(`select public.get_documents_request($1)`, [c088.req])), /Pendência não encontrada/)
+  for (const [k, t] of [['IDENTITY', 'RG 088'], ['RESIDENCE', 'Conta de luz 088'], ['INCOME', 'Extrato do INSS 088'], ['POWER_OF_ATTORNEY', 'Procuração assinada 088'],
+    ['FEE_CONTRACT', 'Contrato assinado 088'], ['HARDSHIP_DECLARATION', 'Declaração assinada 088']]) {
+    const doc = await docParceiro088(c088.a.caso, t)
+    await como(ids.almeidaAdm, (tx) => tx.query(`select public.attach_partner_request_item($1, $2, $3)`, [c088.req, k, doc]))
+  }
+  igual((await pendencia088(ids.almeidaAdm, c088.req)).pending.documents, [], 'todos os itens com arquivo')
+  // Anexar não avisa ninguém (nenhuma mensagem por arquivo).
+  igual((await um(db, `select count(*)::int n from partner_request_messages where partner_request_id = $1`, [c088.req])).n, 1, 'anexar não cria mensagem (só a dúvida de antes)')
+  await deveFalhar('endereço pela metade', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.partner_complete_client($1, $2)`,
+    [c088.req, JSON.stringify({ address: { postal_code: '20000000', street: 'Rua 088' } })])), /Endereço incompleto/)
+  await deveFalhar('telefone sem DDD', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.partner_complete_client($1, $2)`, [c088.req, JSON.stringify({ phone: '99999' })])), /Telefone inválido/)
+  const r = (await como(ids.almeidaAdm, (tx) => um(tx, `select public.partner_complete_client($1, $2) r`, [c088.req, JSON.stringify({
+    nationality: 'Brasileira', marital_status: 'MARRIED', profession: 'Professora', email: 'Cliente.088@Exemplo.com', phone: '(21) 99999-0088',
+    address: { postal_code: '20000-088', street: 'Rua Fictícia', number: '88', neighborhood: 'Centro', city: 'Rio de Janeiro', state: 'rj' } })]))).r
+  igual(r.missing, [], 'nada mais falta')
+  const cli = await um(db, `select i.nationality, i.marital_status, i.profession,
+      (select value from client_contacts where client_id = i.client_id and type = 'EMAIL' and is_primary) email,
+      (select value from client_contacts where client_id = i.client_id and type = 'PHONE' and is_primary) tel,
+      (select postal_code || '/' || state from client_addresses where client_id = i.client_id and is_primary) ende
+    from individual_client_details i where i.client_id = $1`, [c088.a.cli])
+  igual([cli.nationality, cli.marital_status, cli.profession, cli.email, cli.tel, cli.ende],
+    ['Brasileira', 'MARRIED', 'Aposentada', 'cliente.088@exemplo.com', '21999990088', '20000088/RJ'], 'completou o que faltava; a profissão que já existia não muda')
+})
+
+await deve('"Enviar ao escritório": a pendência fica respondida (uma mensagem só) e o caso volta ao orquestrador como ANÁLISE APROVADA, em nome do advogado, com as ações e os documentos, sem o kit do Lucas; uma vez só', async () => {
+  const r = (await como(ids.almeidaAdm, (tx) => um(tx, `select public.submit_partner_documents($1, 'Tudo assinado.') r`, [c088.req]))).r
+  igual(r.queued, 1, 'um trabalho')
+  igual((await um(db, `select status from partner_requests where id = $1`, [c088.req])).status, 'ANSWERED', 'respondida')
+  igual((await linhas(db, `select body from partner_request_messages where partner_request_id = $1 order by created_at`, [c088.req])).map((m) => m.body).at(-1),
+    'Documentos enviados ao escritório.\n\nTudo assinado.', 'a mensagem do envio')
+  const run = await um(db, `select r.agent_id, r.requested_by, r.legal_case_id, r.status, i.request_text t, i.parameters p from agent_runs r join agent_run_inputs i on i.agent_run_id = r.id where r.id = $1`, [r.agent_run_id])
+  const orq = (await um(db, `select private.process_task_orchestrator() o`)).o
+  igual([run.agent_id, run.requested_by, run.legal_case_id, run.p.documentos_do_parceiro], [orq, ids.lucas, c088.a.caso, 'true'], 'orquestrador, em nome do advogado do caso')
+  for (const trecho of ['ANÁLISE APROVADA (DG Brasil)', 'Cabem duas ações contra o Banco 088.', 'DOCUMENTOS DO PARCEIRO RECEBIDOS',
+    'Ações que seguem: Fraude do consignado contra o Banco 088 (2 contratos).', 'NÃO gerar o kit do cliente (Lucas)', '- Procuração assinada: Procuração assinada 088']) {
+    if (!run.t.startsWith('ANÁLISE APROVADA') || !run.t.includes(trecho)) throw new Error(`pedido sem "${trecho}"`)
+  }
+  await deveFalhar('enviar de novo', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.submit_partner_documents($1)`, [c088.req])), /já foi enviada/)
+  await deveFalhar('anexar depois de enviar', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.attach_partner_request_item($1, 'IDENTITY', $2)`, [c088.req, randomUUID()])), /já foi enviada/)
+})
+
+await deve('lembrete: pendência de documentos vencida avisa o parceiro (urgente) e o advogado, uma vez', async () => {
+  const c = await casoDoParceiro088('99908800003', 'Cliente Fictícia Atrasada 088')
+  const req = (await decidir088(ids.barbara, c.caso, true, { actions: 'Revisional 088', documents: [{ key: 'IDENTITY', label: 'RG' }] }, c.revisao)).partner_request_id
+  await db.query(`update partner_requests set due_at = now() - interval '1 hour' where id = $1`, [req])
+  igual((await um(db, `select private.notify_partner_documents_overdue() n`)).n, 1, 'uma pendência vencida')
+  igual((await um(db, `select count(*)::int n from notifications where event_key = $1 and severity = 'URGENT'`, ['request-overdue:' + req])).n > 0, true, 'parceiro avisado')
+  igual((await um(db, `select count(*)::int n from notifications where event_key = $1 and user_id = $2`, ['request-overdue:' + req, ids.lucas])).n, 1, 'advogado avisado')
+  igual((await um(db, `select private.notify_partner_documents_overdue() n`)).n, 0, 'uma vez só')
+  // Lista própria: o kit do Lucas entra porque procuração, contrato e declaração não estavam na lista.
+  const doc = await docParceiro088(c.caso, 'RG atrasado 088')
+  await como(ids.almeidaAdm, (tx) => tx.query(`select public.attach_partner_request_item($1, 'IDENTITY', $2)`, [req, doc]))
+  await como(ids.almeidaAdm, (tx) => tx.query(`select public.partner_complete_client($1, $2)`, [req, JSON.stringify({ nationality: 'Brasileira', marital_status: 'SINGLE',
+    profession: 'Do lar', email: 'x088@exemplo.com', phone: '21988880088', address: { postal_code: '20000088', street: 'Rua', number: '1', neighborhood: 'B', city: 'C', state: 'RJ' } })]))
+  const r = (await como(ids.almeidaAdm, (tx) => um(tx, `select public.submit_partner_documents($1) r`, [req]))).r
+  igual((await um(db, `select i.request_text t from agent_run_inputs i where i.agent_run_id = $1`, [r.agent_run_id])).t.includes('Gerar o kit do cliente (lucas-procuracao-dg)'), true, 'kit do Lucas pedido')
+})
+
+await deve('regras: caso sem parceiro não usa este caminho; sem análise aprovada não decide; assistente não decide', async () => {
+  await deveFalhar('caso do escritório', () => decidir088(ids.lucas, d087.caso, true, { actions: 'x' }), /não veio de parceiro/)
+  const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '99908800004', $1) returning id`, [ids.almeida])).id
+  await db.query(`insert into individual_client_details (client_id, full_name) values ($1, 'Sem Análise 088')`, [cli])
+  const caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id)
+    values ($1, $2, 'Sem análise 088', 'SUBMITTED', $3, $3, $3) returning id`, [cli, ids.banking, ids.almeida])).id
+  await deveFalhar('sem análise aprovada', () => decidir088(ids.lucas, caso, true, { actions: 'x' }), /Aprove a análise/)
+  await deveFalhar('assistente', () => decidir088(ids.ana, caso, true, { actions: 'x' }), /Somente ADMIN ou advogado/)
+})
+
+await deve('catálogo [088]: search_path fixo; as portas da tela só para usuário logado; blocos internos fechados; a tabela de itens só se lê', async () => {
+  const r = await linhas(db, `select n.nspname || '.' || p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg,
+      has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('authenticated', p.oid, 'execute') usr
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('private', 'public') and p.proname = any ($1) order by 1`,
+    [['client_missing_fields', 'get_case_client_missing', 'analysis_sequence_enqueue', 'case_approved_analysis_review', 'default_partner_documents',
+      'decide_case_viability', 'documents_request_for_update', 'attach_partner_request_item', 'detach_partner_request_item', 'partner_complete_client',
+      'documents_request_pending', 'get_documents_request', 'submit_partner_documents', 'notify_partner_documents_overdue']])
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.anon).map((x) => x.f), [], 'search_path fixo, sem visitante')
+  igual(r.filter((x) => x.usr).map((x) => x.f), ['public.attach_partner_request_item', 'public.decide_case_viability', 'public.detach_partner_request_item',
+    'public.get_case_client_missing', 'public.get_documents_request', 'public.partner_complete_client', 'public.submit_partner_documents'], 'usuário logado')
+  await deveFalhar('ninguém grava direto nos itens', () => como(ids.almeidaAdm, (tx) => tx.query(`insert into partner_request_items (partner_request_id, item_key, document_id) values ($1, 'IDENTITY', $2)`,
+    [c088.req, randomUUID()])), /permission denied/)
+  igual((await como(ids.almeidaAdm, (tx) => um(tx, `select count(*)::int n from partner_request_items where partner_request_id = $1`, [c088.req]))).n, 6, 'o parceiro lê os itens da própria pendência')
+  igual((await como(ids.ferreiraAdm, (tx) => um(tx, `select count(*)::int n from partner_request_items where partner_request_id = $1`, [c088.req]))).n, 0, 'outro parceiro não')
 })
 
 // ═════════════════════════════ fim ═══════════════════════════════════════

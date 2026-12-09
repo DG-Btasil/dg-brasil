@@ -10,12 +10,12 @@ import { DjenClient } from "@/server/integrations/judicial/djen";
 import { JUDICIAL_DB_FUNCTIONS, runJudicialSync, type JudicialDbFunction, type JudicialSyncDeps } from "@/server/integrations/judicial/sync";
 import type {
   CaseValueSettingsDTO, CoverageDayDTO, DeadlineCountDTO, JudicialCaptureAlertDTO, JudicialOverviewDTO, JudicialPublicationDetailDTO, JudicialSyncNowDTO,
-  MyJudicialMonitorsDTO, ProcessJudicialStatusDTO, PublicationPageDTO,
+  MyJudicialMonitorsDTO, ProcessJudicialStatusDTO, PublicationPageDTO, DecisionTopic,
 } from "./dto";
 import type { z } from "zod";
 import type {
-  calendarDaySchema, caseValueSettingsSchema, coverageSchema, createDeadlineSchema, decideSchema, listPublicationsSchema, previewSchema,
-  saveMonitorSchema, settingsSchema,
+  calendarDaySchema, caseValueSettingsSchema, countDecisionsSchema, coverageSchema, createDeadlineSchema, decideSchema, decisionTopicsSchema, listPublicationsSchema, previewSchema,
+  resolveDecisionSchema, saveMonitorSchema, settingsSchema,
 } from "./schemas";
 
 /**
@@ -139,8 +139,31 @@ export async function getCoverage(ctx: ServiceContext, v: z.infer<typeof coverag
 export async function listPublications(ctx: ServiceContext, v: z.infer<typeof listPublicationsSchema>): Promise<PublicationPageDTO> {
   requireInternal(ctx);
   return camel<PublicationPageDTO>(await rpc(ctx.db, "list_judicial_publications", {
-    p_filter: { status: v.status ?? null, legal_process_id: v.processId ?? null, mine: v.mine ?? false, page: v.page, page_size: v.pageSize },
+    p_filter: { status: v.status ?? null, legal_process_id: v.processId ?? null, mine: v.mine ?? false, decision: v.decision ?? false, page: v.page, page_size: v.pageSize },
   }));
+}
+
+/** Quantas publicações esperam decisão do advogado (087). */
+export async function countDecisions(ctx: ServiceContext, v: z.infer<typeof countDecisionsSchema>): Promise<number> {
+  requireInternal(ctx);
+  return Number(await rpc<number>(ctx.db, "count_publication_decisions", { p_mine: v.mine }));
+}
+
+/** "Resolvido, sem tarefa" (087): o advogado decidiu e não há o que pedir aos agentes. */
+export async function resolveDecision(ctx: ServiceContext, v: z.infer<typeof resolveDecisionSchema>) {
+  requireRole(ctx, "ADMIN", "LAWYER");
+  return rpc<{ id: string }>(ctx.db, "resolve_publication_decision", { p_id: v.id, p_note: v.note });
+}
+
+/** Assuntos que param a automação (087). */
+export async function getDecisionSettings(ctx: ServiceContext): Promise<{ decisionTopics: DecisionTopic[] }> {
+  requireInternal(ctx);
+  return camel<{ decisionTopics: DecisionTopic[] }>(await rpc(ctx.db, "get_decision_settings"));
+}
+
+export async function saveDecisionTopics(ctx: ServiceContext, v: z.infer<typeof decisionTopicsSchema>) {
+  requireRole(ctx, "ADMIN");
+  return rpc<{ ok: boolean }>(ctx.db, "save_decision_topics", { p_topics: v.topics });
 }
 
 export async function getPublication(ctx: ServiceContext, id: string): Promise<JudicialPublicationDetailDTO> {

@@ -372,6 +372,35 @@ Configurações → Integrações → Google Drive), sem depender do agente.
 - Quando nada é encontrado, a ficha diz o que foi procurado (por exemplo, "O
   DJEN não informa o valor; no Drive, não há petição inicial…").
 
+## Decisão do advogado e tarefas gerais (087)
+
+Decisão da advogada (09/12/2026): "tem coisa que, quando dá sentença, não tem
+como a gente decidir o que tem que ser feito".
+
+- **Tipo do ato.** O DJEN manda `tipoDocumento` ("Sentença", "Decisão",
+  "Despacho", "Ato ordinatório"…). Agora ele é guardado
+  (`judicial_publications.document_type`) e normalizado (`act_kind`). Sem o
+  tipo (publicação antiga), o texto decide só a sentença ("julgo procedente")
+  e o acórdão ("acordam").
+- **O que pede decisão** (`decision_topics`): sentença, acórdão, liminar ou
+  tutela, gratuidade de justiça, extinção, incompetência, emenda e perícia
+  (estes seis pelo texto). Ato ordinatório e edital nunca. Despacho simples
+  ("cite-se") segue sozinho. A lista em vigor fica em Integrações → "O que
+  espera a decisão do advogado" (`save_decision_topics`, só ADMIN).
+- **O que acontece**: aviso urgente ao responsável do processo, ao advogado do
+  caso e aos ADMIN; o prazo da Diana continua indo para a agenda; a tarefa do
+  prazo (061) nasce ABERTA, "Decidir: …", urgente, com o motivo "DECISÃO DO
+  ADVOGADO" — não vai ao orquestrador até alguém escrever o caminho e enviar.
+- **Resolver**: a decisão fica resolvida quando uma tarefa ligada à publicação
+  sai de ABERTA (enviada com o caminho, concluída ou cancelada) ou com
+  "Resolvido, sem tarefa" (`resolve_publication_decision`, com o texto).
+- **Tela**: Publicações ganha a aba "Decisão do advogado" (com contador) e a
+  seção **Tarefas**: as tarefas para os agentes de todos os processos
+  (`list_process_tasks_all`), com "Nova tarefa" (processo de contexto, título,
+  observação, modelos rápidos, agente opcional e "Anexar os autos"). Da
+  publicação sai "Criar tarefa", ligada a ela (`source_publication_id`). Só a
+  equipe do escritório; o parceiro não vê.
+
 ## Ciclo de conferência em dupla (antes de o DG Brasil virar a fonte única)
 
 O risco do sistema é o prazo (ROADMAP, "Onde o risco realmente mora"). Por um

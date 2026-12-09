@@ -3,8 +3,9 @@
 import { z } from "zod";
 import { runAction } from "@/server/core/action";
 import {
-  calendarDaySchema, caseValueSettingsSchema, coverageSchema, createDeadlineSchema, decideSchema, idSchema, listPublicationsSchema, monitorActiveSchema,
-  previewSchema, processIdSchema, processSyncSchema, saveMonitorSchema, settingsSchema, syncNowSchema,
+  calendarDaySchema, caseValueSettingsSchema, countDecisionsSchema, coverageSchema, createDeadlineSchema, decideSchema, decisionTopicsSchema, idSchema,
+  listPublicationsSchema, monitorActiveSchema, previewSchema, processIdSchema, processSyncSchema, resolveDecisionSchema, saveMonitorSchema, settingsSchema,
+  syncNowSchema,
 } from "./schemas";
 import * as service from "./service";
 
@@ -62,6 +63,21 @@ export async function decideJudicialPublicationAction(input: unknown) {
 }
 export async function createDeadlineFromPublicationAction(input: unknown) {
   return runAction({ name: "judicial.publication_deadline", permission: "processes.edit", schema: createDeadlineSchema, input, handler: (ctx, v) => service.createDeadline(ctx, v) });
+}
+/** Publicações que esperam decisão do advogado (sentença, liminar, gratuidade…), 087. */
+export async function countPublicationDecisionsAction(input: unknown) {
+  return runAction({ name: "judicial.decision_count", permission: "processes.view", schema: countDecisionsSchema, input, handler: (ctx, v) => service.countDecisions(ctx, v) });
+}
+/** "Resolvido, sem tarefa": o advogado registra o que decidiu (087). */
+export async function resolvePublicationDecisionAction(input: unknown) {
+  return runAction({ name: "judicial.decision_resolve", permission: "processes.edit", schema: resolveDecisionSchema, input, handler: (ctx, v) => service.resolveDecision(ctx, v) });
+}
+/** Assuntos que param a automação (087): ler é da equipe; mudar, do ADMIN. */
+export async function getDecisionSettingsAction() {
+  return runAction({ name: "judicial.decision_settings", permission: "settings.integrations.view", schema: empty, input: {}, handler: (ctx) => service.getDecisionSettings(ctx) });
+}
+export async function saveDecisionTopicsAction(input: unknown) {
+  return runAction({ name: "judicial.decision_settings_save", permission: "settings.integrations.manage", schema: decisionTopicsSchema, input, handler: (ctx, v) => service.saveDecisionTopics(ctx, v) });
 }
 export async function previewJudicialDeadlineAction(input: unknown) {
   return runAction({ name: "judicial.deadline_preview", permission: "processes.view", schema: previewSchema, input, handler: (ctx, v) => service.previewDeadline(ctx, v) });

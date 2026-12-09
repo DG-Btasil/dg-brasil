@@ -28,6 +28,27 @@ export interface ProcessTaskDTO {
   cancelReason?: string;
 }
 
+/** Tarefa na lista geral (087): com o processo, o caso, o cliente e a publicação de origem. */
+export interface ProcessTaskListItemDTO extends ProcessTaskDTO {
+  agentName?: string;
+  processTitle?: string;
+  cnjNumber?: string;
+  caseTitle?: string;
+  clientName?: string;
+  responsibleUserId?: ID;
+  sourceDeadlineId?: ID;
+  sourcePublicationId?: ID;
+  /** Assuntos da publicação de origem que pedem decisão do advogado (sentença, liminar…). */
+  decisionTopics?: string[];
+}
+
+export interface ProcessTaskPageDTO {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: ProcessTaskListItemDTO[];
+}
+
 export interface TaskAgentDTO {
   id: ID;
   name: string;

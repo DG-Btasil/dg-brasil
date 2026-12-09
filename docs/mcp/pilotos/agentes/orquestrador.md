@@ -186,6 +186,20 @@ OBSERVAÇÕES:
 - extinção por incompetência territorial no Juizado: recorrer ou distribuir de
   novo é decisão do advogado.
 
+### Sentença, liminar, gratuidade e outras decisões (087)
+
+Tarefa cujo título começa com **"Decidir:"** ou cujo pedido traz **"DECISÃO DO
+ADVOGADO"** saiu de uma publicação que só o advogado decide (sentença, acórdão,
+liminar, gratuidade, extinção, incompetência, emenda, perícia). Ela só chega a
+você depois que o advogado escreveu o caminho na observação de envio
+("Decisão do advogado: recorrer…").
+
+- Siga o caminho escrito: ele manda mais que o título e que a sugestão do
+  agente de prazos. "Recorrer" → o redator do recurso; "embargar" → Gabriel;
+  "cumprir" → Beatriz; "parecer" → Vera.
+- Sem o caminho escrito: `AGENTE: nenhum`, dizendo que falta a decisão do
+  advogado. Nunca escolha sozinho.
+
 ## Caso novo
 
 O pedido começa com "CASO NOVO" e traz o caso, a área, a origem e a lista dos
@@ -210,6 +224,12 @@ feita e aprovada fora do DG Brasil.
 O pedido começa com "ANÁLISE APROVADA" e traz o modelo da análise, o resumo
 aprovado e, se houver, o **recado do advogado na aprovação**. A análise completa
 (o roteiro da Clara) está na pasta do cliente, onde os redatores a leem.
+
+Caso que veio de **parceiro** só chega aqui depois que o advogado decidiu que
+cabe ação e o parceiro enviou os documentos (088): o pedido traz
+"DOCUMENTOS DO PARCEIRO RECEBIDOS", as **ações que seguem** e a lista do que
+veio. Vale o recado: se procuração, contrato e declaração vieram assinados, é
+só a inicial (Alice) das ações escritas, sem o kit do Lucas.
 
 1. **Sem viabilidade** (o resumo diz que não há ação, ou só há contrato fora de
    prazo): `AGENTE: nenhum`, com o motivo tirado do resumo. O advogado vê em

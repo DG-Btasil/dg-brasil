@@ -153,7 +153,13 @@ export function ProcessDetail({
 
       <TabPanel tabKey={active}>
         {active === "visao-geral" && <OverviewTab process={process} parties={parties} responsibleName={responsible?.name} lastMovementAt={lastMovementAt} />}
-        {active === "tarefas" && tasks && <ProcessTasksPanel processId={process.id} initial={tasks} />}
+        {active === "tarefas" && tasks && (
+          <ProcessTasksPanel
+            processId={process.id}
+            process={{ id: process.id, label: process.title, description: process.clientName || undefined, legalCaseId: process.legalCaseId }}
+            initial={tasks}
+          />
+        )}
         {active === "movimentacoes" && <EventsTab processId={process.id} initial={events} onAdd={() => setDialog({ kind: "event" })} />}
         {active === "publicacoes" && <PublicationsInbox processId={process.id} />}
         {active === "documentos" && (
