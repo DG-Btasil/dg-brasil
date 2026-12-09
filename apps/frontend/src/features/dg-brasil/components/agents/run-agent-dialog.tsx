@@ -12,6 +12,7 @@ import { useActionFeedback } from "@/lib/actions/use-action-feedback";
 import { useIdempotencyKey } from "@/lib/hooks/use-idempotency-key";
 import { requestAgentRunAction } from "@/server/domain/agents/actions";
 import { listCasesAction } from "@/server/domain/cases/actions";
+import { CASE_PICKER_PLACEHOLDER, caseOptionDescription } from "@/features/cases/case-option";
 import type { AgentDetailDTO } from "@/server/domain/dg/dto";
 import { useToast } from "@/store/ui-store";
 
@@ -32,9 +33,9 @@ export function RunAgentDialog({ agent, onClose }: { agent: AgentDetailDTO; onCl
   const [saving, setSaving] = useState(false);
 
   const searchCases = useCallback(async (q: string): Promise<{ ok: true; options: PickerOption[] } | { ok: false; message: string }> => {
-    const r = await callAction(() => listCasesAction({ q: q.trim() || undefined, pageSize: 10 }));
+    const r = await callAction(() => listCasesAction({ q: q.trim() || undefined, pageSize: 20 }));
     if (!r.ok) return { ok: false, message: r.error.message };
-    return { ok: true, options: r.data.items.map((c) => ({ id: c.id, label: c.title, description: c.clientName })) };
+    return { ok: true, options: r.data.items.map((c) => ({ id: c.id, label: c.title, description: caseOptionDescription(c) })) };
   }, []);
 
   async function run() {
@@ -76,7 +77,7 @@ export function RunAgentDialog({ agent, onClose }: { agent: AgentDetailDTO; onCl
       <div className="space-y-4">
         {agent.status !== "ACTIVE" && <Callout tone="warning">Ative o agente antes de executar.</Callout>}
         <Field label="Caso" requirement="required" error={error}>
-          {(p) => <AsyncPicker {...p} value={legalCase} onChange={(o) => { setLegalCase(o); setError(undefined); }} search={searchCases} placeholder="Buscar caso pelo título" />}
+          {(p) => <AsyncPicker {...p} value={legalCase} onChange={(o) => { setLegalCase(o); setError(undefined); }} search={searchCases} placeholder={CASE_PICKER_PLACEHOLDER} />}
         </Field>
         <Field label="Pedido ao agente" requirement="optional" hint="O que você quer desta execução. Vai como dado (o agente não trata como regra).">
           {(p) => <Textarea {...p} rows={4} maxLength={20_000} value={text} onChange={(e) => setText(e.target.value)} />}

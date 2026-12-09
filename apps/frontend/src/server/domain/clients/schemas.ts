@@ -47,13 +47,6 @@ const contactSchema = z
   })
   .partial();
 
-/** Cadastro novo (Roadmap 2.0): e-mail obrigatório. */
-const requiredContactSchema = z.object({
-  email: z.string().trim().toLowerCase().min(1, "Informe o e-mail.").email("E-mail inválido.").max(200),
-  phone: zOptionalText(20),
-  secondaryPhone: zOptionalText(20),
-});
-
 export const addressSchema = z.object({
   zipCode: zCep().optional(),
   street: zOptionalText(200),
@@ -63,16 +56,6 @@ export const addressSchema = z.object({
   city: zOptionalText(100),
   state: zUf().optional(),
   country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional(),
-});
-
-/** Cadastro novo (Roadmap 2.0): endereço completo; só o complemento é opcional. */
-const requiredAddressSchema = addressSchema.extend({
-  zipCode: zCep(),
-  street: zText(200, "Informe o logradouro."),
-  number: zText(20, "Informe o número (ou S/N)."),
-  district: zText(100, "Informe o bairro."),
-  city: zText(100, "Informe o município."),
-  state: zUf(),
 });
 
 const identitySchema = z.object({
@@ -96,14 +79,6 @@ const individualFields = {
   contractPaymentMethod: z.enum(CONTRACT_PAYMENT_METHODS).optional(),
 };
 
-/** No cadastro novo, a qualificação completa é obrigatória (Roadmap 2.0). */
-const individualCreateFields = {
-  ...individualFields,
-  nationality: zText(80, "Informe a nacionalidade."),
-  maritalStatus: individualFields.maritalStatus.unwrap(),
-  profession: zText(120, "Informe a profissão."),
-};
-
 const companyFields = {
   legalName: zText(200, "Informe a razão social."),
   tradeName: zOptionalText(200),
@@ -116,11 +91,17 @@ const channelFields = {
   acquisitionDetail: zOptionalText(300),
 };
 
+/**
+ * Cadastro novo: só o nome (ou razão social), o CPF/CNPJ e o escritório de
+ * origem (que a tela já traz preenchido) são obrigatórios. O parceiro manda o
+ * cliente para a análise com o que tem; qualificação, contato e endereço são
+ * completados depois, quando o caso segue (2026-12-09).
+ */
 const commonFields = {
   originOfficeId: zUuid(),
   ...channelFields,
-  contact: requiredContactSchema,
-  address: requiredAddressSchema,
+  contact: contactSchema.optional(),
+  address: addressSchema.optional(),
   notes: zOptionalText(5000),
   legalSummary: zOptionalText(5000),
 };
@@ -142,7 +123,7 @@ const shareholderSchema = z.object({
 });
 
 export const createClientSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("INDIVIDUAL"), cpf: zCpf(), ...individualCreateFields, ...commonFields }),
+  z.object({ kind: z.literal("INDIVIDUAL"), cpf: zCpf(), ...individualFields, ...commonFields }),
   z.object({
     kind: z.literal("COMPANY"),
     cnpj: zCnpj(),

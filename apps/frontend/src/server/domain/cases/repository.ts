@@ -111,6 +111,29 @@ export interface CaseFilters {
   relatedOrganizationId?: string;
 }
 
+/** Teto de clientes que a busca de casos considera (os ids vão na URL do filtro). */
+export const CASE_SEARCH_CLIENT_LIMIT = 50;
+
+/**
+ * Clientes cujo nome (ou CPF/CNPJ, se a busca é só número) bate com o texto,
+ * para a busca de casos achar os casos do cliente: muitos casos têm títulos
+ * parecidos e o nome do cliente é o que os separa. Mesma regra da busca de
+ * clientes; RLS de quem pergunta (o parceiro só acha os clientes que vê).
+ */
+export async function matchingClientIds(db: SupabaseClient, text: string): Promise<string[]> {
+  const q = text.trim();
+  if (!q) return [];
+  const digits = q.replace(/\D/g, "");
+  const isDocument = digits.length >= 3 && digits.length === q.replace(/[\s.\-/]/g, "").length;
+  // Letras com números (ou número curto): não é nome nem CPF/CNPJ.
+  if (!isDocument && /\d/.test(q)) return [];
+  const base = db.from("client_directory").select("id").is("deleted_at", null);
+  const query = isDocument ? base.or(`cpf.like.${digits}%,cnpj.like.${digits}%`) : base.ilike("display_name", likePattern(q));
+  const { data, error } = await query.order("display_name").limit(CASE_SEARCH_CLIENT_LIMIT);
+  if (error) throw caseDbError(error);
+  return ((data ?? []) as { id: string }[]).map((r) => r.id);
+}
+
 export async function listCases(
   db: SupabaseClient,
   scope: "INTERNAL" | "PARTNER",
@@ -123,10 +146,14 @@ export async function listCases(
     .select(scope === "INTERNAL" ? LIST_INTERNAL_COLUMNS : LIST_BASE_COLUMNS, { count: "exact" })
     .is("deleted_at", null);
   const q = filters.q?.trim();
-  // Título ou parte contrária. O padrão vai entre aspas: vírgula/parênteses do usuário não viram sintaxe do filtro.
+  // Título, parte contrária ou cliente (nome ou CPF/CNPJ). O padrão vai entre aspas:
+  // vírgula/parênteses do usuário não viram sintaxe do filtro.
   if (q) {
     const pattern = orQuoted(likePattern(q));
-    query = query.or(`title.ilike.${pattern},opposing_party.ilike.${pattern}`);
+    const clientIds = await matchingClientIds(db, q);
+    const clauses = [`title.ilike.${pattern}`, `opposing_party.ilike.${pattern}`];
+    if (clientIds.length > 0) clauses.push(`client_id.in.(${clientIds.join(",")})`);
+    query = query.or(clauses.join(","));
   }
   if (filters.status?.length) query = query.in("status", filters.status);
   if (filters.legalAreaId) query = query.eq("legal_area_id", filters.legalAreaId);

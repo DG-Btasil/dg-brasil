@@ -220,35 +220,11 @@ const partnerClientCommon = {
 };
 
 /**
- * Cadastro NOVO pelo portal (veio com nome/razão social): mesmos obrigatórios
- * do escritório — e-mail, endereço completo e, na PF, nacionalidade, estado
- * civil e profissão. Cliente que já existe vai só com o documento e o banco
- * usa o cadastro canônico.
- */
-function refineNewPartnerClient(v: Record<string, unknown>, ctx: z.RefinementCtx) {
-  const isNew = !!(v.fullName || v.legalName);
-  if (!isNew) return;
-  const need = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
-  if (!v.email) need(["email"], "Informe o e-mail.");
-  // Telefone obrigatório como no cadastro do escritório (QA R2-14).
-  if (!v.phone) need(["phone"], "Informe o telefone com DDD.");
-  const a = (v.address ?? {}) as Record<string, unknown>;
-  if (!a.zipCode) need(["address", "zipCode"], "Informe o CEP.");
-  if (!a.street) need(["address", "street"], "Informe o logradouro.");
-  if (!a.number) need(["address", "number"], "Informe o número (ou S/N).");
-  if (!a.district) need(["address", "district"], "Informe o bairro.");
-  if (!a.city) need(["address", "city"], "Informe o município.");
-  if (!a.state) need(["address", "state"], "Selecione a UF.");
-  if (v.kind === "INDIVIDUAL") {
-    if (!v.nationality) need(["nationality"], "Informe a nacionalidade.");
-    if (!v.maritalStatus) need(["maritalStatus"], "Selecione o estado civil.");
-    if (!v.profession) need(["profession"], "Informe a profissão.");
-  }
-}
-
-/**
  * Cliente do envio. Se o CPF/CNPJ já existe, o banco usa o cadastro canônico
  * e ignora os demais campos (nunca sobrescreve dado de outro escritório).
+ * Cliente NOVO precisa só do nome (ou razão social) e do CPF/CNPJ: o parceiro
+ * manda o que tem para a análise e o resto é completado depois, se o caso
+ * seguir (2026-12-09). O que vier preenchido continua com o formato conferido.
  */
 export const partnerClientSchema = z
   .discriminatedUnion("kind", [
@@ -263,8 +239,7 @@ export const partnerClientSchema = z
       ...partnerClientCommon,
     }),
     z.object({ kind: z.literal("COMPANY"), document: zCnpj(), legalName: zOptionalText(200), tradeName: zOptionalText(200), ...partnerClientCommon }),
-  ])
-  .superRefine((v, ctx) => refineNewPartnerClient(v as unknown as Record<string, unknown>, ctx));
+  ]);
 
 export const partnerSubmitCaseSchema = z.object({
   /**

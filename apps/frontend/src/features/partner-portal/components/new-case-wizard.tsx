@@ -93,7 +93,6 @@ const SERVER_FIELD_MAP: Record<string, string> = {
 };
 const BASIC_FIELDS = new Set(["fullName", "legalName", "birthDate", "nationality", "maritalStatus", "profession", "email", "phone", "zipCode", "street", "number", "district", "city", "state"]);
 const MARITAL_OPTIONS = MARITAL_STATUSES.map((m) => ({ value: m, label: MARITAL_STATUS_LABEL[m] }));
-const required = (message: string) => (x: string) => !!x.trim() || message;
 
 /**
  * Envio de caso pelo portal do parceiro (partnerSubmitCaseAction):
@@ -486,7 +485,7 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
             title="Cadastro do cliente"
             description={
               autofillHint(kind === "INDIVIDUAL" ? cpfStatus : cnpjStatus, kind === "INDIVIDUAL" ? "CPF" : "CNPJ") ??
-              "Qualificação completa, usada na procuração e nas peças. Campos com * são obrigatórios."
+              "Só o nome e o CPF/CNPJ são obrigatórios. Se tiver os demais dados, preencha: eles agilizam a procuração e as peças, e podem ser completados depois."
             }
           />
           <PanelBody className="grid grid-cols-2 gap-x-5 gap-y-4">
@@ -509,14 +508,14 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
                 <Field label="Data de nascimento" requirement="recommended" error={errors.birthDate?.message}>
                   {(p) => <Input {...p} type="date" {...register("birthDate")} />}
                 </Field>
-                <Field label="Nacionalidade" requirement="required" error={errors.nationality?.message}>
-                  {(p) => <Input {...p} maxLength={80} {...register("nationality", { validate: required("Informe a nacionalidade.") })} />}
+                <Field label="Nacionalidade" requirement="recommended" error={errors.nationality?.message}>
+                  {(p) => <Input {...p} maxLength={80} {...register("nationality")} />}
                 </Field>
-                <Field label="Estado civil" requirement="required" error={errors.maritalStatus?.message}>
-                  {(p) => <Select {...p} placeholder="Selecione" options={MARITAL_OPTIONS} {...register("maritalStatus", { validate: required("Selecione o estado civil.") })} />}
+                <Field label="Estado civil" requirement="recommended" error={errors.maritalStatus?.message}>
+                  {(p) => <Select {...p} placeholder="Selecione" options={MARITAL_OPTIONS} {...register("maritalStatus")} />}
                 </Field>
-                <Field label="Profissão" requirement="required" error={errors.profession?.message}>
-                  {(p) => <Input {...p} maxLength={120} {...register("profession", { validate: required("Informe a profissão.") })} />}
+                <Field label="Profissão" requirement="recommended" error={errors.profession?.message}>
+                  {(p) => <Input {...p} maxLength={120} {...register("profession")} />}
                 </Field>
               </>
             ) : (
@@ -535,32 +534,32 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
             <Field label="Detalhe do canal" requirement="optional" hint="Quem indicou, campanha.">
               {(p) => <Input {...p} maxLength={300} {...register("acquisitionDetail")} />}
             </Field>
-            <Field label="E-mail" requirement="required" error={errors.email?.message}>
-              {(p) => <Input {...p} type="email" {...register("email", { validate: (x) => (!!x.trim() && /\S+@\S+\.\S+/.test(x)) || msg.email })} />}
+            <Field label="E-mail" requirement="recommended" error={errors.email?.message}>
+              {(p) => <Input {...p} type="email" {...register("email", { validate: (x) => !x.trim() || /\S+@\S+\.\S+/.test(x) || msg.email })} />}
             </Field>
-            <Field label="Telefone" requirement="required" error={errors.phone?.message}>
-              {(p) => <MaskedInput mask="phone" {...p} {...register("phone", { validate: (x) => (!!x.trim() && isPhoneFormat(x)) || msg.phone })} />}
+            <Field label="Telefone" requirement="recommended" error={errors.phone?.message}>
+              {(p) => <MaskedInput mask="phone" {...p} {...register("phone", { validate: (x) => !x.trim() || isPhoneFormat(x) || msg.phone })} />}
             </Field>
-            <Field label="CEP" requirement="required" error={errors.zipCode?.message} hint={autofillHint(cepStatus, "CEP") ?? "Digite o CEP: o endereço é preenchido sozinho."}>
-              {(p) => <MaskedInput mask="cep" {...p} {...register("zipCode", { validate: (x) => x.replace(/\D/g, "").length === 8 || msg.cep })} />}
+            <Field label="CEP" requirement="recommended" error={errors.zipCode?.message} hint={autofillHint(cepStatus, "CEP") ?? "Digite o CEP: o endereço é preenchido sozinho."}>
+              {(p) => <MaskedInput mask="cep" {...p} {...register("zipCode", { validate: (x) => !x.replace(/\D/g, "") || x.replace(/\D/g, "").length === 8 || msg.cep })} />}
             </Field>
-            <Field label="Logradouro" requirement="required" error={errors.street?.message}>
-              {(p) => <Input {...p} maxLength={200} {...register("street", { validate: required("Informe o logradouro.") })} />}
+            <Field label="Logradouro" requirement="recommended" error={errors.street?.message}>
+              {(p) => <Input {...p} maxLength={200} {...register("street")} />}
             </Field>
-            <Field label="Número" requirement="required" error={errors.number?.message}>
-              {(p) => <Input {...p} maxLength={20} {...register("number", { validate: required("Informe o número (ou S/N).") })} />}
+            <Field label="Número" requirement="recommended" error={errors.number?.message}>
+              {(p) => <Input {...p} maxLength={20} {...register("number")} />}
             </Field>
             <Field label="Complemento" requirement="optional">
               {(p) => <Input {...p} maxLength={100} {...register("complement")} />}
             </Field>
-            <Field label="Bairro" requirement="required" error={errors.district?.message}>
-              {(p) => <Input {...p} maxLength={100} {...register("district", { validate: required("Informe o bairro.") })} />}
+            <Field label="Bairro" requirement="recommended" error={errors.district?.message}>
+              {(p) => <Input {...p} maxLength={100} {...register("district")} />}
             </Field>
-            <Field label="Município" requirement="required" error={errors.city?.message}>
-              {(p) => <Input {...p} maxLength={100} {...register("city", { validate: required("Informe o município.") })} />}
+            <Field label="Município" requirement="recommended" error={errors.city?.message}>
+              {(p) => <Input {...p} maxLength={100} {...register("city")} />}
             </Field>
-            <Field label="UF" requirement="required" error={errors.state?.message}>
-              {(p) => <Select {...p} placeholder="—" options={UF_OPTIONS} {...register("state", { validate: required("Selecione a UF.") })} />}
+            <Field label="UF" requirement="recommended" error={errors.state?.message}>
+              {(p) => <Select {...p} placeholder="—" options={UF_OPTIONS} {...register("state")} />}
             </Field>
           </PanelBody>
           <PanelFooter>
@@ -571,15 +570,11 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
               onClick={() =>
                 validateAndNext([
                   "clientOriginId",
-                  ...(kind === "INDIVIDUAL" ? (["fullName", "nationality", "maritalStatus", "profession"] as const) : (["legalName"] as const)),
+                  ...(kind === "INDIVIDUAL" ? (["fullName"] as const) : (["legalName"] as const)),
+                  // Opcionais: só o formato do que foi preenchido.
                   "email",
                   "phone",
                   "zipCode",
-                  "street",
-                  "number",
-                  "district",
-                  "city",
-                  "state",
                 ])
               }
             >

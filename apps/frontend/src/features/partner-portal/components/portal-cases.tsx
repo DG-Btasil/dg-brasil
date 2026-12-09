@@ -61,7 +61,7 @@ export function PortalCaseList({ insights, initialQuery, initialResult }: {
       initialResult={initialResult}
       load={(q) => listCasesAction(portalCaseInput(q))}
       noun={{ one: "caso", many: "casos" }}
-      searchLabel="Buscar por caso ou parte contrária"
+      searchLabel="Buscar por caso, cliente ou parte contrária"
       statusOptions={STATUS_OPTIONS}
       empty={{ icon: FolderOpen, title: "Nenhum caso ainda.", description: `Envie um caso para a ${OWNER_OFFICE_NAME} analisar.` }}
       errorTitle="Não foi possível carregar os casos."

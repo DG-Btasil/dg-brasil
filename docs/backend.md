@@ -210,7 +210,7 @@ integração em `tests/integration/<domínio>.int.test.ts`.
 | Processos e prazos | processos (CRUD, partes), movimentações (só MANUAL pela tela), prazos (criar com chave de envio, editar, cumprir, cancelar com motivo, perdido, reabrir com motivo, conferir prazo de agente; agenda do escritório com filtros; próximos e vencidos derivados) | `deadline_agenda`, `deadline_transition`, `deadline_mark_checked`, `create_deadline_once` (063); `deadline_status` (026) |
 | Documentos | listar, ficha, criar/vincular, preparar e confirmar upload (idempotente), download, visibilidade, arquivar, excluir, verificação; pendências (criar, solicitar, atender com versão, aprovar/rejeitar) | `authorize_document_upload/download` (026) + Storage assinado |
 | Solicitações ao parceiro | listar, ficha com mensagens, criar, responder (atômico), resolver/cancelar | `answer_partner_request` + máquina de estados (026) |
-| Revisões | listar (lista ou agrupada por execução do agente, com busca por texto), ficha (conteúdo do alvo), atribuir, decidir, decidir em conjunto, reabrir | `decide_review` (nunca `UPDATE reviews.status`); `list_review_groups` e `list_review_queue` (067) |
+| Revisões | listar (lista ou agrupada por execução do agente, com busca por texto), ficha (conteúdo do alvo), atribuir, decidir, decidir em conjunto, reabrir | `decide_review` (nunca `UPDATE reviews.status`); `list_review_groups` e `list_review_queue` (067); `list_review_queue_ids` e `list_review_agents` (086) |
 | Análises | listar, ficha, iniciar, documentos que faltam, enviar ao agente | `legal_analyses` + `request_agent_run_once` |
 | Execuções de agente | pedir (idempotente), resumos, cancelar (ADMIN) | `request_agent_run_once` (026), `get_agent_run_summaries` |
 | Financeiro | modelos, contratos (com reabertura), parcelas, lançamentos (recebimento, ajuste, estorno — append-only), extrato de recebimentos por período, "a receber", despesas, divisões (leitura), parcerias, repasses, visão do parceiro | ledger + views; chaves de idempotência e `create_partner_transfer` (026, 064); listas e totais somados no banco (`finance_agreement_list`, `finance_receipt_statement`, `finance_receivables`, `finance_summary`, 064) |
@@ -278,13 +278,33 @@ na agenda.
 - **Decisão em conjunto** (`decideReviewsBulkAction`, regras em
   `server/domain/reviews/bulk-rules.ts`): é um laço no servidor sobre
   `decide_review`, item a item, na sessão de quem clicou, com a auditoria de
-  cada um. Documento e análise nunca entram. Aprovar em conjunto vale só para
-  pedido de documento (sem mensagem ao parceiro) e proposta sem efeito
-  automático; rejeitar, para qualquer proposta que a pessoa pode decidir. A
-  falha de um item não desfaz os outros e o resultado volta item a item.
+  cada um. Documento e análise nunca entram. Aprovar em conjunto vale para
+  pedido de documento (sem mensagem ao parceiro), proposta sem efeito
+  automático e proposta de prazo (086); rejeitar, para qualquer proposta que a
+  pessoa pode decidir. A falha de um item não desfaz os outros e o resultado
+  volta item a item.
 - **Proposta só se aprova ou rejeita.** `decide_review` recusa "alterações
   solicitadas" quando o alvo é proposta do agente (antes, a revisão ficava sem
   saída). Documento e análise continuam aceitando.
+
+### Revisões em massa: filtro por agente e "Selecionar tudo" (086)
+
+- **Por quê.** O agente de prazos gera centenas de propostas por rodada; decidir
+  50 de cada vez, grupo a grupo, não dava conta.
+- **Filtro por agente.** `agent_id` nos filtros da fila (`review_queue_rows`):
+  só os itens das execuções daquele agente. As opções vêm de
+  `list_review_agents` (agentes com itens na fila e quantos, com os filtros
+  atuais menos o de agente). Com o filtro, a lista vai pela função do banco,
+  como a busca por texto.
+- **Selecionar tudo** (`listReviewSelectionAction`): `list_review_queue_ids`
+  devolve os ids de tudo o que passa nos filtros (até 1000) e o total; os
+  rótulos vêm da tabela, com a RLS, em lotes de 100. A tela mostra o que entra
+  e o que fica de fora (agrupado pelo motivo) e manda em lotes de 50 para a
+  mesma `decideReviewsBulkAction`. Dá para parar no meio; o que foi decidido
+  fica decidido. Nada novo grava: a decisão continua item a item.
+- **Prazo entra na aprovação em conjunto.** A equipe confere pela lista (título
+  e data de cada prazo). Cadastro de processo, atualização do caso e proposta
+  estrutural continuam sendo abertos um a um.
 
 ### Revisões: "Corrigir e aprovar" (069)
 

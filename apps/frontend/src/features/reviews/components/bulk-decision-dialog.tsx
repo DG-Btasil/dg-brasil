@@ -30,7 +30,7 @@ const TEXT: Record<BulkDecision, { title: string; included: string; confirm: (n:
 };
 
 /** Um item numa lista do diálogo: o rótulo, o que a proposta pede e, se houver, a observação. */
-function ItemLine({ subject, detail, note, icon }: { subject: string; detail?: string; note?: string; icon?: React.ReactNode }) {
+export function ItemLine({ subject, detail, note, icon }: { subject: string; detail?: string; note?: string; icon?: React.ReactNode }) {
   return (
     <li className="flex items-start gap-2 px-3 py-2">
       {icon}
@@ -42,7 +42,7 @@ function ItemLine({ subject, detail, note, icon }: { subject: string; detail?: s
   );
 }
 
-const OUTCOME_ICON: Record<BulkDecisionItemDTO["outcome"], React.ReactNode> = {
+export const OUTCOME_ICON: Record<BulkDecisionItemDTO["outcome"], React.ReactNode> = {
   DECIDED: <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />,
   SKIPPED: <CircleSlash className="mt-0.5 size-4 shrink-0 text-subtle" aria-hidden />,
   FAILED: <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />,

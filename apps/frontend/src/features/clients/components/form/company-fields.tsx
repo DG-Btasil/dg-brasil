@@ -76,10 +76,10 @@ export function CompanyContactFields() {
   } = useFormContext<CompanyFormValues>();
   return (
     <FormSection title="Contato">
-      <Field label="E-mail" requirement="required" error={errors.email?.message}>
+      <Field label="E-mail" requirement="recommended" error={errors.email?.message}>
         {(p) => <Input type="email" placeholder="contato@exemplo.com" {...p} {...register("email")} />}
       </Field>
-      <Field label="Telefone" requirement="required" error={errors.phone?.message}>
+      <Field label="Telefone" requirement="recommended" error={errors.phone?.message}>
         {(p) => <MaskedInput mask="phone" placeholder="(00) 0000-0000" {...p} {...register("phone")} />}
       </Field>
     </FormSection>

@@ -1,11 +1,11 @@
 "use client";
 
 import { useRefresh } from "@/lib/hooks/use-refresh";
-import { useState } from "react";
-import { CheckCircle2, LayoutList, Rows3, SearchX } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, LayoutList, ListChecks, Rows3, SearchX } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { pluralize } from "@/lib/formatting";
-import type { ActionResult } from "@/lib/actions/result";
+import { callAction, type ActionResult } from "@/lib/actions/result";
 import { useDebouncedCallback, useServerList } from "@/lib/hooks/use-server-list";
 import { PageContainer } from "@/components/layout/guards";
 import { ActionErrorState } from "@/components/feedback/action-error";
@@ -16,7 +16,9 @@ import { Checkbox, SearchInput, Select } from "@/components/ui/form";
 import { Pagination } from "@/components/ui/pagination";
 import { Panel } from "@/components/ui/panel";
 import { Tabs } from "@/components/ui/tabs";
-import type { ReviewGroupDTO, ReviewListItem, ReviewSummaryDTO } from "@/server/domain/reviews/dto";
+import { listReviewAgentsAction } from "@/server/domain/reviews/actions";
+import type { ReviewAgentOptionDTO, ReviewGroupDTO, ReviewListItem, ReviewSummaryDTO } from "@/server/domain/reviews/dto";
+import { usePermission, useRole } from "@/features/auth/hooks";
 import {
   clearReviewFilters,
   countReviewFilters,
@@ -33,6 +35,7 @@ import {
   REVIEW_VIEW_LABEL,
   REVIEW_VIEWS,
   reviewQueryFitsUrl,
+  reviewQueryToAgentsInput,
   reviewQueryToSearchParams,
   switchReviewView,
   toggleReviewCounter,
@@ -42,6 +45,7 @@ import {
 import { loadReviewQueue } from "../load-queue";
 import type { ReviewQueueEntry, ReviewQueuePage } from "../queue-entries";
 import { ReviewGroupList } from "./review-group-list";
+import { SelectAllDialog } from "./select-all-dialog";
 import { DB_STATUS_LABEL, ReviewTable } from "./review-table";
 import { ReviewSummaryStrip, useReviewSummary } from "./review-summary-strip";
 
@@ -78,6 +82,27 @@ function ModeSwitch({ value, onChange }: { value: ReviewMode; onChange: (mode: R
 }
 
 /**
+ * Agentes com itens na fila (086), com os filtros atuais: as opções do filtro
+ * por agente. Relido quando os filtros mudam (menos o próprio agente).
+ */
+function useAgentOptions(query: ReviewListQuery, version: number) {
+  const [agents, setAgents] = useState<ReviewAgentOptionDTO[]>([]);
+  const key = JSON.stringify(reviewQueryToAgentsInput(query));
+  useEffect(() => {
+    let alive = true;
+    callAction(() => listReviewAgentsAction(JSON.parse(key))).then((r) => alive && r.ok && setAgents(r.data));
+    return () => {
+      alive = false;
+    };
+  }, [key, version]);
+  const options = agents.map((a) => ({ value: a.id, label: `${a.name} (${a.total})` }));
+  // O agente escolhido continua na lista mesmo sem itens (o filtro não some da tela).
+  if (query.agent && !agents.some((a) => a.id === query.agent)) options.push({ value: query.agent, label: "Agente escolhido (0)" });
+  const name = agents.find((a) => a.id === query.agent)?.name;
+  return { options, name };
+}
+
+/**
  * Fila de revisões humanas (ADMIN e LAWYER) lida do servidor: visões, filtros,
  * busca e páginas no banco (RLS), estado na URL. "IA executa. Humano decide."
  * Por padrão a fila vem agrupada por execução do agente (um trabalho gera
@@ -108,6 +133,11 @@ export function ReviewQueue({
     toSearch: reviewQueryToSearchParams,
   });
   const [search, setSearch] = useState(query.search);
+  const canDecide = usePermission("reviews.decide");
+  const isAdmin = useRole() === "ADMIN";
+  const [selectingAll, setSelectingAll] = useState(false);
+  const [agentsVersion, setAgentsVersion] = useState(0);
+  const agents = useAgentOptions(query, agentsVersion);
   const commitSearch = useDebouncedCallback((text: string) => setQuery({ ...query, search: text.trim(), page: 1 }));
   const page = result.ok ? result.data : undefined;
   const filtered = countReviewFilters(query) > 0;
@@ -126,6 +156,7 @@ export function ReviewQueue({
   /** Depois de uma decisão em conjunto: a fila, os indicadores e os contadores do menu são lidos de novo. */
   function changed() {
     retry();
+    setAgentsVersion((v) => v + 1);
     if (reviewQueryFitsUrl(query)) refresh();
   }
 
@@ -198,6 +229,14 @@ export function ReviewQueue({
               />
             )}
             <Select
+              aria-label="Agente"
+              placeholder="Todos os agentes"
+              options={agents.options}
+              value={query.agent}
+              onChange={(e) => setQuery({ ...query, agent: e.target.value, page: 1 })}
+              className="h-8 w-[240px] text-[12.5px]"
+            />
+            <Select
               aria-label="Prazo"
               placeholder="Qualquer prazo"
               options={DUE_OPTIONS}
@@ -207,6 +246,18 @@ export function ReviewQueue({
             />
             {query.view !== "minhas" && (
               <Checkbox label="Sem responsável" checked={query.unassigned} onChange={(e) => setQuery({ ...query, unassigned: e.target.checked, page: 1 })} className="items-center" />
+            )}
+            {canDecide && query.view !== "todas" && page && page.total > 0 && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="ml-auto"
+                icon={<ListChecks className="size-3.5" aria-hidden />}
+                disabled={pending}
+                onClick={() => setSelectingAll(true)}
+              >
+                Selecionar tudo{grouped && totalItems !== undefined ? ` (${totalItems})` : !grouped ? ` (${page.total})` : ""}
+              </Button>
             )}
           </div>
         </div>
@@ -250,6 +301,15 @@ export function ReviewQueue({
           )}
         </div>
       </Panel>
+      {selectingAll && (
+        <SelectAllDialog
+          query={query}
+          filterLabel={agents.name ? `agente: ${agents.name}` : undefined}
+          isAdmin={isAdmin}
+          onClose={() => setSelectingAll(false)}
+          onDone={changed}
+        />
+      )}
     </PageContainer>
   );
 }

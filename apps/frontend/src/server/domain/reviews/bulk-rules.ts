@@ -9,10 +9,11 @@ import { PROPOSAL_TYPE_LABEL } from "./labels";
  * conjunto entra só o que dá para decidir sem abrir:
  *
  * - documento (minuta) e análise NUNCA entram: exigem abrir e ler;
- * - APROVAR em conjunto vale só para proposta simples: pedido de documento e
- *   proposta sem efeito automático ("OTHER"). Prazo, cadastro de processo,
- *   atualização do caso e mudança de agente ou skill criam ou alteram registro
- *   na hora: cada um é aberto e conferido;
+ * - APROVAR em conjunto vale para pedido de documento, proposta sem efeito
+ *   automático ("OTHER") e proposta de prazo (086: o agente de prazos gera
+ *   centenas por rodada e a equipe confere pela lista, com o título e a data
+ *   de cada um). Cadastro de processo, atualização do caso e mudança de agente
+ *   ou skill criam ou alteram registro maior: cada um é aberto e conferido;
  * - pedido de documento que leva MENSAGEM AO PARCEIRO também é aberto antes de
  *   aprovar: o texto sai do escritório e a fila não o mostra;
  * - REJEITAR em conjunto vale para qualquer proposta que a pessoa pode decidir
@@ -23,11 +24,14 @@ import { PROPOSAL_TYPE_LABEL } from "./labels";
 export const BULK_DECISIONS = ["APPROVED", "REJECTED"] as const;
 export type BulkDecision = (typeof BULK_DECISIONS)[number];
 
-/** Itens por pedido (o mesmo teto de uma página da listagem). */
+/** Itens por pedido (o mesmo teto de uma página da listagem). "Selecionar tudo" manda em lotes deste tamanho. */
 export const MAX_BULK_REVIEWS = 50;
 
+/** "Selecionar tudo" (086): até quantos itens da fila entram de uma vez (o mesmo teto do banco). */
+export const MAX_SELECT_ALL_REVIEWS = 1000;
+
 /** Tipos de proposta que podem ser APROVADOS em conjunto. */
-export const BULK_APPROVABLE_PROPOSAL_TYPES: readonly string[] = ["REQUEST_DOCUMENT", "OTHER"];
+export const BULK_APPROVABLE_PROPOSAL_TYPES: readonly string[] = ["REQUEST_DOCUMENT", "OTHER", "CREATE_DEADLINE"];
 
 export type BulkBlockReason = "DECIDED" | "DOCUMENT" | "ANALYSIS" | "ADMIN_ONLY" | "NEEDS_OPENING" | "PARTNER_MESSAGE";
 

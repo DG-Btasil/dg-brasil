@@ -26,6 +26,7 @@ import { DefinitionGrid, Panel, PanelBody, PanelFooter, PanelHeader } from "@/co
 import { TabPanel, Tabs, type TabItem } from "@/components/ui/tabs";
 import type { Page } from "@/server/core/pagination";
 import { listCasesAction } from "@/server/domain/cases/actions";
+import { CASE_PICKER_PLACEHOLDER, caseOptionDescription } from "@/features/cases/case-option";
 import type { DocumentListItem } from "@/server/domain/documents/dto";
 import type { PartnerRequestListItem } from "@/server/domain/partner-requests/dto";
 import { createPartnerProcessAction, listProcessesAction } from "@/server/domain/processes/actions";
@@ -199,9 +200,9 @@ export function PortalProcessForm({ initialCase }: { initialCase?: PickerOption 
   const [legalCase, setLegalCase] = useState<PickerOption | null>(initialCase ?? null);
   const [caseError, setCaseError] = useState<string>();
   const searchCases = useCallback(async (q: string): Promise<{ ok: true; options: PickerOption[] } | { ok: false; message: string }> => {
-    const r = await callAction(() => listCasesAction({ q: q.trim() || undefined, status: CASE_STATUSES_FOR_PROCESS, pageSize: 10, sortBy: "updatedAt", sortDirection: "desc" }));
+    const r = await callAction(() => listCasesAction({ q: q.trim() || undefined, status: CASE_STATUSES_FOR_PROCESS, pageSize: 20, sortBy: "updatedAt", sortDirection: "desc" }));
     if (!r.ok) return { ok: false, message: r.error.message };
-    return { ok: true, options: r.data.items.map((c) => ({ id: c.id, label: c.title, description: c.clientName })) };
+    return { ok: true, options: r.data.items.map((c) => ({ id: c.id, label: c.title, description: caseOptionDescription(c) })) };
   }, []);
   const {
     register,
@@ -259,7 +260,7 @@ export function PortalProcessForm({ initialCase }: { initialCase?: PickerOption 
                     setCaseError(undefined);
                   }}
                   search={searchCases}
-                  placeholder="Buscar caso pelo título"
+                  placeholder={CASE_PICKER_PLACEHOLDER}
                 />
               )}
             </Field>

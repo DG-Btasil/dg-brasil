@@ -26,7 +26,7 @@ export function RepresentativesFields() {
   function removeAt(index: number) {
     const wasPrimary = values?.[index]?.isPrimary;
     remove(index);
-    if (wasPrimary) setValue("representatives.0.isPrimary", true, { shouldValidate: true });
+    if (wasPrimary && fields.length > 1) setValue("representatives.0.isPrimary", true, { shouldValidate: true });
   }
 
   return (
@@ -34,7 +34,7 @@ export function RepresentativesFields() {
       <div>
         <h3 className="text-[13.5px] font-semibold text-foreground">Representação</h3>
         <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
-          Quem assina pela empresa. Ao menos um representante é obrigatório; marque o principal.
+          Quem assina pela empresa. Pode ficar para depois; se cadastrar, marque o principal.
         </p>
       </div>
       <div className="space-y-3">
@@ -59,7 +59,7 @@ export function RepresentativesFields() {
                       Marcar como principal
                     </Button>
                   )}
-                  {fields.length > 1 && (
+                  {(
                     <IconButton label={`Remover representante ${index + 1}`} size="sm" onClick={() => removeAt(index)}>
                       <Trash2 className="size-4" aria-hidden />
                     </IconButton>
