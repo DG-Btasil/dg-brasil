@@ -57,6 +57,8 @@ const isView = (v: string | null): v is View => v === "minhas" || v === "abertas
  */
 const P = { origin: "origem", topic: "assunto", responsible: "advogado", due: "prazo", state: "situacao", court: "tribunal" } as const;
 const COURT = /^[A-Za-z0-9 .-]{2,40}$/;
+/** Na aba de decisão, a situação do PRAZO vem em texto menor, separada da decisão (090). */
+const DEADLINE_STATE: Record<JudicialPublicationDTO["triageStatus"], string> = { PENDING: "a tratar", WITH_AGENT: "com o agente", DONE: "tratado" };
 const DUE_OPTIONS = [
   { value: "7dias", label: "Prazo vence em até 7 dias (inclui vencidos)" },
   { value: "sem", label: "Sem prazo lançado" },
@@ -298,7 +300,7 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
         {data?.ok && (
           <p className="ml-auto text-[12.5px] text-muted" aria-live="polite">
             {data.data.total} {data.data.total === 1 ? "publicação" : "publicações"}
-            {view === "decisao" && " · prazo mais próximo primeiro"}
+            {view === "decisao" && " · a tratar primeiro, depois o prazo mais próximo"}
           </p>
         )}
       </div>
@@ -400,7 +402,15 @@ export function PublicationsInbox({ processId, decisionCount }: { processId?: st
                     )}
                   </Td>
                   <Td>
-                    <StatusBadge status={p.triageStatus} labels={TRIAGE_LABEL} tones={TRIAGE_TONE} />
+                    {view === "decisao" ? (
+                      <>
+                        {p.decisionResolvedAt ? <Badge tone="success">Decidido</Badge> : <Badge tone="danger">Esperando decisão</Badge>}
+                        {/* O prazo é outra coisa: a Diana ou a equipe pode já ter lançado sem o advogado ter decidido o caminho. */}
+                        <span className="mt-1 block whitespace-nowrap text-[11.5px] text-muted">Prazo: {DEADLINE_STATE[p.triageStatus]}</span>
+                      </>
+                    ) : (
+                      <StatusBadge status={p.triageStatus} labels={TRIAGE_LABEL} tones={TRIAGE_TONE} />
+                    )}
                   </Td>
                   <Td className="text-right">
                     {/* A linha inteira abre com o mouse; o botão abre pelo teclado e por leitor de tela. */}
