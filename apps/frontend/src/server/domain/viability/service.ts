@@ -1,0 +1,130 @@
+import "server-only";
+
+import { requireAnyPermission, requireInternal, requirePermission, type ServiceContext } from "@/server/core/context";
+import { unwrap } from "@/server/core/db-errors";
+import { camel } from "@/server/domain/judicial/service";
+import type { CaseViabilityDTO, ClientMissingDTO, DocumentsRequestDTO } from "./dto";
+import type { CompleteClientInput, DecideViabilityInput } from "./schemas";
+
+/**
+ * "Cabe ação?" (088): o advogado decide depois da análise do caso que veio de
+ * parceiro. Cabendo, o banco aceita o caso e manda ao parceiro a lista de
+ * documentos (48 h); não cabendo, rejeita com o motivo que o parceiro vê. O
+ * parceiro completa a lista e envia; aí o caso volta ao orquestrador.
+ * O banco confere papel, escopo e o que falta: aqui é só a porta.
+ */
+
+const rpc = async <T>(ctx: ServiceContext, fn: string, args: Record<string, unknown>) => unwrap(await ctx.db.rpc(fn, args)) as T;
+
+function requireRequestUser(ctx: ServiceContext) {
+  requireAnyPermission(ctx, "partnerRequests.manage", "partnerPortal.requests.respond");
+}
+
+export async function decideViability(ctx: ServiceContext, input: DecideViabilityInput): Promise<{ viable: boolean; partnerRequestId?: string }> {
+  requireInternal(ctx);
+  requirePermission(ctx, "cases.decide");
+  const data = input.viable
+    ? { actions: input.actions, documents: input.documents, message: input.message || undefined }
+    : { reason: input.reason || undefined, internal_note: input.internalNote || undefined };
+  const r = await rpc<{ viable: boolean; partner_request_id?: string }>(ctx, "decide_case_viability", {
+    p_legal_case_id: input.legalCaseId,
+    p_viable: input.viable,
+    p_data: data,
+    p_review_id: input.reviewId ?? null,
+  });
+  ctx.log.info("case.viability_decided", { legalCaseId: input.legalCaseId, viable: input.viable, partnerRequestId: r.partner_request_id ?? null });
+  return { viable: r.viable, partnerRequestId: r.partner_request_id };
+}
+
+/** Estado da decisão do caso (leitura direta, RLS: equipe interna). */
+export async function getCaseViability(ctx: ServiceContext, legalCaseId: string): Promise<CaseViabilityDTO> {
+  requireInternal(ctx);
+  const c = unwrap(
+    await ctx.db
+      .from("legal_cases")
+      .select("id, status, partner_organization_id, viability, viability_actions, viability_decided_at, viability_decided_by, rejection_reason_public")
+      .eq("id", legalCaseId)
+      .maybeSingle(),
+  ) as {
+    id: string;
+    status: string;
+    partner_organization_id: string | null;
+    viability: "VIABLE" | "NOT_VIABLE" | null;
+    viability_actions: string | null;
+    viability_decided_at: string | null;
+    viability_decided_by: string | null;
+    rejection_reason_public: string | null;
+  } | null;
+  if (!c) return { legalCaseId, partnerCase: false, status: "", hasApprovedAnalysis: false };
+  const [approved, open, request] = await Promise.all([
+    ctx.db.from("reviews").select("id", { count: "exact", head: true }).eq("legal_case_id", legalCaseId).eq("status", "APPROVED").not("legal_analysis_result_id", "is", null),
+    ctx.db.from("reviews").select("id").eq("legal_case_id", legalCaseId).in("status", ["PENDING", "REOPENED"]).not("legal_analysis_result_id", "is", null).order("created_at", { ascending: false }).limit(1),
+    ctx.db.from("partner_requests").select("id, status, due_at, answered_at").eq("legal_case_id", legalCaseId).eq("purpose", "CASE_DOCUMENTS").order("created_at", { ascending: false }).limit(1),
+  ]);
+  const openReview = ((open.data ?? []) as { id: string }[])[0];
+  const req = ((request.data ?? []) as { id: string; status: string; due_at: string | null; answered_at: string | null }[])[0];
+  return {
+    legalCaseId,
+    partnerCase: !!c.partner_organization_id,
+    status: c.status,
+    viability: c.viability ?? undefined,
+    actions: c.viability_actions ?? undefined,
+    decidedAt: c.viability_decided_at ?? undefined,
+    decidedBy: c.viability_decided_by ?? undefined,
+    rejectionReason: c.rejection_reason_public ?? undefined,
+    hasApprovedAnalysis: (approved.count ?? 0) > 0,
+    openAnalysisReviewId: openReview?.id,
+    documentsRequest: req ? { id: req.id, status: req.status, dueAt: req.due_at ?? undefined, answeredAt: req.answered_at ?? undefined } : undefined,
+  };
+}
+
+export async function getClientMissing(ctx: ServiceContext, legalCaseId: string): Promise<ClientMissingDTO> {
+  return camel<ClientMissingDTO>(await rpc(ctx, "get_case_client_missing", { p_legal_case_id: legalCaseId }));
+}
+
+export async function getDocumentsRequest(ctx: ServiceContext, id: string): Promise<DocumentsRequestDTO> {
+  requireRequestUser(ctx);
+  const r = camel<DocumentsRequestDTO>(await rpc(ctx, "get_documents_request", { p_request_id: id }));
+  // camel tira os nulos; listas vazias ficam (o banco sempre manda as chaves).
+  return { ...r, clientFields: r.clientFields ?? [], documents: r.documents ?? [], pending: { documents: r.pending?.documents ?? [], clientFields: r.pending?.clientFields ?? [] } };
+}
+
+export async function attachItem(ctx: ServiceContext, input: { requestId: string; itemKey: string; documentId: string }): Promise<void> {
+  requireRequestUser(ctx);
+  await rpc(ctx, "attach_partner_request_item", { p_request_id: input.requestId, p_item_key: input.itemKey, p_document_id: input.documentId });
+}
+
+export async function detachItem(ctx: ServiceContext, input: { requestId: string; itemKey: string; documentId: string }): Promise<void> {
+  requireRequestUser(ctx);
+  await rpc(ctx, "detach_partner_request_item", { p_request_id: input.requestId, p_item_key: input.itemKey, p_document_id: input.documentId });
+}
+
+export async function completeClient(ctx: ServiceContext, input: CompleteClientInput): Promise<ClientMissingDTO> {
+  requireRequestUser(ctx);
+  const d = input.data;
+  const payload: Record<string, unknown> = {};
+  if (d.nationality) payload.nationality = d.nationality;
+  if (d.maritalStatus) payload.marital_status = d.maritalStatus;
+  if (d.profession) payload.profession = d.profession;
+  if (d.email) payload.email = d.email;
+  if (d.phone) payload.phone = d.phone;
+  if (d.address) {
+    payload.address = {
+      postal_code: d.address.zipCode,
+      street: d.address.street,
+      number: d.address.number,
+      complement: d.address.complement || null,
+      neighborhood: d.address.district,
+      city: d.address.city,
+      state: d.address.state,
+    };
+  }
+  return camel<ClientMissingDTO>(await rpc(ctx, "partner_complete_client", { p_request_id: input.requestId, p_data: payload }));
+}
+
+export async function submitDocuments(ctx: ServiceContext, input: { requestId: string; note?: string }): Promise<{ queued: number }> {
+  requireRequestUser(ctx);
+  const r = await rpc<{ queued: number; agent_run_id?: string }>(ctx, "submit_partner_documents", { p_request_id: input.requestId, p_note: input.note || null });
+  ctx.log.info("partner_documents.submitted", { requestId: input.requestId, queued: r.queued });
+  return { queued: Number(r.queued ?? 0) };
+}

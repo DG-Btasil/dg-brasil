@@ -1,5 +1,6 @@
 "use client";
 
+import { ViabilityPanel } from "@/features/cases/components/viability-panel";
 import Link from "next/link";
 import { useState } from "react";
 import { CheckCircle2, MessageSquareWarning, PencilLine, RefreshCcw, RotateCcw, XCircle } from "lucide-react";
@@ -103,6 +104,10 @@ export function ReviewDetail({ review, office }: { review: ReviewDetailDTO; offi
       />
 
       <div className="mb-5 space-y-3">
+        {/* Análise de caso que veio de parceiro (088): aprovar e decidir "cabe ação?" de uma vez. */}
+        {review.targetKind === "ANALYSIS" && review.legalCaseId && (open || review.dbStatus === "APPROVED") && (
+          <ViabilityPanel legalCaseId={review.legalCaseId} reviewId={open ? review.id : undefined} compact />
+        )}
         {review.dbStatus === "REOPENED" &&
           (changesAllowed ? (
             <Callout tone="warning" title="Revisão reaberta">

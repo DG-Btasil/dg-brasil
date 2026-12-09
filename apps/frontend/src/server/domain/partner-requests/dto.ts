@@ -15,6 +15,8 @@ export interface PartnerRequestListItem {
   caseTitle?: string;
   processId?: ID;
   type: PartnerRequestType;
+  /** CASE_DOCUMENTS: a lista "Documentos para a ação", com itens e dados do cliente (088). */
+  purpose?: "CASE_DOCUMENTS";
   title: string;
   description?: string;
   status: PartnerRequestStatus;

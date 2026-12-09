@@ -21,8 +21,27 @@ export const createProcessTaskSchema = z.object({
   priority: z.enum(PROCESS_TASK_PRIORITIES).default("NORMAL"),
   /** false = só registra (fica aberta); true = já vai para a fila. */
   send: z.boolean().default(true),
+  /** Publicação de onde a tarefa saiu (087): tem de ser do mesmo processo. */
+  sourcePublicationId: zUuid().optional(),
 });
 export type CreateProcessTaskInput = z.infer<typeof createProcessTaskSchema>;
+
+/** Situações da lista geral; "OPEN_ALL" = tudo que ainda não terminou. */
+export const TASK_LIST_STATUSES = ["OPEN_ALL", "OPEN", "QUEUED", "IN_PROGRESS", "IN_REVIEW", "DONE", "CANCELLED"] as const;
+
+/** Tarefas de todos os processos (aba Tarefas em Publicações, 087). */
+export const listAllProcessTasksSchema = z.object({
+  status: z.array(z.enum(TASK_LIST_STATUSES)).max(TASK_LIST_STATUSES.length).optional(),
+  agentId: zUuid().optional(),
+  processId: zUuid().optional(),
+  mine: z.boolean().optional(),
+  /** Só as que esperam decisão do advogado. */
+  decision: z.boolean().optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.number().int().min(1).max(10_000).default(1),
+  pageSize: z.number().int().min(1).max(50).default(25),
+});
+export type ListAllProcessTasksInput = z.infer<typeof listAllProcessTasksSchema>;
 
 export const sendProcessTaskSchema = z.object({ taskId: zUuid(), note: zOptionalText(2000) });
 export const completeProcessTaskSchema = z.object({ taskId: zUuid(), note: zOptionalText(2000) });

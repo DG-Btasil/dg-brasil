@@ -26,6 +26,8 @@ export interface DjenItem {
   court: string | null;
   organ: string | null;
   communication_type: string | null;
+  /** Tipo do ato ("Sentença", "Decisão", "Despacho"…), do tipoDocumento do DJEN (087). */
+  document_type: string | null;
   class_name: string | null;
   available_on: string;
   content: string;
@@ -61,6 +63,7 @@ export function normalizeDjenItem(raw: RawItem): DjenItem | null {
     court: str(raw.siglaTribunal)?.toUpperCase().slice(0, 40) ?? null,
     organ: str(raw.nomeOrgao)?.slice(0, 300) ?? null,
     communication_type: fixCase(str(raw.tipoComunicacao))?.slice(0, 100) ?? null,
+    document_type: fixCase(str(raw.tipoDocumento))?.slice(0, 100) ?? null,
     class_name: fixCase(str(raw.nomeClasse))?.slice(0, 300) ?? null,
     available_on: available_on.slice(0, 10),
     content: htmlToText(str(raw.texto) ?? "").slice(0, 200_000) || "Publicação sem texto.",

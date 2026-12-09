@@ -85,6 +85,11 @@ describe("DJEN", () => {
     expect(normalizeDjenItem(rawDjen({ data_disponibilizacao: null }))).toBeNull();
     expect(normalizeDjenItem(rawDjen({ link: "javascript:alert(1)" }))!.link).toBeNull();
   });
+  it("guarda o tipo do ato (tipoDocumento: Sentença, Decisão, Despacho…), 087", () => {
+    expect(normalizeDjenItem(rawDjen({ tipoDocumento: "Sentença" }))!.document_type).toBe("Sentença");
+    expect(normalizeDjenItem(rawDjen({ tipoDocumento: "SENTENÇA" }))!.document_type).toBe("Sentença");
+    expect(normalizeDjenItem(rawDjen())!.document_type).toBeNull();
+  });
   it("comunicação cancelada pelo tribunal é marcada com o motivo", () => {
     const n = normalizeDjenItem(rawDjen({ ativo: false, data_cancelamento: "2026-10-31", motivo_cancelamento: "Publicada por engano" }))!;
     expect([n.cancelled, n.cancel_reason]).toEqual([true, "Publicada por engano"]);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DECISION_TOPICS } from "./dto";
 import { zUuid } from "@/server/core/validation";
 
 /** Entradas da integração judicial (043). O banco revalida papel, escopo e formato. */
@@ -54,9 +55,22 @@ export const listPublicationsSchema = z.object({
   status: z.enum(["OPEN", "PENDING", "WITH_AGENT", "DONE"]).optional(),
   processId: zUuid().optional(),
   mine: z.boolean().optional(),
+  /** Só as que pedem decisão do advogado e ainda não foram resolvidas (087). */
+  decision: z.boolean().optional(),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(50).default(25),
 });
+
+/** "Resolvido, sem tarefa" (087): o que o advogado decidiu. */
+export const resolveDecisionSchema = z.object({
+  id: zUuid(),
+  note: z.string().trim().min(1, "Escreva o que foi decidido.").max(2000, "Até 2000 caracteres."),
+});
+
+/** Assuntos que param a automação (087). Só ADMIN. */
+export const decisionTopicsSchema = z.object({ topics: z.array(z.enum(DECISION_TOPICS)).max(DECISION_TOPICS.length) });
+
+export const countDecisionsSchema = z.object({ mine: z.boolean().default(false) });
 
 export const decideSchema = z.object({
   id: zUuid(),

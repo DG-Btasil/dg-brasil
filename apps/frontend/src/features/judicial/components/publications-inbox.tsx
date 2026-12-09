@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Newspaper } from "lucide-react";
+import { Gavel, Newspaper } from "lucide-react";
 import { ActionErrorState } from "@/components/feedback/action-error";
 import { EmptyState, SkeletonRows } from "@/components/feedback/states";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -16,37 +16,42 @@ import { callAction, type ActionResult } from "@/lib/actions/result";
 import { formatCNJ, formatDate } from "@/lib/formatting";
 import { listJudicialPublicationsAction } from "@/server/domain/judicial/actions";
 import type { PublicationPageDTO } from "@/server/domain/judicial/dto";
-import { TRIAGE_LABEL, TRIAGE_TONE } from "../labels";
+import { decisionLabel, TRIAGE_LABEL, TRIAGE_TONE } from "../labels";
 import { PublicationDrawer } from "./publication-drawer";
 
-type View = "minhas" | "abertas" | "agente" | "tratadas";
+type View = "minhas" | "abertas" | "decisao" | "agente" | "tratadas";
 const VIEWS: TabItem<View>[] = [
   { key: "minhas", label: "Minhas a tratar" },
   { key: "abertas", label: "Todas a tratar" },
+  { key: "decisao", label: "Decisão do advogado" },
   { key: "agente", label: "Com o agente" },
   { key: "tratadas", label: "Tratadas" },
 ];
-const FILTER: Record<View, { status: "OPEN" | "WITH_AGENT" | "DONE"; mine?: boolean }> = {
+const FILTER: Record<View, { status?: "OPEN" | "WITH_AGENT" | "DONE"; mine?: boolean; decision?: boolean }> = {
   minhas: { status: "OPEN", mine: true },
   abertas: { status: "OPEN" },
+  decisao: { decision: true },
   agente: { status: "WITH_AGENT" },
   tratadas: { status: "DONE" },
 };
 const PAGE = 25;
+
 /** Parâmetro da URL com a aba escolhida ("aba" já é a aba da ficha do processo). */
 const VIEW_PARAM = "lista";
-const isView = (v: string | null): v is View => v === "minhas" || v === "abertas" || v === "agente" || v === "tratadas";
+const isView = (v: string | null): v is View => v === "minhas" || v === "abertas" || v === "decisao" || v === "agente" || v === "tratadas";
 
 /** Lista vazia: a frase diz qual aba está vazia. */
 const EMPTY_TITLE: Record<View, string> = {
   minhas: "Nenhuma publicação sua a tratar.",
   abertas: "Nenhuma publicação a tratar.",
+  decisao: "Nenhuma publicação esperando decisão do advogado.",
   agente: "Nenhuma publicação com o agente.",
   tratadas: "Nenhuma publicação tratada.",
 };
 const EMPTY_DESCRIPTION: Partial<Record<View, string>> = {
   minhas: "Publicações dos processos em que você é o responsável aparecem aqui.",
   agente: "Publicação enviada a um agente para ler e propor o prazo fica aqui até a resposta chegar em Revisões.",
+  decisao: "Sentença, acórdão, liminar, gratuidade, extinção, incompetência, emenda e perícia ficam aqui até o advogado criar a tarefa ou registrar o que decidiu.",
 };
 
 /**
@@ -54,7 +59,7 @@ const EMPTY_DESCRIPTION: Partial<Record<View, string>> = {
  * cadastrado chega aqui "a tratar" até uma pessoa criar o prazo ou registrar
  * que não há prazo. `processId`: só as de um processo (aba do processo).
  */
-export function PublicationsInbox({ processId }: { processId?: string }) {
+export function PublicationsInbox({ processId, decisionCount }: { processId?: string; decisionCount?: number }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -69,7 +74,11 @@ export function PublicationsInbox({ processId }: { processId?: string }) {
 
   useEffect(() => {
     let alive = true;
-    const f = processId ? { status: view === "tratadas" ? "DONE" : view === "agente" ? "WITH_AGENT" : "OPEN" } : FILTER[view];
+    const f = processId
+      ? view === "decisao"
+        ? { decision: true }
+        : { status: view === "tratadas" ? "DONE" : view === "agente" ? "WITH_AGENT" : "OPEN" }
+      : FILTER[view];
     callAction(() => listJudicialPublicationsAction({ ...f, processId, page, pageSize: PAGE })).then((r) => alive && setData(r));
     return () => {
       alive = false;
@@ -91,13 +100,15 @@ export function PublicationsInbox({ processId }: { processId?: string }) {
     router.replace(`${pathname}?${next}`, { scroll: false });
   };
 
-  const tabs = processId ? VIEWS.filter((v) => v.key !== "minhas") : VIEWS;
+  const tabs = (processId ? VIEWS.filter((v) => v.key !== "minhas") : VIEWS).map((v) =>
+    v.key === "decisao" && decisionCount ? { ...v, count: decisionCount, attention: true } : v,
+  );
 
   return (
     <Panel>
       <PanelHeader
         title={processId ? "Publicações do processo" : "Publicações do DJEN"}
-        description="Publicações dos processos cadastrados, capturadas pelas OABs acompanhadas. Toda publicação é tratada por uma pessoa: criar o prazo ou registrar que não há prazo."
+        description="Publicações dos processos cadastrados, capturadas pelas OABs acompanhadas. O prazo é tratado por uma pessoa ou pelo agente de prazos; sentença, liminar, gratuidade e outras decisões esperam o advogado escolher o caminho."
       />
       <div className="px-5 pt-3">
         <Tabs
@@ -145,8 +156,18 @@ export function PublicationsInbox({ processId }: { processId?: string }) {
                   )}
                   <Td className="text-[12.5px]">
                     <span className="font-medium text-foreground">
-                      {p.communicationType ?? "Publicação"} · {p.court ?? ""}
+                      {p.documentType ?? p.communicationType ?? "Publicação"} · {p.court ?? ""}
                     </span>
+                    {p.decisionNeeded && !p.decisionResolvedAt && (
+                      <Badge tone="danger" icon={<Gavel className="size-3" aria-hidden />} className="ml-1.5">
+                        Decisão do advogado: {decisionLabel(p.decisionTopics)}
+                      </Badge>
+                    )}
+                    {p.decisionNeeded && p.decisionResolvedAt && (
+                      <Badge tone="success" className="ml-1.5">
+                        Decidido
+                      </Badge>
+                    )}
                     {p.cancelledAt && (
                       <Badge tone="danger" className="ml-1.5">
                         Cancelada

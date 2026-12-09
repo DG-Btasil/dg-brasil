@@ -41,12 +41,12 @@ Este arquivo só diz **onde as coisas ficam**; não repita aqui o que os docs j�
 | Rota (`src/app/(app)/`) | `features/` | `server/domain/` |
 |---|---|---|
 | `clientes` | `clients` | `clients` |
-| `casos` | `cases`, `analyses` | `cases`, `analyses` |
+| `casos` | `cases`, `analyses` | `cases`, `analyses`, `viability` ("cabe ação?" e documentos do parceiro, 088) |
 | `processos` | `processes`, `process-tasks` | `processes` (prazos em `processes/deadlines`), `process-tasks` |
 | `revisoes` | `reviews` | `reviews` |
 | `financeiro` | `finance` | `finance` |
 | `parceiros` | `partners`, `metrics` | `organizations`, `metrics` |
-| `publicacoes` | `judicial` | `judicial` + `server/integrations/judicial` |
+| `publicacoes` | `judicial`, `process-tasks` (aba Tarefas) | `judicial` + `server/integrations/judicial`, `process-tasks` |
 | `pendencias`, `minha-conta`, `home` do parceiro | `partner-portal`, `partner-requests` | `partner-requests`, `account` |
 | `dg-brasil` | `dg-brasil`, `agent-runs` | `dg`, `agents` |
 | `configuracoes` | `settings`, `data-import`, `integrations` | `organizations`, `imports` |

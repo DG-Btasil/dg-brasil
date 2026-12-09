@@ -20,6 +20,7 @@ import { useOrgDirectory } from "@/features/directory/directory-context";
 import { useRequestActions } from "../use-request-actions";
 import { UploadDialog } from "@/features/documents/components/upload-dialog";
 import { useDocumentActions } from "@/features/documents/use-document-actions";
+import { DocumentsChecklist } from "./documents-checklist";
 
 /**
  * Conversa de uma solicitação, lida do servidor ao abrir. Parceiro responde
@@ -53,6 +54,8 @@ export function RequestThreadDialog({ requestId, onClose }: { requestId: string;
   const closed = request ? request.status === "RESOLVED" || request.status === "CANCELLED" : true;
   // Parceiro responde só solicitação ABERTA; a equipe escreve em aberta ou respondida.
   const canWrite = !!request && !closed && (surface === "INTERNAL" ? canManage : request.status === "OPEN");
+  // Lista "Documentos para a ação" (088): os arquivos vão por item; a conversa é só para dúvidas e não envia a lista.
+  const documentsList = request?.purpose === "CASE_DOCUMENTS";
 
   async function send(reopen: boolean) {
     if (!text.trim()) {
@@ -122,6 +125,10 @@ export function RequestThreadDialog({ requestId, onClose }: { requestId: string;
               </Link>
             </div>
             {request.description && <p className="whitespace-pre-line text-[13px] text-foreground">{request.description}</p>}
+            {documentsList && surface && (
+              <DocumentsChecklist requestId={request.id} surface={surface} onSubmitted={() => setVersion((v) => v + 1)} />
+            )}
+            {documentsList && <h3 className="text-[12.5px] font-semibold text-foreground">Conversa</h3>}
             <ol className="space-y-2.5" aria-label="Conversa">
               {request.messages.length === 0 && <li className="text-[12.5px] text-muted">Nenhuma mensagem ainda.</li>}
               {request.messages.map((m) => {
@@ -154,11 +161,15 @@ export function RequestThreadDialog({ requestId, onClose }: { requestId: string;
               <Callout tone="neutral">Solicitação encerrada: não recebe novas mensagens.</Callout>
             ) : canWrite ? (
               <div className="space-y-2">
-                <Field label={surface === "PARTNER" ? "Sua resposta" : "Mensagem ao parceiro"} requirement="required" error={error}>
+                <Field
+                  label={surface === "PARTNER" ? (documentsList ? "Dúvida ou recado para o escritório" : "Sua resposta") : "Mensagem ao parceiro"}
+                  requirement="required"
+                  error={error}
+                >
                   {(p) => <Textarea {...p} rows={3} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} />}
                 </Field>
                 <div className="flex flex-wrap justify-end gap-2">
-                  {(surface === "PARTNER" ? canSubmitDocs : canManageDocs) && (
+                  {!documentsList && (surface === "PARTNER" ? canSubmitDocs : canManageDocs) && (
                     <Button variant="secondary" icon={<Paperclip className="size-4" aria-hidden />} disabled={!!busy} onClick={() => setAttaching(true)} className="mr-auto">
                       Anexar documento
                     </Button>
@@ -169,7 +180,7 @@ export function RequestThreadDialog({ requestId, onClose }: { requestId: string;
                     </Button>
                   )}
                   <Button icon={<Send className="size-4" aria-hidden />} loading={busy === "send"} disabled={!!busy} onClick={() => send(false)}>
-                    {surface === "PARTNER" ? "Responder" : "Enviar mensagem"}
+                    {surface === "PARTNER" && !documentsList ? "Responder" : "Enviar mensagem"}
                   </Button>
                 </div>
               </div>

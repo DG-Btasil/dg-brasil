@@ -306,6 +306,24 @@ na agenda.
   e data de cada prazo). Cadastro de processo, atualização do caso e proposta
   estrutural continuam sendo abertos um a um.
 
+### "Cabe ação?" e os documentos do parceiro (088)
+
+- **Análise aprovada em caso de parceiro não chama ninguém**: avisa o advogado
+  do caso para decidir. Caso do próprio escritório segue como antes (081).
+- **`decide_case_viability`** (domínio `server/domain/viability`, painel no
+  caso e na revisão da análise): não cabe → caso rejeitado com "Não tem
+  viabilidade." + complemento; cabe → caso aceito, ações gravadas e UMA
+  pendência `CASE_DOCUMENTS` ao parceiro (6 documentos padrão + os dados do
+  cliente que faltam, 48 h, lembrete de hora em hora quando vence).
+- **O parceiro** anexa um arquivo por item (`attach_partner_request_item`),
+  completa os dados que faltam sem sobrescrever (`partner_complete_client`) e
+  envia (`submit_partner_documents`, só com tudo completo). A mensagem na
+  conversa dessa pendência não a marca como respondida.
+- **Enviado**: o caso volta ao orquestrador como "ANÁLISE APROVADA" (o roteiro
+  do computador do escritório já reconhece), com as ações e os documentos;
+  procuração, contrato e declaração assinados vieram → o recado manda não
+  gerar o kit do Lucas, só a inicial.
+
 ### Revisões: "Corrigir e aprovar" (069)
 
 - **O que é.** Na proposta do agente de prazo, pedido de documento,

@@ -43,6 +43,7 @@ import type { AuditEventDTO } from "@/server/domain/audit/dto";
 import type { AgreementListItemDTO, CasePartnershipDTO } from "@/server/domain/finance/dto";
 import { isOpen, ReviewTable } from "@/features/reviews/components/review-table";
 import { useCaseActions } from "../use-case-actions";
+import { ViabilityPanel } from "./viability-panel";
 import { canMarkWaitingDocuments, caseStatusOverrideFor } from "../utils";
 import { AcceptCaseDialog, AssignLawyerDialog, ChangeOriginDialog, EditCaseDialog, OverrideCaseStatusDialog, RejectCaseDialog } from "./case-dialogs";
 
@@ -121,6 +122,11 @@ export function CaseDetail({
   return (
     <>
       <CaseHeader legalCase={legalCase} onDialog={setDialog} />
+      {legalCase.partnerOrganizationId && (
+        <div className="mb-5">
+          <ViabilityPanel legalCaseId={legalCase.id} />
+        </div>
+      )}
       <Tabs items={items} value={tab} onChange={setTab} label="Seções do caso" className="mb-5" />
       <TabPanel tabKey={tab}>
         {tab === "visao-geral" && <CaseOverview legalCase={legalCase} onDialog={setDialog} />}

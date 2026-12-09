@@ -7,6 +7,7 @@ import {
   cancelProcessTaskSchema,
   completeProcessTaskSchema,
   createProcessTaskSchema,
+  listAllProcessTasksSchema,
   listProcessTasksSchema,
   saveCaseOrchestrationSchema,
   saveTaskSettingsSchema,
@@ -17,6 +18,11 @@ import {
 
 export async function listProcessTasksAction(input: unknown) {
   return runAction({ name: "process_tasks.list", permission: "processes.view", schema: listProcessTasksSchema, input, handler: service.listProcessTasks });
+}
+
+/** Tarefas de todos os processos (aba Tarefas em Publicações, 087). */
+export async function listAllProcessTasksAction(input: unknown) {
+  return runAction({ name: "process_tasks.list_all", permission: "processes.view", schema: listAllProcessTasksSchema, input, handler: service.listAllProcessTasks });
 }
 
 export async function createProcessTaskAction(input: unknown) {
