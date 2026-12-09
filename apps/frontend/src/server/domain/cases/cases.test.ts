@@ -225,6 +225,16 @@ describe("schemas", () => {
     expect(partnerSubmitCaseSchema.safeParse({ idempotencyKey: KEY, client: { kind: "COMPANY", document: "99900011122" }, case: { area: "BANKING", title: "T" } }).success).toBe(false);
   });
 
+  it("cliente NOVO do parceiro: nome e CPF bastam; o que vier preenchido tem o formato conferido", () => {
+    const send = (client: Record<string, unknown>) => partnerSubmitCaseSchema.safeParse({ idempotencyKey: KEY, client, case: { area: "BANKING", title: "T" } });
+    const minimal = send({ kind: "INDIVIDUAL", document: "99900011122", fullName: "Maria Souza" });
+    expect(minimal.success).toBe(true);
+    if (minimal.success) expect(minimal.data.client).not.toHaveProperty("address");
+    expect(send({ kind: "COMPANY", document: "99900011122233", legalName: "Empresa X" }).success).toBe(true);
+    expect(send({ kind: "INDIVIDUAL", document: "99900011122", fullName: "Maria Souza", email: "sem-arroba" }).success).toBe(false);
+    expect(send({ kind: "INDIVIDUAL", document: "123", fullName: "Maria Souza" }).success).toBe(false);
+  });
+
   it("troca de origem e exceção de status", () => {
     expect(changeOriginSchema.parse({ id: CLIENT, originOrganizationId: OWNER })).toMatchObject({ linkPartner: false });
     expect(overrideStatusSchema.safeParse({ id: CLIENT, status: "SUBMITTED", reason: "" }).success).toBe(false);

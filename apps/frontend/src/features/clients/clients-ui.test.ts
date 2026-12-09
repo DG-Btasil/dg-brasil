@@ -13,7 +13,7 @@ import {
   hasClientFilters,
   type ClientListQuery,
 } from "./list-query";
-import { companyPeopleSchema, emptyCompanyValues, emptyIndividualValues, fromAddress, individualFormSchema, newPartner, newRepresentative } from "./schemas";
+import { companyPeopleSchema, companySchema, emptyCompanyValues, emptyIndividualValues, fromAddress, individualFormSchema, newPartner, newRepresentative } from "./schemas";
 import { CLIENT_FIELD_MAP, companyCreateInput, companyPatch, companyPeopleInput, countryCode, individualCreateInput, individualPatch } from "./server-input";
 
 const ORG = "8f6c1f0e-3b7a-4d2c-9a51-2f4e5d6c7b8a";
@@ -89,19 +89,34 @@ describe("cadastro de cliente — formulário → createClientAction", () => {
     expect(individualCreateInput(pf()).contractPaymentMethod).toBeUndefined();
   });
 
-  it("obrigatórios do cadastro (Roadmap 2.0): nacionalidade, estado civil, profissão, e-mail, CEP e endereço completo", () => {
+  it("cadastro: só nome e CPF são obrigatórios (o parceiro manda o que tem; o resto é completado depois)", () => {
     const issues = (o: Partial<ReturnType<typeof pf>>) => {
       const r = individualFormSchema.safeParse(pf(o));
       return r.success ? [] : [...new Set(r.error.issues.map((i) => i.path.join(".")))];
     };
+    const EMPTY_ADDR = { ...ADDRESS, zipCode: "", street: "", number: "", district: "", city: "", state: "", complement: "" };
+    const minimal = { nationality: "", maritalStatus: "", profession: "", email: "", phone: "", address: EMPTY_ADDR };
     expect(issues({})).toEqual([]);
-    expect(issues({ nationality: "", maritalStatus: "", profession: "", email: "" })).toEqual(["nationality", "maritalStatus", "profession", "email"]);
-    expect(issues({ address: { ...ADDRESS, zipCode: "", street: "", number: "", district: "", city: "", state: "", complement: "" } })).toEqual([
-      "address.zipCode", "address.street", "address.number", "address.district", "address.city", "address.state",
-    ]);
-    // O servidor confere de novo: sem e-mail ou sem endereço, o cadastro não passa.
-    expect(createClientSchema.safeParse(individualCreateInput(pf({ email: "" }))).success).toBe(false);
-    expect(createClientSchema.safeParse({ ...individualCreateInput(pf()), address: undefined }).success).toBe(false);
+    expect(issues(minimal)).toEqual([]);
+    expect(issues({ ...minimal, fullName: "", cpf: "" })).toEqual(["fullName", "cpf"]);
+    // O que vier preenchido continua com o formato conferido.
+    expect(issues({ ...minimal, email: "sem-arroba", phone: "123", address: { ...EMPTY_ADDR, zipCode: "123" } })).toEqual(["email", "phone", "address.zipCode"]);
+    // O servidor aceita o cadastro mínimo: sem contato e sem endereço.
+    const parsed = createClientSchema.safeParse(individualCreateInput(pf(minimal)));
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.address).toBeUndefined();
+    expect(createClientSchema.safeParse({ ...individualCreateInput(pf(minimal)), fullName: "" }).success).toBe(false);
+  });
+
+  it("PJ: só razão social e CNPJ; representante é opcional, mas se houver precisa de um principal", () => {
+    const v = emptyCompanyValues(ORG);
+    expect(v.representatives).toEqual([]);
+    const ok = companySchema.safeParse({ ...v, legalName: "Empresa Teste Ltda", cnpj: "99.000.000/0001-91" });
+    expect(ok.success).toBe(true);
+    expect(createClientSchema.safeParse(companyCreateInput({ ...v, legalName: "Empresa Teste Ltda", cnpj: "99.000.000/0001-91" })).success).toBe(true);
+    const rep = { ...newRepresentative(false), name: "Rep", cpf: "999.000.002-72", role: "Sócio" };
+    const noPrimary = companySchema.safeParse({ ...v, legalName: "E", cnpj: "99.000.000/0001-91", representatives: [rep] });
+    expect(noPrimary.success).toBe(false);
   });
 
   it("endereço: 'Brasil' vira BR, UF em maiúsculas, CEP só dígitos", () => {
@@ -120,7 +135,7 @@ describe("cadastro de cliente — formulário → createClientAction", () => {
       phone: "(11) 3333-0000",
       email: "contato@empresa.com",
       address: ADDRESS,
-      representatives: [{ ...v.representatives[0], name: "Rep Teste", cpf: "999.000.002-72", role: "Sócio" }],
+      representatives: [{ ...newRepresentative(true), name: "Rep Teste", cpf: "999.000.002-72", role: "Sócio" }],
       partners: [{ id: "x", name: "Sócio Teste", document: "", qualification: "", sharePercent: "50,5" }],
     };
     const parsed = createClientSchema.safeParse(companyCreateInput(values));

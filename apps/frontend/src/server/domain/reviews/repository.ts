@@ -39,6 +39,8 @@ export interface ReviewFilters {
   group?: { kind: "run"; id: string } | { kind: "case"; id: string };
   /** Texto livre (cliente, caso, título do item, agente). Só pelas funções do banco (067). */
   search?: string;
+  /** Itens das execuções de um agente. Só pelas funções do banco (086). */
+  agentId?: string;
 }
 
 const TARGET_COLUMN = { DOCUMENT_VERSION: "document_version_id", ANALYSIS: "legal_analysis_id", AGENT_PROPOSAL: "agent_proposal_id" } as const;
@@ -73,8 +75,12 @@ export function filtersToRpc(filters: ReviewFilters): Record<string, unknown> {
   if (filters.group?.kind === "run") out.group_run = filters.group.id;
   if (filters.group?.kind === "case") out.group_case = filters.group.id;
   if (filters.search?.trim()) out.search = filters.search.trim();
+  if (filters.agentId) out.agent_id = filters.agentId;
   return out;
 }
+
+/** Filtros que só as funções do banco aplicam (a consulta direta não tem como). */
+const needsRpc = (filters: ReviewFilters) => !!filters.search?.trim() || !!filters.agentId;
 
 export async function list(
   db: SupabaseClient,
@@ -82,8 +88,8 @@ export async function list(
   page: PageInput,
   sort: { column: string; ascending: boolean },
 ): Promise<{ rows: ReviewRow[]; total: number }> {
-  // Busca por texto olha cliente, caso, título e agente: só o banco faz (067).
-  if (filters.search?.trim()) return listBySearch(db, filters, page, sort);
+  // Busca por texto (cliente, caso, título, agente) e filtro por agente: só o banco faz (067, 086).
+  if (needsRpc(filters)) return listBySearch(db, filters, page, sort);
   const { from, to } = toRange(page);
   const { data, error, count } = await filtered(db, REVIEW_COLUMNS, filters)
     .order(sort.column, { ascending: sort.ascending, nullsFirst: false })
@@ -112,6 +118,24 @@ async function listBySearch(
   const rows = await listByIds(db, ids);
   const byId = new Map(rows.map((r) => [r.id, r]));
   return { rows: ids.flatMap((id) => byId.get(id) ?? []), total: Number(found?.total ?? 0) };
+}
+
+/**
+ * "Selecionar tudo" (086): os ids de tudo o que passa nos filtros, na ordem da
+ * fila, até `limit` (o banco limita a 1000), e o total.
+ */
+export async function listIds(db: SupabaseClient, filters: ReviewFilters, ascending: boolean, limit: number): Promise<{ ids: string[]; total: number }> {
+  const found = unwrap(await db.rpc("list_review_queue_ids", { p_filters: filtersToRpc(filters), p_ascending: ascending, p_limit: limit })) as {
+    total: number;
+    ids: string[];
+  } | null;
+  return { ids: found?.ids ?? [], total: Number(found?.total ?? 0) };
+}
+
+/** Agentes com itens na fila (086), com os filtros atuais menos o de agente. */
+export async function listAgents(db: SupabaseClient, filters: ReviewFilters): Promise<{ agent_id: string; name: string; total: number }[]> {
+  const withoutAgent: ReviewFilters = { ...filters, agentId: undefined };
+  return (unwrap(await db.rpc("list_review_agents", { p_filters: filtersToRpc(withoutAgent) })) ?? []) as { agent_id: string; name: string; total: number }[];
 }
 
 /** Revisões pelos ids (até uma página), com os rótulos da listagem. Sem ordem garantida. */

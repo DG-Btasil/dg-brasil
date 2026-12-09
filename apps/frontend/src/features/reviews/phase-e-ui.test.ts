@@ -33,7 +33,7 @@ const UUID = "8f6c1f0e-3b7a-4d2c-9a51-2f4e5d6c7b8a";
 
 describe("fila de revisões — URL e entrada da action", () => {
   it("ida e volta pela URL", () => {
-    const q: ReviewListQuery = { mode: "lista", view: "todas", search: "maria da silva", priority: "URGENT", kind: "ANALYSIS", status: "APPROVED", due: "NEXT_7_DAYS", unassigned: true, page: 2 };
+    const q: ReviewListQuery = { mode: "lista", view: "todas", search: "maria da silva", priority: "URGENT", kind: "ANALYSIS", status: "APPROVED", due: "NEXT_7_DAYS", agent: "2aba7202-ae21-4385-923f-f63721f69eeb", unassigned: true, page: 2 };
     expect(reviewQueryFromSearchParams(Object.fromEntries(reviewQueryToSearchParams(q)))).toEqual(q);
     const top: ReviewListQuery = { ...DEFAULT_REVIEW_QUERY, priority: REVIEW_TOP_PRIORITY };
     expect(reviewQueryToSearchParams(top).toString()).toBe("prioridade=URGENT_HIGH");

@@ -108,8 +108,8 @@ export function CaseList({
           <div className="border-b border-line px-5 py-3" role="search" aria-label="Filtrar casos">
             <div className="flex items-center gap-3">
               <SearchInput
-                aria-label="Buscar casos por título ou parte contrária"
-                placeholder="Buscar por título do caso ou parte contrária"
+                aria-label="Buscar casos por título, cliente ou parte contrária"
+                placeholder="Buscar por título, cliente ou parte contrária"
                 value={search}
                 maxLength={120}
                 onChange={(e) => {

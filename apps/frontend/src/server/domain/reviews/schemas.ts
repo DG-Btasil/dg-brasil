@@ -37,6 +37,8 @@ const reviewFilterShape = {
   legalCaseId: zUuid().optional(),
   processId: zUuid().optional(),
   targetKind: z.enum(REVIEW_TARGET_KINDS).optional(),
+  /** Itens das execuções de um agente (086). */
+  agentId: zUuid().optional(),
   search: z.string().trim().max(REVIEW_SEARCH_MAX).optional(),
 };
 
@@ -58,6 +60,20 @@ export const listReviewGroupsSchema = pageInputSchema.extend({
   sortDirection: z.enum(["asc", "desc"]).default("asc"),
 });
 export type ListReviewGroupsInput = z.infer<typeof listReviewGroupsSchema>;
+
+/**
+ * "Selecionar tudo" (086): os mesmos filtros da fila, sem página. O servidor
+ * devolve tudo o que passa (até MAX_SELECT_ALL_REVIEWS), na ordem da fila.
+ */
+export const listReviewSelectionSchema = z.object({
+  ...reviewFilterShape,
+  sortDirection: z.enum(["asc", "desc"]).default("asc"),
+});
+export type ListReviewSelectionInput = z.infer<typeof listReviewSelectionSchema>;
+
+/** Agentes com itens na fila (086), para o filtro: os filtros atuais, menos o de agente. */
+export const listReviewAgentsSchema = z.object(reviewFilterShape);
+export type ListReviewAgentsInput = z.infer<typeof listReviewAgentsSchema>;
 
 export const reviewIdSchema = z.object({ id: zUuid() });
 

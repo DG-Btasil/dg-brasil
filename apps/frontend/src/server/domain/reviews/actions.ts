@@ -9,7 +9,9 @@ import {
   correctReviewSchema,
   decideReviewSchema,
   decideReviewsBulkSchema,
+  listReviewAgentsSchema,
   listReviewGroupsSchema,
+  listReviewSelectionSchema,
   listReviewsSchema,
   redoReviewSchema,
   reopenReviewSchema,
@@ -29,6 +31,16 @@ export async function listReviewsAction(input: unknown) {
 /** A fila agrupada por execução do agente (067): grupos com rótulos e contagens, paginados no banco. */
 export async function listReviewGroupsAction(input: unknown) {
   return runAction({ name: "reviews.groups", permission: "reviews.view", schema: listReviewGroupsSchema, input, handler: service.listReviewGroups });
+}
+
+/** "Selecionar tudo" (086): tudo o que a fila mostra com os filtros (até 1000), para decidir em conjunto. */
+export async function listReviewSelectionAction(input: unknown) {
+  return runAction({ name: "reviews.selection", permission: "reviews.decide", schema: listReviewSelectionSchema, input, handler: service.listReviewSelection });
+}
+
+/** Agentes com itens na fila (086), com quantos itens cada um: as opções do filtro por agente. */
+export async function listReviewAgentsAction(input: unknown) {
+  return runAction({ name: "reviews.agents", permission: "reviews.view", schema: listReviewAgentsSchema, input, handler: service.listReviewAgents });
 }
 
 /** Indicadores da fila (aguardando, urgentes/alta, vencendo em 7 dias, sem responsável), contados no banco. */

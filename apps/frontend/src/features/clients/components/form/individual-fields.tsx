@@ -64,16 +64,16 @@ export function IndividualIdentificationFields() {
           {(p) => <Select placeholder="—" options={UF_OPTIONS} {...p} {...register("idState")} />}
         </Field>
       </div>
-      <Field label="Nacionalidade" requirement="required" error={errors.nationality?.message}>
+      <Field label="Nacionalidade" requirement="recommended" error={errors.nationality?.message}>
         {(p) => <Input {...p} {...register("nationality")} />}
       </Field>
       <Field label="Naturalidade" requirement="optional" hint="Município/UF de nascimento.">
         {(p) => <Input {...p} {...register("birthplace")} />}
       </Field>
-      <Field label="Estado civil" requirement="required" error={errors.maritalStatus?.message}>
+      <Field label="Estado civil" requirement="recommended" error={errors.maritalStatus?.message}>
         {(p) => <Select placeholder="Selecione" options={MARITAL_OPTIONS} {...p} {...register("maritalStatus")} />}
       </Field>
-      <Field label="Profissão" requirement="required" error={errors.profession?.message}>
+      <Field label="Profissão" requirement="recommended" error={errors.profession?.message}>
         {(p) => <Input {...p} {...register("profession")} />}
       </Field>
       <Field label="Gênero" requirement="optional">
@@ -90,10 +90,10 @@ export function IndividualContactFields() {
   } = useFormContext<IndividualFormValues>();
   return (
     <FormSection title="Contato">
-      <Field label="E-mail" requirement="required" error={errors.email?.message}>
+      <Field label="E-mail" requirement="recommended" error={errors.email?.message}>
         {(p) => <Input type="email" placeholder="nome@exemplo.com" {...p} {...register("email")} />}
       </Field>
-      <Field label="Telefone principal" requirement="required" error={errors.phone?.message}>
+      <Field label="Telefone principal" requirement="recommended" error={errors.phone?.message}>
         {(p) => <MaskedInput mask="phone" placeholder="(00) 00000-0000" {...p} {...register("phone")} />}
       </Field>
       <Field label="Telefone secundário / WhatsApp" requirement="optional" error={errors.secondaryPhone?.message}>

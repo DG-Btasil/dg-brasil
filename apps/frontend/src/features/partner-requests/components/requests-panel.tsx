@@ -20,6 +20,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import type { Page } from "@/server/core/pagination";
 import { listCasesAction } from "@/server/domain/cases/actions";
+import { CASE_PICKER_PLACEHOLDER, caseOptionDescription } from "@/features/cases/case-option";
 import { listPartnerRequestsAction } from "@/server/domain/partner-requests/actions";
 import type { PartnerRequestListItem } from "@/server/domain/partner-requests/dto";
 import { requestListInput, REQUEST_PAGE_SIZE, type RequestScope } from "../query";
@@ -155,9 +156,9 @@ function NewRequestDialog({ target, onClose }: { target: { legalCaseId: string }
   const searchCases = useCallback(
     async (q: string): Promise<{ ok: true; options: PickerOption[] } | { ok: false; message: string }> => {
       if (!("partnerOrganizationId" in target)) return { ok: true, options: [] };
-      const r = await callAction(() => listCasesAction({ q: q.trim() || undefined, partnerOrganizationId: target.partnerOrganizationId, pageSize: 10 }));
+      const r = await callAction(() => listCasesAction({ q: q.trim() || undefined, partnerOrganizationId: target.partnerOrganizationId, pageSize: 20 }));
       if (!r.ok) return { ok: false, message: r.error.message };
-      return { ok: true, options: r.data.items.map((c) => ({ id: c.id, label: c.title, description: c.clientName })) };
+      return { ok: true, options: r.data.items.map((c) => ({ id: c.id, label: c.title, description: caseOptionDescription(c) })) };
     },
     [target],
   );
@@ -197,7 +198,7 @@ function NewRequestDialog({ target, onClose }: { target: { legalCaseId: string }
       <div className="grid grid-cols-2 gap-x-5 gap-y-4">
         {!fixedCase && (
           <Field label="Caso" requirement="required" className="col-span-full" error={errors.legalCaseId} hint="Casos com acesso operacional deste parceiro.">
-            {(p) => <AsyncPicker {...p} value={caseOption} onChange={setCaseOption} search={searchCases} placeholder="Buscar caso pelo título" />}
+            {(p) => <AsyncPicker {...p} value={caseOption} onChange={setCaseOption} search={searchCases} placeholder={CASE_PICKER_PLACEHOLDER} />}
           </Field>
         )}
         <Field label="Tipo" requirement="required" error={errors.type}>

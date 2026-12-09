@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ACQUISITION_CHANNELS, CONTRACT_PAYMENT_METHODS, GENDERS } from "@/lib/constants/legal";
-import { isCepFormat, isCnpjFormat, isCpfFormat, msg, zCepOptional, zCnpj, zCpf, zEmail, zPhone, zPhoneOptional, zRequired } from "@/lib/validation";
+import { isCnpjFormat, isCpfFormat, msg, zCepOptional, zCnpj, zCpf, zPhoneOptional, zRequired } from "@/lib/validation";
 import { formatCEP, formatCNPJ, formatCPF, formatDocument, formatPhone } from "@/lib/formatting/masks";
 import type { Address, CompanyClient, IndividualClient } from "@/types";
 
@@ -23,24 +23,17 @@ export const addressSchema = z.object({
   country: text(),
 });
 
-/**
- * Endereço completo é obrigatório no cadastro (Roadmap 2.0): CEP, logradouro,
- * número, bairro, município e UF. Complemento continua opcional.
- */
-export const requiredAddressSchema = z.object({
-  zipCode: zRequired("Informe o CEP.").refine(isCepFormat, msg.cep),
-  street: zRequired("Informe o logradouro."),
-  number: zRequired("Informe o número (ou S/N)."),
-  complement: text(),
-  district: zRequired("Informe o bairro."),
-  city: zRequired("Informe o município."),
-  state: zRequired("Selecione a UF."),
-  country: text(),
-});
 
 /** Canal de aquisição: vazio ou um da lista (o banco confere de novo). */
 const channel = () => z.enum(["", ...ACQUISITION_CHANNELS]);
 
+/**
+ * Cadastro: só o nome (ou razão social), o CPF/CNPJ e o escritório de origem
+ * (que já vem preenchido) são obrigatórios. O parceiro costuma ter só o nome,
+ * o CPF e o extrato para a análise; o resto é completado depois, quando o caso
+ * segue. O que vier preenchido continua sendo conferido (formato de e-mail,
+ * telefone, CEP).
+ */
 export const individualSchema = z.object({
   fullName: zRequired("Informe o nome completo."),
   socialName: text(),
@@ -50,15 +43,15 @@ export const individualSchema = z.object({
   idIssuer: text(),
   idState: text(),
   birthDate: text(),
-  nationality: zRequired("Informe a nacionalidade."),
+  nationality: text(),
   birthplace: text(),
   gender: z.enum(["", ...GENDERS]),
-  maritalStatus: zRequired("Selecione o estado civil."),
-  profession: zRequired("Informe a profissão."),
-  email: zEmail(),
-  phone: zPhone(),
+  maritalStatus: text(),
+  profession: text(),
+  email: optionalEmail(),
+  phone: zPhoneOptional(),
   secondaryPhone: zPhoneOptional(),
-  address: requiredAddressSchema,
+  address: addressSchema,
   originOfficeId: zRequired("Selecione o escritório de origem."),
   acquisitionChannel: channel(),
   acquisitionDetail: text().max(300, "Até 300 caracteres."),
@@ -107,13 +100,12 @@ export const companySchema = z.object({
   cnpj: zCnpj(),
   openingDate: text(),
   legalNature: text(),
-  email: zEmail(),
-  phone: zPhone(),
-  address: requiredAddressSchema,
+  email: optionalEmail(),
+  phone: zPhoneOptional(),
+  address: addressSchema,
   representatives: z
     .array(representativeSchema)
-    .min(1, "Cadastre ao menos um representante legal.")
-    .refine((list) => list.filter((r) => r.isPrimary).length === 1, "Marque exatamente um representante como principal."),
+    .refine((list) => list.length === 0 || list.filter((r) => r.isPrimary).length === 1, "Marque exatamente um representante como principal."),
   partners: z.array(partnerSchema),
   originOfficeId: zRequired("Selecione o escritório de origem."),
   acquisitionChannel: channel(),
@@ -123,7 +115,7 @@ export const companySchema = z.object({
 });
 export type CompanyFormValues = z.infer<typeof companySchema>;
 /** Endereço como os formulários de cliente guardam (todas as chaves presentes). */
-export type AddressFormValues = z.infer<typeof requiredAddressSchema>;
+export type AddressFormValues = z.infer<typeof addressSchema>;
 /** Endereço de formulários em que ele é opcional (parceiros, edição antiga). */
 export type LooseAddressFormValues = z.infer<typeof addressSchema>;
 
@@ -220,7 +212,7 @@ export function companyPeopleToValues(c: CompanyClient): CompanyPeopleFormValues
 export function emptyCompanyValues(originOfficeId = ""): CompanyFormValues {
   return {
     legalName: "", tradeName: "", cnpj: "", openingDate: "", legalNature: "", email: "", phone: "", address: EMPTY_ADDRESS,
-    representatives: [newRepresentative(true)], partners: [], originOfficeId, acquisitionChannel: "", acquisitionDetail: "",
+    representatives: [], partners: [], originOfficeId, acquisitionChannel: "", acquisitionDetail: "",
     legalSummary: "", notes: "",
   };
 }
@@ -238,7 +230,7 @@ export function companyToValues(c: CompanyClient): CompanyFormValues {
     address: fromAddress(c.address),
     representatives: c.representatives.length
       ? c.representatives.map((r) => ({ ...r, cpf: r.cpf ? formatCPF(r.cpf) : "", email: r.email ?? "", phone: r.phone ? formatPhone(r.phone) : "" }))
-      : [newRepresentative(true)],
+      : [],
     partners: c.partners.map((p) => ({
       id: p.id,
       name: p.name,

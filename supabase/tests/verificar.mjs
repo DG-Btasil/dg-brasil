@@ -10726,6 +10726,105 @@ await deve('catálogo [085]: portas do servidor só para o dg_worker; telas para
   igual(r.filter((x) => x.wrk).map((x) => x.f), ['case_value_check_apply', 'case_value_check_due', 'case_value_check_target'], 'dg_worker')
 })
 
+// ═════════════════════════════ Revisões em massa [086] ═══════════════════
+
+secao('Revisões em massa: filtro por agente e "selecionar tudo" da fila [086]')
+const m086 = {}
+const rodar086 = async () => db.exec(await readFile(new URL('migrations/20261209000086_revisoes_em_massa.sql', raiz), 'utf8'))
+const ids086 = async (uid, filtros, extra = `true, 1000`) =>
+  (await como(uid, (tx) => um(tx, `select public.list_review_queue_ids($1, ${extra}) r`, [JSON.stringify(filtros)]))).r
+const agentes086 = async (uid, filtros) => (await como(uid, (tx) => um(tx, `select public.list_review_agents($1) r`, [JSON.stringify(filtros)]))).r
+const ABERTAS = ['PENDING', 'REOPENED']
+// As seções anteriores rodaram a 067 de novo (ela redefine a fila): a 086 vem depois, como no banco de verdade.
+await deve('cenário: a 086 roda sem erro; um caso com uma execução do agente (três prazos e uma proposta comum) e um documento enviado pela equipe', async () => {
+  await rodar086()
+  const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '99908600001', $1) returning id`, [ids.owner])).id
+  await db.query(`insert into individual_client_details (client_id, full_name) values ($1, 'Cliente Fictício Massa 086')`, [cli])
+  m086.caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, assigned_lawyer_id)
+    values ($1, $2, 'Caso fictício 086', 'IN_PROGRESS', $3, $3, $4) returning id`, [cli, ids.banking, ids.owner, ids.lucas])).id
+  m086.t = await trabalho060(m086.caso, 'Trabalho 086: muitos prazos')
+  const p = async (tipo, dados, chave) => (await proposta067(m086.t, tipo, { summary: `Resumo ${chave}`, data: dados }, chave)).proposal_id
+  m086.prazos = [
+    await p('CREATE_DEADLINE', { title: 'Réplica 086', due_at: '2027-02-10T12:00:00Z' }, 'k-086-prazo-1'),
+    await p('CREATE_DEADLINE', { title: 'Embargos 086', due_at: '2027-02-11T12:00:00Z' }, 'k-086-prazo-2'),
+    await p('CREATE_DEADLINE', { title: 'Contrarrazões 086', due_at: '2027-02-12T12:00:00Z' }, 'k-086-prazo-3'),
+  ]
+  m086.outra = await p('OTHER', { title: 'Ligar para a cliente 086' }, 'k-086-outra')
+  m086.revs = await Promise.all([...m086.prazos, m086.outra].map(revDaProposta067))
+  const v = await versaoDePessoa067(m086.caso, 'Petição enviada pela equipe 086')
+  m086.revPessoa = (await como(ids.barbara, (tx) => um(tx, `insert into reviews (legal_case_id, document_version_id) values ($1, $2) returning id`, [m086.caso, v]))).id
+  m086.semTrabalho = (await um(db, `insert into agents (slug, name, status) values ('sem-trabalho-086', 'Agente sem trabalho 086', 'ACTIVE') returning id`)).id
+})
+
+await deve('filtro por agente: só os itens das execuções do agente; item enviado por pessoa sai; agente sem trabalho não acha nada', async () => {
+  const doCaso = { statuses: ABERTAS, legal_case_id: m086.caso }
+  igual((await fila067(ids.lucas, doCaso)).total, 5, 'sem o filtro: os cinco itens do caso')
+  const doAgente = await fila067(ids.lucas, { ...doCaso, agent_id: ids.agente })
+  igual([doAgente.total, [...doAgente.ids].sort()], [4, [...m086.revs].sort()], 'com o filtro: só os da execução do agente')
+  igual((await fila067(ids.lucas, { ...doCaso, agent_id: m086.semTrabalho })).total, 0, 'agente sem trabalho: nada')
+  igual((await fila067(ids.lucas, { ...doCaso, agent_id: '' })).total, 5, 'filtro vazio não filtra')
+  // Os grupos usam o mesmo filtro.
+  const g = await grupos067(ids.lucas, { ...doCaso, agent_id: ids.agente })
+  igual([g.total, g.total_items, g.groups[0].key], [1, 4, `run:${m086.t.run}`], 'grupo da execução')
+  // Junto com outros filtros (tipo e busca).
+  igual((await fila067(ids.lucas, { ...doCaso, agent_id: ids.agente, search: 'proposta de prazo' })).total, 3, 'com a busca pelo tipo da proposta')
+})
+
+await deve('selecionar tudo: os ids de tudo o que passa nos filtros, na ordem da fila, com o total; o teto é 1000', async () => {
+  const filtros = { statuses: ABERTAS, legal_case_id: m086.caso, agent_id: ids.agente }
+  const esperados = (await linhas(db, `select id from reviews where id = any ($1) order by created_at, id`, [m086.revs])).map((x) => x.id)
+  const tudo = await ids086(ids.lucas, filtros)
+  igual([tudo.total, tudo.ids], [4, esperados], 'mais antigos primeiro')
+  igual((await ids086(ids.lucas, filtros, `false, 1000`)).ids, [...esperados].reverse(), 'mais recentes primeiro')
+  const teto = await ids086(ids.lucas, filtros, `true, 2`)
+  igual([teto.total, teto.ids], [4, esperados.slice(0, 2)], 'com teto menor: o total continua contando todos')
+  igual((await ids086(ids.lucas, filtros, `true, 999999`)).ids.length, 4, 'teto acima de 1000 é rebaixado (aqui não faz diferença)')
+  igual((await ids086(ids.lucas, { ...filtros, legal_case_id: randomUUID() })).ids, [], 'nada no filtro: lista vazia')
+})
+
+await deve('agentes da fila: nome e quantos itens, com os filtros atuais menos o de agente; item sem agente não conta', async () => {
+  const doCaso = { statuses: ABERTAS, legal_case_id: m086.caso }
+  const lista = (r) => r.map((a) => [a.agent_id, a.name, a.total])
+  const r = lista(await agentes086(ids.lucas, doCaso))
+  igual(r, [[ids.agente, 'Análise bancária', 4]], 'um agente, com os quatro itens')
+  igual(lista(await agentes086(ids.lucas, { ...doCaso, agent_id: m086.semTrabalho })), r, 'o filtro de agente não esconde as opções')
+  igual(await agentes086(ids.lucas, { ...doCaso, target_kind: 'DOCUMENT_VERSION' }), [], 'só o documento da equipe: nenhum agente')
+  // A decisão continua item a item: aprovar um prazo tira ele da fila em aberto e das contagens.
+  await decidir(ids.lucas, m086.revs[0], 'APPROVE')
+  igual((await agentes086(ids.lucas, doCaso))[0].total, 3, 'contagem acompanha a fila')
+  igual((await ids086(ids.lucas, { ...doCaso, agent_id: ids.agente })).total, 3, 'selecionar tudo também')
+})
+
+await deve('fila [086]: só ADMIN e advogado; assistente e parceiro não leem; filtro inválido é recusado', async () => {
+  for (const uid of [ids.ana, ids.almeidaAdm]) {
+    for (const sql of [`select public.list_review_queue_ids('{}')`, `select public.list_review_agents('{}')`]) {
+      await como(uid, (tx) => tx.query(sql)).then(
+        () => { throw new Error('leu a fila sem poder') }, (e) => { if (!/Revisões são visíveis só a ADMIN e LAWYER/.test(e.message)) throw e })
+    }
+  }
+  const abertas = { legal_case_id: m086.caso, statuses: ABERTAS }
+  igual((await ids086(ids.barbara, abertas)).total, (await ids086(ids.lucas, abertas)).total, 'ADMIN lê o mesmo que o advogado')
+  for (const sql of [`select public.list_review_queue_ids('[]')`, `select public.list_review_agents('[]')`]) {
+    await como(ids.lucas, (tx) => tx.query(sql)).then(
+      () => { throw new Error('filtro inválido aceito') }, (e) => { if (!/Filtros inválidos/.test(e.message)) throw e })
+  }
+})
+
+await deve('catálogo [086]: search_path fixo; as duas novas da tela só para usuário logado; a fila interna continua fechada', async () => {
+  const r = await linhas(db, `select n.nspname || '.' || p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg, p.prosecdef def,
+      has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('service_role', p.oid, 'execute') srv,
+      has_function_privilege('authenticated', p.oid, 'execute') usr, has_function_privilege('dg_worker', p.oid, 'execute') wrk
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('private', 'public') and p.proname = any ($1) order by 1`,
+    [['review_queue_rows', 'list_review_queue_ids', 'list_review_agents']])
+  igual(r.map((x) => x.f), ['private.list_review_agents', 'private.list_review_queue_ids', 'private.review_queue_rows', 'public.list_review_agents', 'public.list_review_queue_ids'],
+    'uma versão de cada')
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.anon || x.srv || x.wrk).map((x) => x.f), [], 'search_path fixo; sem visitante, service_role nem dg_worker')
+  igual(r.filter((x) => x.usr).map((x) => x.f), ['private.list_review_agents', 'private.list_review_queue_ids', 'public.list_review_agents', 'public.list_review_queue_ids'],
+    'usuário logado: só as da tela')
+  igual(r.filter((x) => x.f.startsWith('public.') && x.def).length, 0, 'as públicas rodam como quem chama')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

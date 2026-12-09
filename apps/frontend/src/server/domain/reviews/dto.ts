@@ -101,6 +101,23 @@ export type ReviewGroupPage = Page<ReviewGroupDTO> & { totalItems: number };
  */
 export type BulkDecisionItemDTO = BulkPlanItem;
 
+/** "Selecionar tudo" (086): o que a fila mostra com os filtros, até o teto. */
+export interface ReviewSelectionDTO {
+  /** Quantos itens passam nos filtros (pode ser maior que `items.length`). */
+  total: number;
+  /** Os itens, na ordem da fila, até MAX_SELECT_ALL_REVIEWS. */
+  items: ReviewListItem[];
+  /** Passou do teto: só o começo da fila veio. */
+  truncated: boolean;
+}
+
+/** Um agente no filtro da fila (086), com quantos itens ele tem nela. */
+export interface ReviewAgentOptionDTO {
+  id: ID;
+  name: string;
+  total: number;
+}
+
 export interface BulkDecisionResultDTO {
   decision: BulkDecision;
   decided: number;

@@ -126,8 +126,8 @@ Para cada item: print em `docs/qa/roadmap-2.0/` e OK/FALHA.
 - [ ] Novo caso (escritório e portal): **não** existe o campo "Tipo".
 
 **Bloco 2 — cadastros**
-- [ ] Novo cliente PF exige nacionalidade, estado civil, profissão, e-mail, CEP e endereço completo; **não** tem "Responsável" nem "União estável".
-- [ ] PJ: sem situação cadastral, CNAEs e site; e-mail e endereço obrigatórios.
+- [ ] Novo cliente PF exige só nome e CPF (desde 2026-12-09; o resto é "recomendado"); **não** tem "Responsável" nem "União estável".
+- [ ] PJ: sem situação cadastral, CNAEs e site; só razão social e CNPJ obrigatórios (representante opcional).
 - [ ] Bloco "De onde o cliente veio": escritório de origem + canal (lista) + detalhe. Lista de clientes filtra por **Canal** e mostra a coluna Canal.
 - [ ] Ficha do caso: "Canal (como o cliente chegou)" e "Escritório de origem" separados; caso novo sem canal herda o do cliente.
 - [ ] Novo processo: sem "Nome resumido" e sem a seção de vencimento; tem "Honorários (R$)" e "Honorários de êxito (%)" ao lado do valor da causa. O processo aparece com o nome do caso.

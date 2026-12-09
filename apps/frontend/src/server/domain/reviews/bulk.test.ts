@@ -73,11 +73,12 @@ beforeEach(() => {
 /* ------------------------------------------------------------------ */
 
 describe("decisão em conjunto — o que pode entrar", () => {
-  it("aprovar em conjunto: só pedido de documento e proposta sem efeito automático", () => {
-    expect(BULK_APPROVABLE_PROPOSAL_TYPES).toEqual(["REQUEST_DOCUMENT", "OTHER"]);
+  it("aprovar em conjunto: pedido de documento, proposta sem efeito automático e proposta de prazo (086)", () => {
+    expect(BULK_APPROVABLE_PROPOSAL_TYPES).toEqual(["REQUEST_DOCUMENT", "OTHER", "CREATE_DEADLINE"]);
     expect(bulkBlock(candidate(), "APPROVED", false)).toBeNull();
     expect(bulkBlock(candidate({ proposalType: "OTHER" }), "APPROVED", false)).toBeNull();
-    for (const type of ["CREATE_DEADLINE", "CREATE_PROCESS", "UPDATE_CASE", "TIPO_NOVO", undefined]) {
+    expect(bulkBlock(candidate({ proposalType: "CREATE_DEADLINE" }), "APPROVED", false)).toBeNull();
+    for (const type of ["CREATE_PROCESS", "UPDATE_CASE", "TIPO_NOVO", undefined]) {
       expect(bulkBlock(candidate({ proposalType: type }), "APPROVED", true)).toBe("NEEDS_OPENING");
     }
   });
@@ -293,11 +294,11 @@ describe("decideReviewsBulk — um laço sobre decide_review", () => {
     const out = await decideReviewsBulk(ctxOf("ADMIN"), { ids: [id(1)], decision: "APPROVED" });
     expect(out.items[0]).toMatchObject({ outcome: "FAILED", message: "Não foi possível concluir agora. Tente novamente em instantes." });
   });
-  it("aprovar: documento, análise, prazo, proposta estrutural e item decidido ficam de fora, com o motivo, sem chamar o banco", async () => {
+  it("aprovar: documento, análise, cadastro de processo, proposta estrutural e item decidido ficam de fora, com o motivo, sem chamar o banco", async () => {
     vi.mocked(repo.listByIds).mockResolvedValue([
       documentRow(1),
       analysisRow(2),
-      proposal(3, "CREATE_DEADLINE"),
+      proposal(3, "CREATE_PROCESS"),
       proposal(4, "UPDATE_AGENT"),
       row(5, { status: "APPROVED" }),
       proposal(6, "OTHER"),
@@ -316,7 +317,7 @@ describe("decideReviewsBulk — um laço sobre decide_review", () => {
       ["DECIDED", undefined],
       ["SKIPPED", "NOT_FOUND"],
     ]);
-    expect(out.items[2].message).toBe("Proposta de prazo: abra para conferir antes de aprovar.");
+    expect(out.items[2].message).toBe("Cadastro de processo: abra para conferir antes de aprovar.");
     expect(out.items[3].message).toBe("Só um administrador decide esta proposta.");
   });
   it("aprovar: pedido com mensagem ao parceiro fica de fora (o servidor lê o payload, não confia na tela)", async () => {
@@ -332,6 +333,17 @@ describe("decideReviewsBulk — um laço sobre decide_review", () => {
       ["SKIPPED", "PARTNER_MESSAGE"],
       ["DECIDED", undefined],
     ]);
+  });
+  it("aprovar: proposta de prazo entra (086); cada uma é decidida pela RPC, uma a uma", async () => {
+    vi.mocked(repo.listByIds).mockResolvedValue([proposal(1, "CREATE_DEADLINE"), proposal(2, "CREATE_DEADLINE")]);
+    vi.mocked(repo.decide).mockResolvedValueOnce("d1").mockResolvedValueOnce("d2");
+    const ctx = ctxOf("LAWYER");
+    const out = await decideReviewsBulk(ctx, { ids: [id(1), id(2)], decision: "APPROVED" });
+    expect(vi.mocked(repo.decide).mock.calls).toEqual([
+      [ctx.db, id(1), "APPROVE", null],
+      [ctx.db, id(2), "APPROVE", null],
+    ]);
+    expect(out).toMatchObject({ decided: 2, skipped: 0, failed: 0 });
   });
   it("rejeitar: a justificativa vale para todos; prazo entra; estrutural só com ADMIN; documento nunca", async () => {
     const rows = [proposal(1, "CREATE_DEADLINE"), proposal(2, "UPDATE_SKILL"), documentRow(3)];

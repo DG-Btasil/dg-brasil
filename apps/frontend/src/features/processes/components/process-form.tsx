@@ -16,20 +16,24 @@ import { Panel, PanelFooter } from "@/components/ui/panel";
 import { listCasesAction } from "@/server/domain/cases/actions";
 import type { ProcessInternalDTO } from "@/server/domain/processes/dto";
 import { useLawyerOptions } from "@/features/directory/directory-context";
+import { CASE_PICKER_HINT, CASE_PICKER_PLACEHOLDER, caseOptionDescription } from "@/features/cases/case-option";
 import { processEditSchema, processFormSchema, type ProcessEditValues, type ProcessFormInput, type ProcessFormValues } from "../schemas";
 import { processCreateInput, processEditPatch } from "../server-input";
 
 const opts = <T extends string>(values: readonly T[], labels?: Record<T, string>) => values.map((v) => ({ value: v, label: labels ? labels[v] : v }));
 /** Processo só entra em caso enviado, em análise, aceito, em andamento ou encerrado. */
 
-/** Busca de casos aptos a receber processo (servidor + RLS). Guarda o responsável de cada um. */
+/**
+ * Busca de casos aptos a receber processo (servidor + RLS), pelo título, pela
+ * parte contrária ou pelo cliente (nome ou CPF/CNPJ). Guarda o responsável de cada um.
+ */
 function useCaseSearch(lawyerOf: React.MutableRefObject<Map<string, string | undefined>>) {
   return useCallback(
     async (q: string): Promise<{ ok: true; options: PickerOption[] } | { ok: false; message: string }> => {
-      const r = await callAction(() => listCasesAction({ q: q.trim() || undefined, status: CASE_STATUSES_FOR_PROCESS, pageSize: 10, sortBy: "updatedAt", sortDirection: "desc" }));
+      const r = await callAction(() => listCasesAction({ q: q.trim() || undefined, status: CASE_STATUSES_FOR_PROCESS, pageSize: 20, sortBy: "updatedAt", sortDirection: "desc" }));
       if (!r.ok) return { ok: false, message: r.error.message };
       r.data.items.forEach((c) => lawyerOf.current.set(c.id, c.assignedLawyerId));
-      return { ok: true, options: r.data.items.map((c) => ({ id: c.id, label: c.title, description: c.clientName })) };
+      return { ok: true, options: r.data.items.map((c) => ({ id: c.id, label: c.title, description: caseOptionDescription(c) })) };
     },
     [lawyerOf],
   );
@@ -205,13 +209,13 @@ export function ProcessForm({
             title="Caso e identificação"
             description="Todo processo pertence a um caso e é identificado pelo nome do caso. O cliente e a origem são os do caso. O número CNJ pode ficar em branco em pré-ajuizamento."
           >
-            <Field label="Caso relacionado" requirement="required" error={errors.legalCaseId?.message} hint={caseOption?.description ? `Cliente: ${caseOption.description}` : undefined}>
+            <Field label="Caso relacionado" requirement="required" error={errors.legalCaseId?.message} hint={caseOption?.description || CASE_PICKER_HINT}>
               {(a) => (
                 <AsyncPicker
                   {...a}
                   value={caseOption}
                   search={searchCases}
-                  placeholder="Buscar caso pelo título"
+                  placeholder={CASE_PICKER_PLACEHOLDER}
                   onChange={(o) => {
                     setCaseOption(o);
                     setValue("legalCaseId", o?.id ?? "", { shouldValidate: !!o });

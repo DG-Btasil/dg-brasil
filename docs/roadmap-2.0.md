@@ -36,9 +36,13 @@ guia único** para o validador da outra máquina: [roadmap-2.0-validacao.md](roa
   cliente antigo, evento, outro + detalhe livre) e *escritório de origem*
   (escritório principal ou parceiro A/B — o que já existe). O caso herda o canal
   do cliente e pode ter o próprio.
-- **Campos obrigatórios** no cadastro manual (escritório e portal): nacionalidade,
-  estado civil, profissão, e-mail, CEP e endereço completo. A importação de
-  planilha continua aceitando cadastro incompleto (senão o ADVBOX não entra).
+- **Campos obrigatórios** no cadastro manual (escritório e portal): ~~nacionalidade,
+  estado civil, profissão, e-mail, CEP e endereço completo~~. **Mudou em
+  2026-12-09:** só o nome (ou razão social) e o CPF/CNPJ são obrigatórios. O
+  parceiro manda o cliente com o que tem para a análise do extrato; o resto é
+  completado depois, se o caso seguir. Os demais campos aparecem como
+  "recomendado" e o formato do que vier preenchido continua conferido. A
+  importação de planilha continua aceitando cadastro incompleto.
 - **Advogado responsável sai do cliente** (tela, servidor e banco). Continua no
   caso e no processo.
 - **Financeiro**: o contrato de honorários passa a ser do processo (um contrato

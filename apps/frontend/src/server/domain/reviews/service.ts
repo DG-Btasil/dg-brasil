@@ -3,9 +3,22 @@ import { businessRule, DomainError, forbidden, invalidState, notFound, validatio
 import { toPage, type Page } from "@/server/core/pagination";
 import type { DbReviewStatus } from "@/repositories/api/db-mappings";
 import { PROPOSAL_DATA } from "@/server/executor/contract";
-import { planBulkDecision, PROPOSAL_CHANGES_MESSAGE } from "./bulk-rules";
+import { MAX_SELECT_ALL_REVIEWS, planBulkDecision, PROPOSAL_CHANGES_MESSAGE } from "./bulk-rules";
 import { changedProposalFields, isCorrectableProposalType, NOTHING_CHANGED_MESSAGE } from "./correction-rules";
-import type { BulkDecisionItemDTO, BulkDecisionResultDTO, CorrectionResultDTO, RedoResultDTO, ReviewDetailDTO, ReviewRedoDTO, ReviewGroupPage, ReviewListItem, ReviewSummaryDTO, ReviewTargetDTO } from "./dto";
+import type {
+  BulkDecisionItemDTO,
+  BulkDecisionResultDTO,
+  CorrectionResultDTO,
+  RedoResultDTO,
+  ReviewAgentOptionDTO,
+  ReviewDetailDTO,
+  ReviewRedoDTO,
+  ReviewGroupPage,
+  ReviewListItem,
+  ReviewSelectionDTO,
+  ReviewSummaryDTO,
+  ReviewTargetDTO,
+} from "./dto";
 import {
   analysisTargetFromRow,
   assignPayload,
@@ -25,7 +38,18 @@ import {
   type ReviewRow,
 } from "./mappers";
 import * as repo from "./repository";
-import type { AssignReviewInput, CorrectReviewInput, DecideReviewInput, RedoReviewInput, DecideReviewsBulkInput, ListReviewGroupsInput, ListReviewsInput, ReopenReviewInput } from "./schemas";
+import type {
+  AssignReviewInput,
+  CorrectReviewInput,
+  DecideReviewInput,
+  RedoReviewInput,
+  DecideReviewsBulkInput,
+  ListReviewAgentsInput,
+  ListReviewGroupsInput,
+  ListReviewSelectionInput,
+  ListReviewsInput,
+  ReopenReviewInput,
+} from "./schemas";
 
 /**
  * Revisão humana — "IA executa. Humano decide." Só ADMIN e LAWYER
@@ -54,7 +78,7 @@ async function loadReview(ctx: ServiceContext, id: string): Promise<ReviewRow> {
 }
 
 /** Filtros da tela → filtros do repositório (os mesmos para a fila plana e a agrupada). */
-function queueFilters(ctx: ServiceContext, input: ListReviewGroupsInput | ListReviewsInput): repo.ReviewFilters {
+function queueFilters(ctx: ServiceContext, input: ListReviewAgentsInput): repo.ReviewFilters {
   const assignee =
     input.assignee === "me"
       ? { kind: "user" as const, id: ctx.session.userId }
@@ -74,6 +98,7 @@ function queueFilters(ctx: ServiceContext, input: ListReviewGroupsInput | ListRe
     targetKind: input.targetKind,
     dueBefore: input.due ? reviewDueCutoff(input.due) : undefined,
     search: input.search || undefined,
+    agentId: input.agentId,
   };
 }
 
@@ -94,6 +119,36 @@ export async function listReviewGroups(ctx: ServiceContext, input: ListReviewGro
   requireReviewer(ctx, "reviews.view");
   const { rows, total, totalItems } = await repo.listGroups(ctx.db, queueFilters(ctx, input), input, input.sortDirection === "asc");
   return { ...toPage(rows.map(groupFromRow), total, input), totalItems };
+}
+
+/** Ids por consulta de rótulos: cabe na URL do filtro `in`. */
+const SELECTION_CHUNK = 100;
+
+/**
+ * "Selecionar tudo" (086): tudo o que a fila mostra com os filtros, na ordem
+ * da fila, até MAX_SELECT_ALL_REVIEWS. O banco devolve os ids e o total; os
+ * rótulos vêm da tabela, com a RLS de quem pede, em lotes. Só lê: a decisão
+ * continua sendo item a item, por decideReviewsBulk.
+ */
+export async function listReviewSelection(ctx: ServiceContext, input: ListReviewSelectionInput): Promise<ReviewSelectionDTO> {
+  requireReviewer(ctx, "reviews.decide");
+  const { ids, total } = await repo.listIds(ctx.db, queueFilters(ctx, input), input.sortDirection === "asc", MAX_SELECT_ALL_REVIEWS);
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += SELECTION_CHUNK) chunks.push(ids.slice(i, i + SELECTION_CHUNK));
+  const rows = (await Promise.all(chunks.map((chunk) => repo.listByIds(ctx.db, chunk)))).flat();
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const items = ids.flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [listItemFromRow(row)] : [];
+  });
+  return { total, items, truncated: total > ids.length };
+}
+
+/** Agentes com itens na fila (086), para o filtro: nome e quantos itens, com os filtros atuais menos o de agente. */
+export async function listReviewAgents(ctx: ServiceContext, input: ListReviewAgentsInput): Promise<ReviewAgentOptionDTO[]> {
+  requireReviewer(ctx, "reviews.view");
+  const rows = await repo.listAgents(ctx.db, queueFilters(ctx, input));
+  return rows.map((r) => ({ id: r.agent_id, name: r.name, total: Number(r.total) }));
 }
 
 /**

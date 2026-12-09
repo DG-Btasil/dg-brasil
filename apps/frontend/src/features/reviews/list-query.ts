@@ -45,6 +45,8 @@ export interface ReviewListQuery {
   kind: ReviewKind | "";
   status: ReviewDbStatusFilter | "";
   due: ReviewDueQuery | "";
+  /** Itens das execuções de um agente (id do agente; 086). */
+  agent: string;
   unassigned: boolean;
   page: number;
 }
@@ -53,11 +55,12 @@ export const REVIEW_PAGE_SIZE = 25;
 /** Itens carregados ao abrir um grupo (o teto de uma página no servidor; também o teto da decisão em conjunto). */
 export const REVIEW_GROUP_ITEMS_PAGE_SIZE = 50;
 export const REVIEW_SEARCH_MAX = 120;
-export const DEFAULT_REVIEW_QUERY: ReviewListQuery = { mode: "grupos", view: "abertas", search: "", priority: "", kind: "", status: "", due: "", unassigned: false, page: 1 };
+export const DEFAULT_REVIEW_QUERY: ReviewListQuery = { mode: "grupos", view: "abertas", search: "", priority: "", kind: "", status: "", due: "", agent: "", unassigned: false, page: 1 };
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const oneOf = <T extends string>(list: readonly T[], v: string): T | "" => ((list as readonly string[]).includes(v) ? (v as T) : "");
 const isUrlSafe = (s: string) => !/\d/.test(s);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function reviewQueryFromSearchParams(params: Record<string, string | string[] | undefined>): ReviewListQuery {
   const view = oneOf(REVIEW_VIEWS, first(params.visao)) || "abertas";
@@ -72,6 +75,7 @@ export function reviewQueryFromSearchParams(params: Record<string, string | stri
     kind: oneOf(REVIEW_KINDS, first(params.tipo)),
     status: view === "todas" ? oneOf(REVIEW_DB_STATUSES, first(params.situacao)) : "",
     due,
+    agent: UUID.test(first(params.agente)) ? first(params.agente) : "",
     unassigned: view !== "minhas" && first(params.sem_responsavel) === "1",
     page: Number.isFinite(page) && page >= 1 && page <= 10_000 ? page : 1,
   };
@@ -86,6 +90,7 @@ export function reviewQueryToSearchParams(q: ReviewListQuery): URLSearchParams {
   if (q.kind) p.set("tipo", q.kind);
   if (q.view === "todas" && q.status) p.set("situacao", q.status);
   if (q.due) p.set("prazo", DUE_PARAM[q.due]);
+  if (q.agent) p.set("agente", q.agent);
   if (q.unassigned && q.view !== "minhas") p.set("sem_responsavel", "1");
   if (q.page > 1) p.set("pagina", String(q.page));
   return p;
@@ -99,6 +104,7 @@ function filterInput(q: ReviewListQuery): Record<string, unknown> {
     priority: q.priority === REVIEW_TOP_PRIORITY ? ["URGENT", "HIGH"] : q.priority || undefined,
     targetKind: q.kind || undefined,
     due: q.due || undefined,
+    agentId: q.agent || undefined,
     assignee: q.view === "minhas" ? "me" : q.unassigned ? "unassigned" : undefined,
     search: q.search.trim() || undefined,
     sortDirection: open ? "asc" : "desc",
@@ -126,13 +132,30 @@ export function reviewGroupItemsInput(q: ReviewListQuery, group: { agentRunId?: 
   };
 }
 
+/**
+ * "Selecionar tudo" (086): os filtros da fila, sem página, para
+ * `listReviewSelectionAction`. Na ordem da fila (abertas: mais antigas primeiro).
+ */
+export function reviewQueryToSelectionInput(q: ReviewListQuery): Record<string, unknown> {
+  const { sortDirection, ...filters } = filterInput(q);
+  return { ...filters, sortDirection };
+}
+
+/** Filtros para as opções do filtro por agente (o servidor ignora o próprio agente escolhido). */
+export function reviewQueryToAgentsInput(q: ReviewListQuery): Record<string, unknown> {
+  const filters = filterInput(q);
+  delete filters.sortDirection;
+  delete filters.agentId;
+  return filters;
+}
+
 /** A consulta inteira cabe na URL? (Busca com dígito fica só na tela: recarregar a página a perderia.) */
 export function reviewQueryFitsUrl(q: ReviewListQuery): boolean {
   return isUrlSafe(q.search);
 }
 
 export function countReviewFilters(q: ReviewListQuery): number {
-  return [q.search.trim(), q.priority, q.kind, q.status, q.due, q.unassigned].filter(Boolean).length;
+  return [q.search.trim(), q.priority, q.kind, q.status, q.due, q.agent, q.unassigned].filter(Boolean).length;
 }
 
 /** Sem filtros, mantendo o modo (agrupado ou lista) e a visão escolhidos. */
