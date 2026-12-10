@@ -18,9 +18,10 @@ export const DEFAULT_PARTNER_DOCUMENTS = [
 ] as const;
 
 /** Dados do cliente que a lista pode pedir (o banco calcula o que falta). */
-export const CLIENT_FIELDS = ["nationality", "marital_status", "profession", "email", "phone", "address"] as const;
+export const CLIENT_FIELDS = ["document", "nationality", "marital_status", "profession", "email", "phone", "address"] as const;
 export type ClientField = (typeof CLIENT_FIELDS)[number];
 export const CLIENT_FIELD_LABEL: Record<ClientField, string> = {
+  document: "CPF/CNPJ",
   nationality: "Nacionalidade",
   marital_status: "Estado civil",
   profession: "Profissão",
@@ -63,6 +64,12 @@ const MARITAL = ["SINGLE", "MARRIED", "DIVORCED", "WIDOWED", "SEPARATED"] as con
 export const completeClientSchema = z.object({
   requestId: zUuid(),
   data: z.object({
+    /** CPF ou CNPJ, quando o cliente foi enviado sem ele (091). */
+    document: z
+      .string()
+      .transform((v) => v.replace(/\D/g, ""))
+      .refine((v) => (v.length === 11 || v.length === 14) && !/^(\d)\1*$/.test(v), "Informe o CPF (11 dígitos) ou o CNPJ (14 dígitos).")
+      .optional(),
     nationality: z.string().trim().max(80).optional(),
     maritalStatus: z.enum(MARITAL).optional(),
     profession: z.string().trim().max(120).optional(),

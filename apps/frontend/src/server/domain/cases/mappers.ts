@@ -275,7 +275,8 @@ export function partnerSubmitPayload(
   const c = input.client;
   const a = c.address;
   const p_client: Json = {
-    document: c.document,
+    client_id: c.clientId ?? null,
+    document: c.document ?? null,
     kind: c.kind,
     origin_organization_id: resolved.clientOriginId,
     email: c.email ?? null,

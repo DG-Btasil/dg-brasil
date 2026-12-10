@@ -338,7 +338,7 @@ function copyFields(source: Record<string, unknown>, out: Json) {
 }
 
 export function createPayload(input: CreateClientInput): Json {
-  const out: Json = { kind: input.kind, document: input.kind === "INDIVIDUAL" ? input.cpf : input.cnpj };
+  const out: Json = { kind: input.kind, document: (input.kind === "INDIVIDUAL" ? input.cpf : input.cnpj) ?? null };
   copyFields(input as unknown as Record<string, unknown>, out);
   out.contact = contactPayload(input.contact) ?? {};
   if (input.address) out.address = addressPayload(input.address);

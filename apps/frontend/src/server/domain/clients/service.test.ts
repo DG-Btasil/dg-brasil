@@ -9,6 +9,7 @@ import type { ClientDirectoryRow } from "./mappers";
 // O service nunca chega ao banco neste teste.
 vi.mock("./repository", () => ({
   findIdByDocument: vi.fn(),
+  hasDocument: vi.fn(),
   save: vi.fn(),
   listDirectory: vi.fn(),
   listExportExtras: vi.fn(),
@@ -57,6 +58,7 @@ const createInput = {
 beforeEach(() => {
   vi.mocked(repo.findIdByDocument).mockReset();
   vi.mocked(repo.save).mockReset().mockResolvedValue("novo-id");
+  vi.mocked(repo.hasDocument).mockReset();
   vi.mocked(repo.listDirectory).mockReset();
   vi.mocked(repo.listExportExtras).mockReset().mockResolvedValue([]);
   vi.mocked(repo.listOrganizationNames).mockReset().mockResolvedValue(new Map([[OWNER, "Barbara Cardoso Advocacia"]]));
@@ -76,6 +78,26 @@ describe("CPF/CNPJ de cliente que está na Lixeira", () => {
     await expect(service.createClient(ctxOf("LAWYER"), createInput)).rejects.toMatchObject({ code: "DUPLICATE_CLIENT" });
     vi.mocked(repo.findIdByDocument).mockResolvedValue(null);
     expect(await service.createClient(ctxOf("LAWYER"), createInput)).toEqual({ id: "novo-id" });
+  });
+
+  it("cadastro sem CPF (091): não procura duplicado e grava o cliente sem documento", async () => {
+    const semCpf = { ...(createInput as Record<string, unknown>), cpf: undefined } as never;
+    expect(await service.createClient(ctxOf("ASSISTANT"), semCpf)).toEqual({ id: "novo-id" });
+    expect(repo.findIdByDocument).not.toHaveBeenCalled();
+    expect(vi.mocked(repo.save).mock.calls[0][2]).toMatchObject({ kind: "INDIVIDUAL", document: null, full_name: "Maria Teste" });
+  });
+
+  it("CPF depois do cadastro (091): preencher o que está em branco é de qualquer interno; trocar continua do ADMIN", async () => {
+    const patch = { id: OWNER, patch: { document: "01234567890" } } as never;
+    vi.mocked(repo.hasDocument).mockResolvedValue(false);
+    await service.updateClient(ctxOf("ASSISTANT"), patch);
+    expect(repo.save).toHaveBeenCalledTimes(1);
+    vi.mocked(repo.hasDocument).mockResolvedValue(true);
+    await expect(service.updateClient(ctxOf("LAWYER"), patch)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(repo.save).toHaveBeenCalledTimes(1);
+    vi.mocked(repo.hasDocument).mockClear();
+    await service.updateClient(ctxOf("ADMIN"), patch);
+    expect(repo.hasDocument).not.toHaveBeenCalled();
   });
 
   it("consulta interna de CPF/CNPJ: excluído não devolve ficha para abrir", async () => {

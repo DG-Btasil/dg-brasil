@@ -186,7 +186,7 @@ function ClientDataForm({
   onSaved: () => void;
 }) {
   const failed = useActionFeedback();
-  const [v, setV] = useState({ nationality: "", maritalStatus: "", profession: "", email: "", phone: "", zipCode: "", street: "", number: "", complement: "", district: "", city: "", state: "" });
+  const [v, setV] = useState({ document: "", nationality: "", maritalStatus: "", profession: "", email: "", phone: "", zipCode: "", street: "", number: "", complement: "", district: "", city: "", state: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV((x) => ({ ...x, [k]: e.target.value }));
@@ -194,6 +194,7 @@ function ClientDataForm({
 
   async function save() {
     const data: Record<string, unknown> = {};
+    if (need("document") && v.document.trim()) data.document = v.document;
     if (need("nationality") && v.nationality.trim()) data.nationality = v.nationality.trim();
     if (need("marital_status") && v.maritalStatus) data.maritalStatus = v.maritalStatus;
     if (need("profession") && v.profession.trim()) data.profession = v.profession.trim();
@@ -226,6 +227,11 @@ function ClientDataForm({
       </p>
       {missing.length > 0 && editable && (
         <div className={cn("grid grid-cols-2 gap-x-4 gap-y-3 rounded-md border border-line p-3")}>
+          {need("document") && (
+            <Field label={kind === "COMPANY" ? "CNPJ" : "CPF"} requirement="required" error={errors.document}>
+              {(a) => <MaskedInput {...a} mask={kind === "COMPANY" ? "cnpj" : "cpf"} value={v.document} onChange={set("document")} />}
+            </Field>
+          )}
           {kind !== "COMPANY" && need("nationality") && (
             <Field label="Nacionalidade" requirement="required" error={errors.nationality}>
               {(a) => <Input {...a} value={v.nationality} maxLength={80} onChange={set("nationality")} placeholder="Brasileira" />}
