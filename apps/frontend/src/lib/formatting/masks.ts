@@ -72,13 +72,15 @@ export function formatDocument(value: string): string {
 }
 
 /** ***.456.789-** */
-export function maskCPF(value: string): string {
+export function maskCPF(value: string | null | undefined): string {
+  if (!value || !onlyDigits(value)) return "—";
   const d = onlyDigits(value).padEnd(11, "0");
   return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`;
 }
 
 /** **.345.678/0001-** */
-export function maskCNPJ(value: string): string {
+export function maskCNPJ(value: string | null | undefined): string {
+  if (!value || !onlyDigits(value)) return "—";
   const d = onlyDigits(value).padEnd(14, "0");
   return `**.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-**`;
 }

@@ -33,11 +33,13 @@ export function ClientEdit({ client }: { client: Client }) {
     patch: Record<string, unknown>,
     setError: UseFormSetError<V>,
     documentField: Path<V>,
-    document: string,
+    document: string | undefined,
     fieldMap: Record<string, string>,
   ) {
     // UX: o servidor recusa de qualquer forma; aqui o aviso aparece no campo.
-    if (documentChanged(document, client) && role !== "ADMIN") {
+    // Cliente cadastrado sem CPF/CNPJ: qualquer um da equipe preenche (091).
+    const hadDocument = !!(client.kind === "INDIVIDUAL" ? client.cpf : client.cnpj);
+    if (documentChanged(document, client) && hadDocument && role !== "ADMIN") {
       setError(documentField, { message: DOCUMENT_ADMIN_ONLY }, { shouldFocus: true });
       return;
     }

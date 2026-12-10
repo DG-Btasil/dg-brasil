@@ -132,6 +132,12 @@ export async function listRelationships(db: SupabaseClient, clientId: string): P
   ) ?? []) as RelationshipRow[];
 }
 
+/** O cliente já tem CPF/CNPJ? (Sem ele, qualquer interno pode preencher, 091.) */
+export async function hasDocument(db: SupabaseClient, id: string): Promise<boolean> {
+  const data = unwrap(await db.from("clients").select("cpf, cnpj").eq("id", id).maybeSingle()) as { cpf: string | null; cnpj: string | null } | null;
+  return !!(data?.cpf || data?.cnpj);
+}
+
 /** Interno: id do cliente por CPF/CNPJ (inclui excluído: excluído é restaurado, não recriado). */
 export async function findIdByDocument(db: SupabaseClient, digits: string): Promise<{ id: string; deleted: boolean } | null> {
   const column = digits.length === 11 ? "cpf" : "cnpj";

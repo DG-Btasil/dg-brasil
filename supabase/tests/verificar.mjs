@@ -11329,6 +11329,34 @@ await deve('na aba de decisão, "a tratar" vem antes de "tratada"; depois, o pra
   igual(primeiraTratada === -1 || ultimaATratar < primeiraTratada, true, 'nenhuma tratada antes de uma a tratar')
 })
 
+// ═════════════════════════════ Cliente só com o nome [091] ══════════════
+
+secao('Cadastro do cliente: só o nome é obrigatório; o CPF/CNPJ em branco é preenchido depois por qualquer interno; trocar continua do ADMIN [091]')
+const g091 = {}
+await deve('a equipe cadastra PF e PJ sem documento (e o banco não confunde os dois "sem CPF")', async () => {
+  g091.pf = await salvar(ids.ana, null, { kind: 'INDIVIDUAL', origin_organization_id: ids.owner, full_name: 'Sem CPF 091' })
+  g091.pf2 = await salvar(ids.lucas, null, { kind: 'INDIVIDUAL', document: null, origin_organization_id: ids.owner, full_name: 'Outro Sem CPF 091' })
+  g091.pj = await salvar(ids.ana, null, { kind: 'COMPANY', origin_organization_id: ids.owner, legal_name: 'Empresa Sem CNPJ 091' })
+  const r = await db.query(`select kind, cpf, cnpj from clients where id = any($1) order by kind`, [[g091.pf, g091.pf2, g091.pj]])
+  igual(r.rows.map((x) => [x.kind, x.cpf, x.cnpj]), [['INDIVIDUAL', null, null], ['INDIVIDUAL', null, null], ['COMPANY', null, null]], 'gravados sem documento')
+})
+await deveFalhar('PF continua sem CNPJ (e PJ sem CPF)', () =>
+  db.query(`insert into clients (kind, cnpj, origin_organization_id) values ('INDIVIDUAL', '99888777000191', $1)`, [ids.owner]), /identifier_matches_kind/)
+await deveFalhar('o nome continua obrigatório', () =>
+  salvar(ids.ana, null, { kind: 'INDIVIDUAL', origin_organization_id: ids.owner, full_name: '   ' }))
+await deveFalhar('parceiro não preenche o CPF (só contato e endereço)', () =>
+  salvar(ids.almeidaAdm, g091.pf, { document: '99909100001' }), /Parceiro só altera contato e endereço/)
+await deve('assistente preenche o CPF que estava em branco', async () => {
+  await salvar(ids.ana, g091.pf, { document: '999.091.000-01' })
+  igual((await um(db, `select cpf from clients where id = $1`, [g091.pf])).cpf, '99909100001', 'preenchido')
+})
+await deveFalhar('…mas não troca o que já tem (só ADMIN)', () => salvar(ids.ana, g091.pf, { document: '99909100002' }), /Somente ADMIN/)
+await deveFalhar('…nem repete o CPF de outro cliente (unique)', () => salvar(ids.lucas, g091.pf2, { document: '99909100001' }), /clients_cpf_key/)
+await deve('ADMIN troca o CPF', async () => {
+  await salvar(ids.barbara, g091.pf, { document: '99909100003' })
+  igual((await um(db, `select cpf from clients where id = $1`, [g091.pf])).cpf, '99909100003', 'trocado')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

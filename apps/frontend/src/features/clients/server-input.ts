@@ -61,7 +61,7 @@ function sharePercent(v: string): number | undefined {
 export function individualCreateInput(v: IndividualFormValues): Json {
   return {
     kind: "INDIVIDUAL",
-    cpf: v.cpf,
+    cpf: filled(v.cpf),
     fullName: v.fullName,
     socialName: v.socialName,
     birthDate: filled(v.birthDate),
@@ -85,7 +85,7 @@ export function individualCreateInput(v: IndividualFormValues): Json {
 export function companyCreateInput(v: CompanyFormValues): Json {
   return {
     kind: "COMPANY",
-    cnpj: v.cnpj,
+    cnpj: filled(v.cnpj),
     legalName: v.legalName,
     tradeName: v.tradeName,
     openingDate: filled(v.openingDate),
@@ -145,12 +145,12 @@ export function companyPeopleInput(clientId: string, v: CompanyPeopleFormValues)
  * Mudou o CPF/CNPJ? Só então o documento vai no PATCH — corrigir documento é
  * decisão de ADMIN e o servidor recusa para os demais papéis.
  */
-function documentChange(next: string, original: Client): string | undefined {
+function documentChange(next: string | undefined, original: Client): string | undefined {
   const current = original.kind === "INDIVIDUAL" ? original.cpf : original.cnpj;
-  return onlyDigits(next) !== onlyDigits(current) ? next : undefined;
+  return onlyDigits(next ?? "") !== onlyDigits(current ?? "") ? next : undefined;
 }
 
-export function documentChanged(next: string, original: Client): boolean {
+export function documentChanged(next: string | undefined, original: Client): boolean {
   return documentChange(next, original) !== undefined;
 }
 

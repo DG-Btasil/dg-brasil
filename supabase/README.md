@@ -8,10 +8,10 @@ papéis: ADMIN, LAWYER, ASSISTANT (internos); PARTNER_ADMIN, PARTNER_USER.
 Domínio central: **Client → LegalCase → LegalProcess**.
 
 > **Regra de migrations.** Migration aplicada **nunca** é reescrita: mudança
-> nova é sempre um arquivo novo, com o número seguinte. Em 09/12/2026 o
-> repositório tem **90 migrations (001–090)**, todas aplicadas no Supabase de
+> nova é sempre um arquivo novo, com o número seguinte. Em 10/12/2026 o
+> repositório tem **91 migrations (001–091)**; a 001–090 estão aplicadas no Supabase de
 > desenvolvimento e na produção (`Digital_Group_Brasil_Prod`, que é o banco do site
-> publicado); a 083, a 084 e a 085 entraram nos dois em 01/12/2026 e a 086 a 090 em 09/12/2026. Migration nova vai
+> publicado); a 083, a 084 e a 085 entraram nos dois em 01/12/2026 e a 086 a 090 em 09/12/2026. A 091 ainda não foi aplicada. Migration nova vai
 > **primeiro no DEV, depois na produção, e só então o site**; antes de aplicar uma nova,
 > confira o que já está lá com `npx supabase migration list`.
 > Nenhuma das aplicadas pode ser editada. (As 19 primeiras foram corrigidas no
@@ -535,6 +535,7 @@ foi resetado em seguida.
 | `20261209000088_cabe_acao_e_documentos_do_parceiro` | "Cabe ação?" (09/12/2026). Análise aprovada em caso de parceiro espera a decisão (redefine `analysis_sequence_enqueue`, 081). `decide_case_viability`: não cabe → rejeita com "Não tem viabilidade."; cabe → aceita e abre a pendência `CASE_DOCUMENTS` (6 documentos + dados do cliente que faltam, 48 h). `partner_request_items`, `attach/detach_partner_request_item`, `partner_complete_client` (só preenche o vazio), `get_documents_request`, `submit_partner_documents` (caso volta ao orquestrador como ANÁLISE APROVADA). Mensagem do parceiro nessa pendência não a responde (redefine `answer_partner_request`, 026). Lembrete `dg-documentos-do-parceiro` (de hora em hora). Testes `[088]`. Aplicada no DEV e na produção em 09/12/2026 |
 | `20261209000089_filtros_das_publicacoes` | Filtros da caixa de publicações e da decisão do advogado (09/12/2026): `list_judicial_publications` aceita `origin` ("OWN" ou id do parceiro), `topic`, `responsible`, `due` (NEXT_7_DAYS/NONE), `court`, `search` (inclui a vara) e, na aba de decisão, `decision_state` (PENDING/RESOLVED/ALL), com o prazo mais próximo primeiro; o JSON da publicação traz a origem e o parceiro do caso. `publication_decision_origins` (pendentes por origem), `list_publication_courts` e `private.case_partner_key`. `list_process_tasks_all` ganha o filtro `origin` e o parceiro de cada tarefa. Redefine as funções a partir da 087. Testes `[089]`. Aplicada no DEV e na produção em 09/12/2026 |
 | `20261209000090_decisao_pendentes_e_ordem` | Decisão do advogado no primeiro uso (09/12/2026): publicação anterior a 09/12/2026 com o prazo já tratado e sem tarefa ligada fica com a decisão registrada ("Tratada antes da aba…"); na aba de decisão, "a tratar" vem primeiro, depois o prazo mais próximo; sem o tipo do DJEN, teor com "ATO ORDINATÓRIO" é ato ordinatório (não pede decisão) e as publicações sem tipo são reclassificadas. Redefine `publication_act_kind` (087) e `list_judicial_publications` (089). Testes `[090]`. Aplicada no DEV e na produção em 09/12/2026 |
+| `20261210000091_cliente_so_com_nome` | Cadastro do cliente só com o nome (10/12/2026): `clients_identifier_matches_kind` deixa o CPF (PF) e o CNPJ (PJ) em branco, mantendo PF sem CNPJ e PJ sem CPF. `clients_guard` (045): preencher o documento de cliente que está sem ele é de qualquer interno; trocar ou apagar continua só do ADMIN. O envio de caso do parceiro continua exigindo o CPF/CNPJ. Testes `[091]`. Ainda não aplicada |
 
 ### Revisão do banco (2026-11-17)
 
