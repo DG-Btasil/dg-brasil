@@ -54,6 +54,9 @@ describe("cabe ação? — entrada", () => {
     expect(p.data.address).toMatchObject({ zipCode: "20000088", state: "RJ" });
     expect(completeClientSchema.safeParse({ requestId: id(1), data: { phone: "9999" } }).success).toBe(false);
     expect(completeClientSchema.safeParse({ requestId: id(1), data: { email: "sem-arroba" } }).success).toBe(false);
+    // CPF/CNPJ do cliente enviado sem ele (091): só dígitos, 11 ou 14.
+    expect(completeClientSchema.parse({ requestId: id(1), data: { document: "999.091.000-05" } }).data.document).toBe("99909100005");
+    for (const document of ["123", "111.111.111-11"]) expect(completeClientSchema.safeParse({ requestId: id(1), data: { document } }).success).toBe(false);
   });
 });
 
@@ -85,14 +88,14 @@ describe("cabe ação? — o que vai ao banco", () => {
       ctx,
       completeClientSchema.parse({
         requestId: id(1),
-        data: { maritalStatus: "MARRIED", address: { zipCode: "20000088", street: "Rua", number: "1", district: "Centro", city: "Rio", state: "RJ" } },
+        data: { document: "99909100005", maritalStatus: "MARRIED", address: { zipCode: "20000088", street: "Rua", number: "1", district: "Centro", city: "Rio", state: "RJ" } },
       }),
     );
     expect(calls[0]).toEqual([
       "partner_complete_client",
       {
         p_request_id: id(1),
-        p_data: { marital_status: "MARRIED", address: { postal_code: "20000088", street: "Rua", number: "1", complement: null, neighborhood: "Centro", city: "Rio", state: "RJ" } },
+        p_data: { document: "99909100005", marital_status: "MARRIED", address: { postal_code: "20000088", street: "Rua", number: "1", complement: null, neighborhood: "Centro", city: "Rio", state: "RJ" } },
       },
     ]);
   });

@@ -11357,6 +11357,46 @@ await deve('ADMIN troca o CPF', async () => {
   igual((await um(db, `select cpf from clients where id = $1`, [g091.pf])).cpf, '99909100003', 'trocado')
 })
 
+secao('Envio de caso do parceiro sem CPF: cliente novo só com o nome; cliente da carteira pelo id; o CPF é pedido na pendência de documentos [091]')
+// A seção [088] roda a 088 de novo, por cima das funções que a 091 redefine: roda a 091 outra vez.
+await db.exec(await readFile(new URL('migrations/20261210000091_cliente_so_com_nome.sql', raiz), 'utf8'))
+const enviar091 = (cli, titulo = 'Caso 091') => como(ids.almeidaAdm, async (tx) => (await um(tx, `select public.partner_submit_case_once($1, $2, $3) r`,
+  [randomUUID(), JSON.stringify({ kind: 'INDIVIDUAL', origin_organization_id: ids.almeida, ...cli }), JSON.stringify({ legal_area_id: ids.banking, title: titulo, origin_organization_id: ids.almeida })])).r)
+await deve('parceiro envia caso de cliente novo sem CPF: cadastro novo, sem documento, com o nome', async () => {
+  const r = await enviar091({ full_name: 'Cliente Parceiro Sem CPF 091' })
+  g091.parcCli = r.client_id
+  const c = await um(db, `select c.cpf, c.cnpj, d.full_name from clients c join individual_client_details d on d.client_id = c.id where c.id = $1`, [r.client_id])
+  igual([c.cpf, c.cnpj, c.full_name, r.client_existed], [null, null, 'Cliente Parceiro Sem CPF 091', false], 'cliente novo')
+})
+await deveFalhar('sem CPF, o nome é obrigatório', () => enviar091({ full_name: '  ' }), /Informe o nome completo do cliente/)
+await deveFalhar('sem CPF, o tipo do cliente precisa ser válido', () => enviar091({ kind: 'OUTRO', full_name: 'X' }), /Tipo de cliente inválido/)
+await deve('novo caso para cliente da carteira vai pelo id (não cria outro cliente)', async () => {
+  const antes = (await um(db, `select count(*)::int n from clients`)).n
+  const r = await enviar091({ client_id: g091.parcCli }, 'Caso 091 B')
+  igual([r.client_id, r.client_existed, (await um(db, `select count(*)::int n from clients`)).n], [g091.parcCli, true, antes], 'mesmo cliente')
+})
+await deveFalhar('id de cliente que o parceiro não acessa é recusado', () => enviar091({ client_id: g091.pf2 }), /Cliente não encontrado/)
+await deve('com CPF continua igual: o envio acha o cliente pelo documento', async () => {
+  const r = await enviar091({ document: '999.091.000-03', full_name: 'Ignorado' }, 'Caso 091 C')
+  igual([r.client_id, r.client_existed], [g091.pf, true], 'cliente canônico')
+})
+await deve('pendência de documentos: o CPF em branco é o primeiro dado que falta', async () => {
+  g091.c = await casoDoParceiro088(null, 'Cliente Fictícia Sem CPF 091', { profissao: 'Aposentada' })
+  igual((await um(db, `select private.client_missing_fields($1) f`, [g091.c.cli])).f, ['document', 'nationality', 'marital_status', 'email', 'phone', 'address'], 'faltam')
+  g091.req = (await decidir088(ids.lucas, g091.c.caso, true, { actions: 'Revisional 091', documents: [{ key: 'IDENTITY', label: 'RG' }] }, g091.c.revisao)).partner_request_id
+  igual((await pendencia088(ids.almeidaAdm, g091.req)).client_fields.includes('document'), true, 'pedido ao parceiro')
+})
+await deveFalhar('CPF inválido', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.partner_complete_client($1, $2)`, [g091.req, JSON.stringify({ document: '123' })])), /CPF inválido/)
+await deveFalhar('CPF de outro cadastro', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.partner_complete_client($1, $2)`, [g091.req, JSON.stringify({ document: '99909100003' })])), /já está em outro cadastro/)
+await deveFalhar('enviar sem o CPF fica bloqueado', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.submit_partner_documents($1)`, [g091.req])), /dados do cliente/)
+await deve('o parceiro preenche o CPF na pendência; ele sai da lista do que falta', async () => {
+  const r = (await como(ids.almeidaAdm, (tx) => um(tx, `select public.partner_complete_client($1, $2) r`, [g091.req, JSON.stringify({ document: '999.091.000-05' })]))).r
+  igual([(await um(db, `select cpf from clients where id = $1`, [g091.c.cli])).cpf, r.missing.includes('document')], ['99909100005', false], 'gravado')
+  // Já preenchido: mandar outro não troca (só ADMIN corrige).
+  await como(ids.almeidaAdm, (tx) => tx.query(`select public.partner_complete_client($1, $2)`, [g091.req, JSON.stringify({ document: '99909100006' })]))
+  igual((await um(db, `select cpf from clients where id = $1`, [g091.c.cli])).cpf, '99909100005', 'não troca')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

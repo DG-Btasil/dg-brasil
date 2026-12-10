@@ -103,6 +103,7 @@ export async function completeClient(ctx: ServiceContext, input: CompleteClientI
   requireRequestUser(ctx);
   const d = input.data;
   const payload: Record<string, unknown> = {};
+  if (d.document) payload.document = d.document;
   if (d.nationality) payload.nationality = d.nationality;
   if (d.maritalStatus) payload.marital_status = d.maritalStatus;
   if (d.profession) payload.profession = d.profession;

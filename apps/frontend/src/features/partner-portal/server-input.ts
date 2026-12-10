@@ -106,8 +106,9 @@ function address(v: PartnerCaseValues) {
  * cliente EXISTENTE leva só tipo + CPF/CNPJ — o banco usa o cadastro canônico
  * e ignora o resto (nunca sobrescreve dado de outro escritório).
  */
-export function partnerSubmitInput(v: PartnerCaseValues, ownerId: string, existing: boolean): Record<string, unknown> {
-  const common = { kind: v.kind, document: v.document, origin: partnerOrigin(v.clientOriginId, ownerId) };
+/** `existingId`: cliente da carteira do parceiro (vai pelo id; pode não ter CPF, 091). */
+export function partnerSubmitInput(v: PartnerCaseValues, ownerId: string, existing: boolean, existingId?: string): Record<string, unknown> {
+  const common = { kind: v.kind, ...(existing && existingId ? { clientId: existingId } : {}), document: blank(v.document), origin: partnerOrigin(v.clientOriginId, ownerId) };
   const client = existing
     ? common
     : {

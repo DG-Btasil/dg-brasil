@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { partnerSubmitPayload } from "@/server/domain/cases/mappers";
 import { listCasesSchema, partnerSubmitCaseSchema } from "@/server/domain/cases/schemas";
 import { createPartnerProcessSchema } from "@/server/domain/processes/schemas";
 import { DEFAULT_PORTAL_QUERY, PARTNER_STATUS_GROUPS, portalCaseInput, portalClientInput, portalQueryFromSearchParams, portalQueryToSearchParams } from "./list-query";
 import { partnerOrigin, partnerProcessInput, partnerSubmitInput, type PartnerCaseValues, type PartnerProcessValues } from "./server-input";
 
 const OWNER = "8f6c1f0e-3b7a-4d2c-9a51-2f4e5d6c7b8a";
+const parsedPayload = (p: ReturnType<typeof partnerSubmitCaseSchema.parse>) =>
+  partnerSubmitPayload(p, { clientOriginId: OWNER, caseOriginId: OWNER, legalAreaId: OWNER, caseTypeId: null });
 const PARTNER = "1b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a5b";
 const CASE = "2c3d4e5f-6071-4829-9b0c-1d2e3f4a5b6c";
 const KEY = "3d4e5f60-7182-4930-8c1d-2e3f4a5b6c7d";
@@ -91,6 +94,21 @@ describe("envio de caso do parceiro — entrada de partnerSubmitCaseAction", () 
     const payload = partnerSubmitInput(caseValues, OWNER, true) as { client: Record<string, unknown> };
     expect(Object.keys(payload.client).sort()).toEqual(["document", "kind", "origin"]);
     expect(partnerSubmitCaseSchema.safeParse({ ...payload, idempotencyKey: KEY }).success).toBe(true);
+  });
+  it("sem CPF (091): cliente novo só com o nome; o documento nem vai ao servidor", () => {
+    const payload = partnerSubmitInput({ ...caseValues, document: "" }, OWNER, false) as { client: Record<string, unknown> };
+    expect(payload.client.document).toBeUndefined();
+    const parsed = partnerSubmitCaseSchema.parse({ ...payload, idempotencyKey: KEY });
+    expect(parsed.client).toMatchObject({ kind: "INDIVIDUAL", fullName: "Maria Teste" });
+    expect(parsedPayload(parsed).p_client).toMatchObject({ document: null, client_id: null, full_name: "Maria Teste" });
+    // CPF digitado continua conferido.
+    expect(partnerSubmitCaseSchema.safeParse({ ...partnerSubmitInput({ ...caseValues, document: "123" }, OWNER, false), idempotencyKey: KEY }).success).toBe(false);
+  });
+  it("cliente da carteira (091): vai pelo id, com ou sem CPF", () => {
+    const payload = partnerSubmitInput({ ...caseValues, document: "" }, OWNER, true, CASE) as { client: Record<string, unknown> };
+    expect(payload.client).toMatchObject({ kind: "INDIVIDUAL", clientId: CASE });
+    const parsed = partnerSubmitCaseSchema.parse({ ...payload, idempotencyKey: KEY });
+    expect(parsedPayload(parsed).p_client).toMatchObject({ client_id: CASE, document: null });
   });
   it("PJ: razão social e nome fantasia; sem campos de PF", () => {
     const payload = partnerSubmitInput({ ...caseValues, kind: "COMPANY", document: "99.000.000/0001-91", legalName: "Empresa Teste", tradeName: "ET" }, OWNER, false) as {
