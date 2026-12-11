@@ -36,6 +36,11 @@ const pageOf = (params: Params) => {
 export const FINANCE_TABS = ["visao-geral", "processos", "contratos", "a-receber", "recebimentos", "despesas", "modelos"] as const;
 export type FinanceTab = (typeof FINANCE_TABS)[number];
 export const DEFAULT_FINANCE_TAB: FinanceTab = "visao-geral";
+/**
+ * Abas na barra (093): os honorários lançados substituíram contratos, parcelas
+ * e modelos na tela. As abas antigas ainda abrem pelo endereço.
+ */
+export const VISIBLE_FINANCE_TABS: readonly FinanceTab[] = ["visao-geral", "recebimentos", "processos", "despesas"];
 
 export const FINANCE_TAB_LABEL: Record<FinanceTab, string> = {
   "visao-geral": "Visão geral",

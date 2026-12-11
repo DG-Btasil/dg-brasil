@@ -95,7 +95,16 @@ export async function uploadVersion(
 
 /** Documento NOVO + primeiro arquivo. */
 export async function createAndUpload(
-  input: { clientId?: string; legalCaseId?: string; legalProcessId?: string; category: string; title: string; description?: string },
+  input: {
+    clientId?: string;
+    legalCaseId?: string;
+    legalProcessId?: string;
+    category: string;
+    title: string;
+    description?: string;
+    /** Só equipe interna (o parceiro sempre compartilha). Ex.: comprovante de honorários, que o parceiro precisa abrir. */
+    visibility?: "INTERNAL" | "PARTNER_VISIBLE";
+  },
   file: File,
   onStep: (step: UploadStep) => void,
 ): Promise<UploadOutcome> {

@@ -68,7 +68,7 @@ export interface PresetClient {
 type ClientTarget = { mode: "NEW" } | { mode: "EXISTING"; clientId?: string; name?: string };
 
 const UF_OPTIONS = BRAZILIAN_STATES.map((uf) => ({ value: uf, label: uf }));
-const CATEGORY_OPTIONS = DOCUMENT_CATEGORIES.filter((c) => c !== "PETITION" && c !== "COURT_DECISION").map((c) => ({ value: c, label: DOCUMENT_CATEGORY_LABEL[c] }));
+const CATEGORY_OPTIONS = DOCUMENT_CATEGORIES.filter((c) => c !== "PETITION" && c !== "COURT_DECISION" && c !== "FEE_RECEIPT" && c !== "ARCHIVE_CONFIRMATION").map((c) => ({ value: c, label: DOCUMENT_CATEGORY_LABEL[c] }));
 const blank = (v: string) => (v.trim() ? v.trim() : undefined);
 const SERVER_FIELD_MAP: Record<string, string> = {
   "client.document": "document",

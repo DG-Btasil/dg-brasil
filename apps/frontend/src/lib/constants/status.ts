@@ -79,7 +79,9 @@ export const DOCUMENT_CATEGORIES = [
   "HARDSHIP_DECLARATION",
   "CORPORATE_DOCUMENTS",
   "PETITION",
+  "FEE_RECEIPT",
   "COURT_DECISION",
+  "ARCHIVE_CONFIRMATION",
   "OTHER",
 ] as const;
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
@@ -95,6 +97,8 @@ export const DOCUMENT_CATEGORY_LABEL: Record<DocumentCategory, string> = {
   CORPORATE_DOCUMENTS: "Documentos societários",
   PETITION: "Peça processual",
   COURT_DECISION: "Decisão judicial",
+  FEE_RECEIPT: "Comprovante de honorários",
+  ARCHIVE_CONFIRMATION: "Confirmação de arquivamento",
   OTHER: "Outro",
 };
 
@@ -548,6 +552,13 @@ export const NOTIFICATION_TYPES = [
   "AGENT_RUN_ATTENTION",
   "PARTNER_TRANSFER_REGISTERED",
   "PARTNER_TRANSFER_PAID",
+  // Lançamentos de honorários (093).
+  "FEE_ENTRY_PENDING",
+  "FEE_ENTRY_CONFIRMED",
+  "FEE_ENTRY_CONTESTED",
+  "FEE_ENTRY_CANCELLED",
+  "FEE_SPLIT_CHANGED",
+  "PROCESS_FEES_FINALIZED",
   "MFA_RESET",
   "ROLE_CHANGED",
   // Integração judicial (043).
@@ -594,6 +605,12 @@ export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
   AGENT_RUN_ATTENTION: "Execução do agente",
   PARTNER_TRANSFER_REGISTERED: "Repasse registrado",
   PARTNER_TRANSFER_PAID: "Repasse pago",
+  FEE_ENTRY_PENDING: "Honorário a confirmar",
+  FEE_ENTRY_CONFIRMED: "Lançamento confirmado",
+  FEE_ENTRY_CONTESTED: "Lançamento contestado",
+  FEE_ENTRY_CANCELLED: "Lançamento cancelado",
+  FEE_SPLIT_CHANGED: "Divisão dos honorários alterada",
+  PROCESS_FEES_FINALIZED: "Processo finalizado",
   MFA_RESET: "Segurança da conta",
   ROLE_CHANGED: "Perfil de acesso",
   PUBLICATION_RECEIVED: "Publicação no DJEN",

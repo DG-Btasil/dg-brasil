@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { loadProcessFinance } from "@/features/finance/load";
+import { loadProcessFees } from "@/features/fees/load";
 import { Suspense } from "react";
 import { FileSearch } from "lucide-react";
 import { PageContainer } from "@/components/layout/guards";
@@ -76,13 +77,14 @@ async function InternalProcess({ id }: { id: string }) {
     );
   }
   if (result.data.surface !== "INTERNAL") return <ProcessNotFound />;
-  const [[parties, events, deadlines, documents, reviews, tasks], agreements] = await Promise.all([
+  const [[parties, events, deadlines, documents, reviews, tasks], agreements, fees] = await Promise.all([
     pending,
     loadProcessFinance(id),
+    loadProcessFees(id),
   ]);
   return (
     <Suspense fallback={fallback}>
-      <ProcessDetail process={result.data.process} parties={parties} events={events} deadlines={deadlines} documents={documents} reviews={reviews} agreements={agreements} tasks={tasks} />
+      <ProcessDetail process={result.data.process} parties={parties} events={events} deadlines={deadlines} documents={documents} reviews={reviews} agreements={agreements} fees={fees} tasks={tasks} />
     </Suspense>
   );
 }
@@ -100,14 +102,15 @@ async function PartnerProcess({ id }: { id: string }) {
   }
   if (result.data.surface !== "PARTNER") return <ProcessNotFound />;
   const process = result.data.process;
-  const [events, documents, requests] = await Promise.all([
+  const [events, documents, requests, fees] = await Promise.all([
     listProcessEventsAction({ processId: id, pageSize: 50 }),
     listDocumentsAction(documentListInput({ legalProcessId: id })),
     listPartnerRequestsAction(requestListInput({ legalCaseId: process.legalCaseId })),
+    loadProcessFees(id),
   ]);
   return (
     <Suspense fallback={fallback}>
-      <PortalProcessDetail process={process} events={events} documents={documents} requests={requests} />
+      <PortalProcessDetail process={process} events={events} documents={documents} requests={requests} fees={fees} />
     </Suspense>
   );
 }

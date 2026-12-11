@@ -1,15 +1,12 @@
 import type { Metadata } from "next";
-import { getDashboardMetricsAction } from "@/server/domain/metrics/actions";
 import { loadAllPages } from "@/lib/actions/all-pages";
 import { AudienceSwitch, RequirePermission } from "@/components/layout/server-guards";
 import { AgreementsPanel } from "@/features/finance/components/agreements-table";
 import { CaseValueCheckPanel } from "@/features/finance/components/case-value-check-panel";
 import { ExpensesPanel } from "@/features/finance/components/expenses-panel";
 import { FeeModelsPanel } from "@/features/finance/components/fee-models-panel";
-import { FinanceOverviewTab } from "@/features/finance/components/finance-overview";
 import { FinanceWorkspace } from "@/features/finance/components/finance-workspace";
 import { ProcessFinanceTable } from "@/features/finance/components/process-finance-table";
-import { ReceiptStatementPanel } from "@/features/finance/components/receipt-statement-panel";
 import { ReceivablesPanel } from "@/features/finance/components/receivables-panel";
 import {
   agreementQueryFromSearchParams,
@@ -19,39 +16,39 @@ import {
   financeTabFromSearchParams,
   processFinanceQueryFromSearchParams,
   processFinanceQueryToInput,
-  receiptStatementQueryFromSearchParams,
-  receiptStatementQueryToInput,
   receivableQueryFromSearchParams,
   receivableQueryToInput,
   type FinanceTab,
 } from "@/features/finance/list-query";
-import { PortalFinance } from "@/features/partner-portal/components/portal-finance";
+import { PageContainer } from "@/components/layout/guards";
+import { PageHeader } from "@/components/ui/display";
+import { OWNER_OFFICE_NAME } from "@/lib/constants/office";
+import { FeeEntriesPanel, DEFAULT_FEE_FILTERS, feeListInput, type FeeListFilters } from "@/features/fees/components/fee-entries-panel";
+import { FeeOverview } from "@/features/fees/components/fee-overview";
+import { getFeeSummaryAction, listFeeEntriesAction } from "@/server/domain/fees/actions";
 import { getCaseCatalogAction } from "@/server/domain/cases/actions";
 import {
   exportAgreementsAction,
   exportExpensesAction,
   exportProcessFinanceAction,
-  exportReceiptStatementAction,
   exportReceivablesAction,
-  getExpenseSummaryAction,
-  getFinanceSummaryAction,
-  getMyPartnerFinanceAction,
-  getProcessFinanceTotalsAction,
-  getReceivableAgingAction,
   listAgreementRowsAction,
   listExpensesAction,
   listFeeModelsAction,
-  listPartnerAgreementSharesAction,
   listProcessFinanceAction,
-  listReceiptStatementAction,
   listReceivablesAction,
-  listTransfersAction,
 } from "@/server/domain/finance/actions";
 import { todaySaoPaulo } from "@/server/domain/finance/schemas";
 
 export const metadata: Metadata = { title: "Financeiro" };
 
 type Params = Record<string, string | string[] | undefined>;
+
+/** `?aguardando=1` (atalho dos indicadores) abre a lista já filtrada. */
+function feeFiltersFromSearchParams(params: Params): FeeListFilters {
+  const v = params.aguardando;
+  return { ...DEFAULT_FEE_FILTERS, awaitingMe: (Array.isArray(v) ? v[0] : v) === "1" };
+}
 
 /** Lê NO SERVIDOR só os dados da aba aberta (com os filtros da URL). */
 async function InternalTab({ tab, searchParams }: { tab: FinanceTab; searchParams: Params }) {
@@ -78,17 +75,9 @@ async function InternalTab({ tab, searchParams }: { tab: FinanceTab; searchParam
       return <ReceivablesPanel initialQuery={query} initialResult={await listReceivablesAction(receivableQueryToInput(query))} exportAction={exportReceivablesAction} />;
     }
     case "recebimentos": {
-      // Sem período na URL, o extrato abre no mês corrente (dia de São Paulo, o mesmo no servidor e na tela).
-      const today = todaySaoPaulo();
-      const query = receiptStatementQueryFromSearchParams(searchParams, today);
-      return (
-        <ReceiptStatementPanel
-          today={today}
-          initialQuery={query}
-          initialResult={await listReceiptStatementAction(receiptStatementQueryToInput(query))}
-          exportAction={exportReceiptStatementAction}
-        />
-      );
+      // 093: lançamentos de honorários (o extrato de parcelas antigo saiu da tela).
+      const filters = feeFiltersFromSearchParams(searchParams);
+      return <FeeEntriesPanel initial={await listFeeEntriesAction(feeListInput(filters))} initialFilters={filters} />;
     }
     case "despesas": {
       const query = expenseQueryFromSearchParams(searchParams);
@@ -109,11 +98,13 @@ async function InternalTab({ tab, searchParams }: { tab: FinanceTab; searchParam
       return <FeeModelsPanel models={models} areas={areas} />;
     }
     default: {
-      const [summary, totals, expenses, aging] = await Promise.all([getFinanceSummaryAction(), getProcessFinanceTotalsAction(), getExpenseSummaryAction(), getReceivableAgingAction()]);
+      // 093: a visão geral vem dos lançamentos de honorários.
+      const year = todaySaoPaulo().slice(0, 4);
+      const summary = await getFeeSummaryAction({ from: `${year}-01-01` });
       return (
         <div className="space-y-5">
-          <FinanceOverviewTab summary={summary} totals={totals} expenses={expenses} aging={aging} />
-          {/* Conferência do valor da causa (084): logo abaixo do "Valor total das ações". */}
+          <FeeOverview summary={summary} year={year} recebimentosHref="/financeiro?aba=recebimentos" />
+          {/* Conferência do valor da causa (084). */}
           <CaseValueCheckPanel />
         </div>
       );
@@ -131,15 +122,20 @@ async function Internal({ searchParams }: { searchParams: Params }) {
   );
 }
 
-/** Portal (só PARTNER_ADMIN): SÓ a participação do próprio escritório — o escritório vem da sessão. */
-async function Partner() {
-  const [summary, shares, transfers, metrics] = await Promise.all([
-    getMyPartnerFinanceAction(),
-    listPartnerAgreementSharesAction({ pageSize: 50 }),
-    listTransfersAction({ pageSize: 50 }),
-    getDashboardMetricsAction({ period: "365" }),
-  ]);
-  return <PortalFinance summary={summary} shares={shares} transfers={transfers} metrics={metrics} />;
+/** Portal (só PARTNER_ADMIN): os honorários dos processos do próprio escritório (093). O escritório vem da sessão. */
+async function Partner({ searchParams }: { searchParams: Params }) {
+  const year = todaySaoPaulo().slice(0, 4);
+  const filters = feeFiltersFromSearchParams(searchParams);
+  const [summary, list] = await Promise.all([getFeeSummaryAction({ from: `${year}-01-01` }), listFeeEntriesAction(feeListInput(filters))]);
+  return (
+    <PageContainer>
+      <PageHeader title="Financeiro" description={`Os honorários dos seus processos com a ${OWNER_OFFICE_NAME}: o que chegou para cada lado, os repasses e o que falta acertar.`} />
+      <div className="space-y-5">
+        <FeeOverview summary={summary} year={year} recebimentosHref="/financeiro" />
+        <FeeEntriesPanel initial={list} initialFilters={filters} />
+      </div>
+    </PageContainer>
+  );
 }
 
 export default async function FinancePage({ searchParams }: PageProps<"/financeiro">) {
@@ -153,7 +149,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/financei
       }
       partner={
         <RequirePermission permission="partnerPortal.finance.view">
-          <Partner />
+          <Partner searchParams={params} />
         </RequirePermission>
       }
     />

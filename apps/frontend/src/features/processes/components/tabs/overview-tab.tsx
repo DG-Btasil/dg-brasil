@@ -192,9 +192,9 @@ export function OverviewTab({
               <DefinitionGrid
                 columns={2}
                 items={[
-                  { label: "Honorários", value: p.feeAmount !== undefined ? <span className="tabular">{formatCurrency(p.feeAmount)}</span> : undefined },
+                  { label: "Contratual esperado (fixado)", value: p.feeAmount !== undefined ? <span className="tabular">{formatCurrency(p.feeAmount)}</span> : undefined },
                   {
-                    label: "Honorários de êxito",
+                    label: "Honorários contratuais",
                     value: p.feePercentage !== undefined ? <span className="tabular">{formatPercent(p.feePercentage)}</span> : undefined,
                   },
                 ]}
