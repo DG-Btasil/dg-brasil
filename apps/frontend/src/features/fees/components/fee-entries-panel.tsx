@@ -18,32 +18,9 @@ import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table";
 import { useDocumentActions } from "@/features/documents/use-document-actions";
 import { listFeeEntriesAction } from "@/server/domain/fees/actions";
 import type { FeeListDTO, FeeListItemDTO } from "@/server/domain/fees/dto";
-import { FEE_ENTRY_STATUSES, FEE_TYPES, type FeeEntryStatus, type FeeType } from "@/server/domain/fees/schemas";
+import { FEE_ENTRY_STATUSES, FEE_TYPES } from "@/server/domain/fees/schemas";
+import { DEFAULT_FEE_FILTERS, feeListInput, type FeeListFilters } from "../list-filters";
 import { FEE_STATUS_LABEL, FEE_STATUS_TONE, FEE_TYPE_LABEL, entryTitle, entryWho } from "../labels";
-
-export interface FeeListFilters {
-  awaitingMe: boolean;
-  status: FeeEntryStatus | "";
-  type: FeeType | "TRANSFER" | "";
-  search: string;
-  page: number;
-}
-
-export const DEFAULT_FEE_FILTERS: FeeListFilters = { awaitingMe: false, status: "", type: "", search: "", page: 1 };
-const PAGE_SIZE = 25;
-
-/** Filtros da tela → entrada da action (pura, testável). */
-export function feeListInput(f: FeeListFilters) {
-  return {
-    awaitingMe: f.awaitingMe || undefined,
-    status: f.status || undefined,
-    kind: f.type === "TRANSFER" ? "TRANSFER" : f.type ? "ENTRY" : undefined,
-    feeType: f.type && f.type !== "TRANSFER" ? f.type : undefined,
-    search: f.search.trim() || undefined,
-    page: f.page,
-    pageSize: PAGE_SIZE,
-  };
-}
 
 const STATUS_OPTIONS = FEE_ENTRY_STATUSES.map((s) => ({ value: s, label: FEE_STATUS_LABEL[s] }));
 const TYPE_OPTIONS = [...FEE_TYPES.map((t) => ({ value: t, label: FEE_TYPE_LABEL[t] })), { value: "TRANSFER", label: "Repasse" }];

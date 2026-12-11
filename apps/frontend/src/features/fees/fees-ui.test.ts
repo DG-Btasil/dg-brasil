@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { notificationTarget } from "@/features/notifications/presentation";
 import { visibleCategories } from "@/features/notifications/categories";
 import { balanceText, entryPermissions, entryTitle, entryWho } from "./labels";
-import { DEFAULT_FEE_FILTERS, feeListInput } from "./components/fee-entries-panel";
+import { DEFAULT_FEE_FILTERS, feeListInput } from "./list-filters";
 
 vi.mock("server-only", () => ({}));
 

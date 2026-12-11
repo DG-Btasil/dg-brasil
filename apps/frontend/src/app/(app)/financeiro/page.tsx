@@ -23,7 +23,8 @@ import {
 import { PageContainer } from "@/components/layout/guards";
 import { PageHeader } from "@/components/ui/display";
 import { OWNER_OFFICE_NAME } from "@/lib/constants/office";
-import { FeeEntriesPanel, DEFAULT_FEE_FILTERS, feeListInput, type FeeListFilters } from "@/features/fees/components/fee-entries-panel";
+import { FeeEntriesPanel } from "@/features/fees/components/fee-entries-panel";
+import { DEFAULT_FEE_FILTERS, feeListInput, type FeeListFilters } from "@/features/fees/list-filters";
 import { FeeOverview } from "@/features/fees/components/fee-overview";
 import { getFeeSummaryAction, listFeeEntriesAction } from "@/server/domain/fees/actions";
 import { getCaseCatalogAction } from "@/server/domain/cases/actions";
