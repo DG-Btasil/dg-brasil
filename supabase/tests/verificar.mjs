@@ -5335,13 +5335,16 @@ await deve('visão por processo: valor da causa, honorários (escritório × par
   const parceiroRecebido = Math.round(6000 * ids.cpa046.partner) / 100
   igual([n(v.case_value), n(v.fee_amount), n(v.fee_percentage)], [50000, 10000, 30], 'valor e honorários')
   igual([n(v.fee_partner_share), n(v.fee_owner_share)], [10000 * ids.cpa046.partner / 100, 10000 * ids.cpa046.owner / 100], 'divisão dos honorários')
-  igual([n(v.contracted), n(v.received), n(v.open_balance), n(v.overdue)], [10000, 6000, 4000, 4000], 'contrato')
-  igual([n(v.received_partner_share), n(v.received_owner_share)], [parceiroRecebido, 6000 - parceiroRecebido], 'recebido dividido')
+  // 093: o dinheiro do processo vem dos lançamentos de honorários (o contrato antigo não entra):
+  // esperado = honorários 10.000 + sucumbência 10% de 50.000; nada lançado.
+  void parceiroRecebido
+  igual([n(v.contracted), n(v.received), n(v.open_balance), n(v.overdue)], [15000, 0, 15000, 0], 'esperado × recebido')
+  igual([n(v.received_partner_share), n(v.received_owner_share)], [0, 0], 'recebido dividido')
   igual([n(v.expenses_total), n(v.expenses_paid), n(v.expenses_open), n(v.expenses_reimbursable), v.expense_count], [800, 300, 500, 300, 2], 'despesas (cancelada fora)')
-  igual(n(v.net_result), 6000 - parceiroRecebido - 300, 'resultado = recebido do escritório − despesas pagas')
+  igual(n(v.net_result), -300, 'resultado = recebido do escritório − despesas pagas')
   igual(v.display_title, 'Caso 046', 'processo sem nome usa o do caso')
   const b = await como(ids.barbara, async (tx) => um(tx, `select display_title, contracted::text c from process_finance_overview where legal_process_id = $1`, [ids.proc046b]))
-  igual([b.display_title, b.c], ['Processo B 046', '0.00'], 'processo B')
+  igual([b.display_title, b.c], ['Processo B 046', '3200.00'], 'processo B (093: esperado = 30% + 10% de 8.000)')
 })
 await deve('visão por processo para LAWYER: dinheiro vazio (RLS das tabelas de origem)', async () => {
   const v = await como(ids.lucas, async (tx) => um(tx, `select contracted::text c, received::text r, expenses_total::text e from process_finance_overview where legal_process_id = $1`, [ids.proc046a]))
@@ -7984,8 +7987,8 @@ await deve('reaberto: o estorno entra, a parcela volta a ter saldo e o contrato 
 await deve('…recebe de novo e conclui: nada fica em aberto no processo', async () => {
   await lancar064(f064.p, 'RECEIPT', 300)
   await situacao064(f064.fa, 'COMPLETED')
-  const v = await como(ids.barbara, (tx) => um(tx, `select open_balance::text o, overdue::text a, received::text r from process_finance_overview where legal_process_id = $1`, [f064.proc]))
-  igual([v.o, v.a, v.r], ['0.00', '0.00', '800.00'], 'visão do processo')
+  // 093: a visão por processo soma os lançamentos de honorários; aqui confere-se a parcela.
+  igual(await saldo064(f064.p), ['PAID', '800.00', '0.00'], 'parcela quitada')
 })
 await deve('segunda reabertura (mesmo motivo): estorna tudo, cancela a parcela e conclui; duas reaberturas na auditoria', async () => {
   await reabrir064(f064.fa, 'Pix devolvido pelo banco do cliente')
@@ -8203,10 +8206,9 @@ await deve('listas e totais para LAWYER e parceiro: nada (RLS das tabelas de ori
 })
 
 // ── 6. Totais da visão geral somados no banco, na mesma conta do Financeiro por processo ──
-await deve('finance_summary: os totais são os MESMOS de process_finance_totals; o que fica fora vem separado e fecha com o livro', async () => {
+await deve('finance_summary: o que fica fora vem separado e fecha com o livro (093: a visão por processo soma os lançamentos)', async () => {
   const s = await como(ids.barbara, async (tx) => (await um(tx, `select public.finance_summary() r`)).r)
-  const t = await como(ids.barbara, (tx) => um(tx, `select contracted_total::float8 c, received_total::float8 r, open_total::float8 o, overdue_total::float8 a from process_finance_totals`))
-  igual([s.totals.contracted, s.totals.received, s.totals.outstanding, s.totals.overdue], [t.c, t.r, t.o, t.a], 'mesma conta dos totais por processo')
+  // 093: process_finance_totals passou a somar os lançamentos de honorários; o resumo dos contratos fecha com o livro.
   const livro = await um(db, `select coalesce(sum(received_amount), 0)::float8 r, coalesce(sum(balance) filter (where status in ('PENDING', 'PARTIAL', 'OVERDUE')), 0)::float8 o,
       count(*) filter (where status in ('PENDING', 'PARTIAL', 'OVERDUE'))::int n from payment_balances`)
   const cent = (v) => Math.round(v * 100)
@@ -11399,6 +11401,190 @@ await deve('o parceiro preenche o CPF na pendência; ele sai da lista do que fal
   await como(ids.almeidaAdm, (tx) => tx.query(`select public.partner_complete_client($1, $2)`, [g091.req, JSON.stringify({ document: '99909100006' })]))
   igual((await um(db, `select cpf from clients where id = $1`, [g091.c.cli])).cpf, '99909100005', 'não troca')
 })
+
+// ═════════════════════════════ honorários do processo [093] ═════════════
+
+secao('Honorários do processo: extrato, confirmação da outra parte, acerto, divisão e finalização com a confirmação de arquivamento [093]')
+const h093 = {}
+const DATA093 = '2025-06-01'
+const fees093 = async (uid, proc = h093.proc) => (await como(uid, (tx) => um(tx, `select public.get_process_fees($1) r`, [proc]))).r
+const lancar093 = (uid, dados, proc = h093.proc, chave = null) => como(uid, async (tx) =>
+  (await um(tx, `select public.create_process_fee_entry($1, $2, $3) r`, [proc, JSON.stringify({ occurred_on: DATA093, ...dados }), chave])).r)
+const decidir093 = (uid, id, ok, motivo = null) => como(uid, (tx) => tx.query(`select public.decide_process_fee_entry($1, $2, $3)`, [id, ok, motivo]))
+const finalizar093 = async (uid, confirmar = false, proc = h093.proc) => (await como(uid, (tx) => um(tx, `select public.finalize_process_fees($1, $2) r`, [proc, confirmar]))).r
+const avisos093 = async (uid, tipo) => (await um(db, `select count(*)::int n from notifications where user_id = $1 and type = $2 and legal_process_id = $3`, [uid, tipo, h093.proc])).n
+async function doc093(categoria, visib = 'PARTNER_VISIBLE', proc = h093.proc, comArquivo = true) {
+  const p = await um(db, `select p.legal_case_id, c.client_id from legal_processes p join legal_cases c on c.id = p.legal_case_id where p.id = $1`, [proc])
+  const doc = randomUUID(), v = randomUUID()
+  await db.query(`insert into documents (id, client_id, category, title, visibility) values ($1, $2, $3, $4, $5)`, [doc, p.client_id, categoria, `${categoria} 093`, visib])
+  await db.query(`insert into process_documents (legal_process_id, document_id) values ($1, $2)`, [proc, doc])
+  await db.query(`insert into case_documents (legal_case_id, document_id) values ($1, $2)`, [p.legal_case_id, doc])
+  if (comArquivo) await db.query(`insert into document_versions (id, document_id, storage_object_name, source) values ($1, $2, $3, 'UPLOAD')`, [v, doc, `clients/${p.client_id}/documents/${doc}/${v}/arquivo.pdf`])
+  return doc
+}
+
+await deve('cenário: caso do parceiro Almeida aceito (50/50), processo em execução com valor da causa de R$ 10.000', async () => {
+  h093.cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '99909300001', $1) returning id`, [ids.almeida])).id
+  await db.query(`insert into individual_client_details (client_id, full_name) values ($1, 'Cliente Honorários 093')`, [h093.cli])
+  await db.query(`insert into client_organization_relationships (client_id, organization_id) values ($1, $2)`, [h093.cli, ids.almeida])
+  h093.caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, partner_organization_id, origin_organization_id, created_by_organization_id)
+    values ($1, $2, 'Caso 093', 'SUBMITTED', $3, $3, $3) returning id`, [h093.cli, ids.banking, ids.almeida])).id
+  await como(ids.lucas, (tx) => tx.query(`update legal_cases set status = 'ACCEPTED', assigned_lawyer_id = $2 where id = $1`, [h093.caso, ids.lucas]))
+  h093.proc = (await um(db, `insert into legal_processes (legal_case_id, cnj_number, title, status, case_value) values ($1, $2, 'Cliente x Banco 093', 'ENFORCEMENT', 10000) returning id`,
+    [h093.caso, cnj(930001)])).id
+  const f = await fees093(ids.barbara)
+  igual([f.viewer_side, f.partnership.partner_percentage, f.terms.contractual_percentage, f.terms.contractual_expected, f.terms.succumbency_expected],
+    ['OWNER', 50, 30, 3000, 1000], 'esperado sobre o valor da causa (30% e 10%)')
+})
+await deve('o administrador do parceiro vê o extrato do processo dele', async () => {
+  igual((await fees093(ids.almeidaAdm)).viewer_side, 'PARTNER', 'lado')
+})
+await deveFalhar('usuário comum do parceiro não vê', () => fees093(ids.almeidaUsr), /Processo não encontrado/)
+await deveFalhar('outro parceiro não vê', () => fees093(ids.ferreiraAdm), /Processo não encontrado/)
+await deveFalhar('advogado do escritório (não ADMIN) não vê', () => fees093(ids.lucas), /Processo não encontrado/)
+await deveFalhar('ninguém grava direto na tabela (só pelas funções)', () =>
+  como(ids.barbara, (tx) => tx.query(`insert into process_fee_entries (legal_process_id, legal_case_id, kind, fee_type, side, amount, occurred_on)
+    values ($1, $2, 'ENTRY', 'CONTRACTUAL', 'OWNER', 1, current_date)`, [h093.proc, h093.caso])), /permission denied/)
+
+await deve('valor final do acordo (R$ 20.000) muda o esperado; o % é editável', async () => {
+  await como(ids.barbara, (tx) => tx.query(`select public.save_process_fee_terms($1, $2, $3)`, [h093.proc, 20000, null]))
+  const f = await fees093(ids.almeidaAdm)
+  igual([f.terms.base_value, f.terms.contractual_expected, f.terms.succumbency_expected], [20000, 6000, 2000], 'sobre o valor final')
+})
+await deveFalhar('parceiro não altera os valores', () =>
+  como(ids.almeidaAdm, (tx) => tx.query(`select public.save_process_fee_terms($1, $2, $3)`, [h093.proc, 1, 30])), /Somente o administrador do escritório/)
+
+await deve('escritório lança o contratual de R$ 6.000 com comprovante: aguarda o parceiro, que é avisado', async () => {
+  const comp = await doc093('FEE_RECEIPT')
+  h093.contr = await lancar093(ids.barbara, { kind: 'ENTRY', fee_type: 'CONTRACTUAL', amount: '6000', proof_document_id: comp, notes: 'Alvará' })
+  const f = await fees093(ids.barbara)
+  igual([f.entries[0].status, f.entries[0].side, f.entries[0].proof_title, f.totals.balance], ['PENDING', 'OWNER', 'FEE_RECEIPT 093', 3000], 'pendente; o escritório deve a metade')
+  igual(await avisos093(ids.almeidaAdm, 'FEE_ENTRY_PENDING'), 1, 'aviso ao parceiro')
+})
+await deve('reenvio com a mesma chave devolve o mesmo lançamento', async () => {
+  const k = randomUUID()
+  const a = await lancar093(ids.barbara, { kind: 'ENTRY', fee_type: 'OTHER', amount: '10' }, h093.proc, k)
+  const b = await lancar093(ids.barbara, { kind: 'ENTRY', fee_type: 'OTHER', amount: '10' }, h093.proc, k)
+  igual(a, b, 'mesmo id')
+  h093.outro = a
+})
+await deveFalhar('comprovante interno (não compartilhado) é recusado', async () => {
+  const interno = await doc093('FEE_RECEIPT', 'INTERNAL')
+  await lancar093(ids.barbara, { kind: 'ENTRY', fee_type: 'SUCCUMBENCY', amount: '1', proof_document_id: interno })
+}, /compartilhado com o parceiro/)
+await deveFalhar('valor zero', () => lancar093(ids.barbara, { kind: 'ENTRY', fee_type: 'SUCCUMBENCY', amount: '0' }), /maior que zero/)
+await deveFalhar('data no futuro', () => lancar093(ids.barbara, { kind: 'ENTRY', fee_type: 'SUCCUMBENCY', amount: '5', occurred_on: '2099-01-01' }), /futuro/)
+await deveFalhar('quem lançou não confirma o próprio lançamento', () => decidir093(ids.barbara, h093.contr, true), /Quem confirma é a outra parte/)
+await deveFalhar('contestar exige motivo', () => decidir093(ids.almeidaAdm, h093.contr, false), /motivo da contestação/)
+await deve('o parceiro confirma; o escritório é avisado', async () => {
+  await decidir093(ids.almeidaAdm, h093.contr, true)
+  igual((await fees093(ids.barbara)).entries.find((e) => e.id === h093.contr).status, 'CONFIRMED', 'confirmado')
+  igual(await avisos093(ids.barbara, 'FEE_ENTRY_CONFIRMED'), 1, 'aviso ao escritório')
+})
+await deveFalhar('confirmado não muda (cancele e lance de novo)', () =>
+  como(ids.barbara, (tx) => tx.query(`select public.update_process_fee_entry($1, $2)`, [h093.contr, JSON.stringify({ kind: 'ENTRY', fee_type: 'CONTRACTUAL', amount: '1', occurred_on: DATA093 })])), /não muda/)
+await deve('o "outro" de R$ 10 é cancelado por quem lançou (com motivo) e sai do acerto', async () => {
+  await como(ids.barbara, (tx) => tx.query(`select public.cancel_process_fee_entry($1, $2)`, [h093.outro, 'Lançado por engano']))
+  const f = await fees093(ids.barbara)
+  igual([f.entries.find((e) => e.id === h093.outro).status, f.totals.other], ['CANCELLED', 0], 'cancelado')
+})
+
+await deve('o parceiro lança a sucumbência que recebeu (R$ 2.000); o escritório contesta com motivo', async () => {
+  h093.suc = await lancar093(ids.almeidaAdm, { kind: 'ENTRY', fee_type: 'SUCCUMBENCY', amount: '2500' })
+  await decidir093(ids.barbara, h093.suc, false, 'O alvará foi de R$ 2.000')
+  const f = await fees093(ids.almeidaAdm)
+  igual([f.entries.find((e) => e.id === h093.suc).status, f.entries.find((e) => e.id === h093.suc).contest_reason], ['CONTESTED', 'O alvará foi de R$ 2.000'], 'contestado')
+  igual(await avisos093(ids.almeidaAdm, 'FEE_ENTRY_CONTESTED'), 1, 'aviso ao parceiro')
+})
+await deveFalhar('o escritório não corrige o lançamento do parceiro', () =>
+  como(ids.barbara, (tx) => tx.query(`select public.update_process_fee_entry($1, $2)`, [h093.suc, JSON.stringify({ kind: 'ENTRY', fee_type: 'SUCCUMBENCY', amount: '2000', occurred_on: DATA093 })])), /Só quem lançou corrige/)
+await deve('o parceiro corrige: volta a aguardar; o escritório confirma; cada lado já tem R$ 4.000 de direito', async () => {
+  await como(ids.almeidaAdm, (tx) => tx.query(`select public.update_process_fee_entry($1, $2)`, [h093.suc, JSON.stringify({ kind: 'ENTRY', fee_type: 'SUCCUMBENCY', amount: '2000', occurred_on: DATA093 })]))
+  igual((await fees093(ids.barbara)).entries.find((e) => e.id === h093.suc).status, 'PENDING', 'aguardando de novo')
+  await decidir093(ids.barbara, h093.suc, true)
+  const t = (await fees093(ids.barbara)).totals
+  // Escritório tem 6.000, parceiro 2.000; direito de cada um: 4.000.
+  igual([t.split_total, t.owner_due, t.owner_holds, t.partner_holds, t.balance], [8000, 4000, 6000, 2000, 2000], 'acerto: o escritório deve R$ 2.000')
+})
+
+await deveFalhar('finalizar sem a confirmação de arquivamento', () => finalizar093(ids.barbara), /confirmação de arquivamento/)
+await deve('documento de arquivamento sem arquivo enviado não conta', async () => {
+  await doc093('ARCHIVE_CONFIRMATION', 'PARTNER_VISIBLE', h093.proc, false)
+  igual((await fees093(ids.barbara)).archive_confirmation, null, 'sem arquivo')
+})
+await deve('o parceiro anexa a confirmação de arquivamento (aparece para os dois)', async () => {
+  await doc093('ARCHIVE_CONFIRMATION')
+  igual((await fees093(ids.almeidaAdm)).archive_confirmation.title, 'ARCHIVE_CONFIRMATION 093', 'anexada')
+})
+await deveFalhar('parceiro não finaliza', () => finalizar093(ids.almeidaAdm), /Somente o administrador do escritório/)
+await deve('com o acerto em aberto e sem repasse, finalizar só devolve os avisos', async () => {
+  const r = await finalizar093(ids.barbara)
+  igual(r.finalized, false, 'não finalizou')
+  igual(r.warnings.length, 2, 'acerto + sem repasse')
+  igual(r.warnings[0].includes('R$ 2.000,00 ao parceiro'), true, 'valor do acerto em reais')
+})
+await deve('repasse do escritório (R$ 2.000) aguardando bloqueia a finalização', async () => {
+  h093.rep = await lancar093(ids.barbara, { kind: 'TRANSFER', amount: '2000' })
+})
+await deveFalhar('…bloqueado', () => finalizar093(ids.barbara, true), /aguardando confirmação ou contestados/)
+await deve('o parceiro confirma o repasse: acerto zerado e o processo finaliza sem avisos (vai para Recebido)', async () => {
+  await decidir093(ids.almeidaAdm, h093.rep, true)
+  igual((await fees093(ids.barbara)).totals.balance, 0, 'zerado')
+  const r = await finalizar093(ids.barbara)
+  igual([r.finalized, r.warnings], [true, []], 'finalizado')
+  igual((await um(db, `select status from legal_processes where id = $1`, [h093.proc])).status, 'RECEIVED', 'Recebido')
+  igual(await avisos093(ids.almeidaAdm, 'PROCESS_FEES_FINALIZED'), 1, 'parceiro avisado')
+})
+await deveFalhar('finalizado não recebe lançamento', () => lancar093(ids.almeidaAdm, { kind: 'ENTRY', fee_type: 'OTHER', amount: '5' }), /Processo finalizado/)
+await deveFalhar('reabrir exige motivo', () => como(ids.barbara, (tx) => tx.query(`select public.reopen_process_fees($1, $2)`, [h093.proc, ' '])), /motivo da reabertura/)
+await deve('o ADMIN reabre: o processo volta ao status de antes (Execução)', async () => {
+  await como(ids.barbara, (tx) => tx.query(`select public.reopen_process_fees($1, $2)`, [h093.proc, 'Chegou mais uma parcela']))
+  igual([(await um(db, `select status from legal_processes where id = $1`, [h093.proc])).status, (await fees093(ids.barbara)).finalized], ['ENFORCEMENT', null], 'reaberto')
+})
+
+await deveFalhar('o parceiro não muda a divisão', () =>
+  como(ids.almeidaAdm, (tx) => tx.query(`select public.set_process_fee_split($1, $2, $3)`, [h093.proc, 60, 'x'])), /Somente o escritório principal/)
+await deveFalhar('mudar a divisão exige motivo', () =>
+  como(ids.barbara, (tx) => tx.query(`select public.set_process_fee_split($1, $2, $3)`, [h093.proc, 60, ''])), /motivo da mudança/)
+await deve('o escritório muda a divisão para 60/40 (parceiro 60): o acerto é recalculado e o parceiro é avisado', async () => {
+  await como(ids.barbara, (tx) => tx.query(`select public.set_process_fee_split($1, $2, $3)`, [h093.proc, 60, 'Parceiro fez a audiência']))
+  const f = await fees093(ids.almeidaAdm)
+  // Entradas 8.000: escritório tem direito a 3.200 e tem 4.000 (6.000 − 2.000 repassados).
+  igual([f.partnership.partner_percentage, f.totals.owner_due, f.totals.balance], [60, 3200, 800], '60/40')
+  igual(await avisos093(ids.almeidaAdm, 'FEE_SPLIT_CHANGED'), 1, 'aviso')
+})
+
+await deve('listas: o parceiro vê só os dele, "aguardando minha confirmação" filtra, o outro parceiro não vê nada', async () => {
+  const pend = await lancar093(ids.barbara, { kind: 'TRANSFER', amount: '800' })
+  const lista = async (uid, f = {}) => (await como(uid, (tx) => um(tx, `select public.list_process_fee_entries($1, 50, 0) r`, [JSON.stringify(f)]))).r
+  const p = await lista(ids.almeidaAdm, { awaiting_me: true })
+  igual([p.viewer_side, p.items.map((i) => i.id)], ['PARTNER', [pend]], 'aguardando o parceiro')
+  igual((await lista(ids.almeidaAdm, { process_id: h093.proc })).total, 5, 'todos do processo (com o cancelado)')
+  igual((await lista(ids.ferreiraAdm)).total, 0, 'outro parceiro')
+  igual((await lista(ids.barbara, { search: 'Honorários 093', status: 'CANCELLED' })).total, 1, 'busca pelo cliente')
+  await deveFalhar('…usuário comum do parceiro não lista', () => lista(ids.almeidaUsr), /Somente administradores/)
+  await decidir093(ids.almeidaAdm, pend, true)
+})
+await deve('resumo do parceiro: recebido no período e a parte dele pela divisão atual', async () => {
+  const s = (await como(ids.almeidaAdm, (tx) => um(tx, `select public.fee_summary($1, $2) r`, ['2025-01-01', '2025-12-31']))).r
+  igual([s.viewer_side, Number(s.received), Number(s.contractual), Number(s.succumbency), Number(s.my_share), Number(s.owed_to_me)], ['PARTNER', 8000, 6000, 2000, 4800, 0], 'resumo')
+})
+await deve('Financeiro por processo (view) soma os lançamentos confirmados', async () => {
+  const v = await como(ids.barbara, (tx) => um(tx, `select contracted::text c, received::text r, open_balance::text o, overdue::text d, agreement_count n from process_finance_overview where legal_process_id = $1`, [h093.proc]))
+  igual([v.c, v.r, v.o, v.d, v.n], ['8000.00', '8000.00', '0.00', '0.00', 4], 'esperado 6.000 + 2.000; recebido 8.000')
+})
+
+await deve('processo sem parceria: lançamento já nasce confirmado e não há repasse', async () => {
+  const caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id)
+    values ($1, $2, 'Caso próprio 093', 'SUBMITTED', $3, $3) returning id`, [h093.cli, ids.banking, ids.owner])).id
+  await como(ids.lucas, (tx) => tx.query(`update legal_cases set status = 'ACCEPTED', assigned_lawyer_id = $2 where id = $1`, [caso, ids.lucas]))
+  h093.proprio = (await um(db, `insert into legal_processes (legal_case_id, cnj_number, title, status) values ($1, $2, 'Próprio 093', 'ACTIVE') returning id`, [caso, cnj(930002)])).id
+  await lancar093(ids.barbara, { kind: 'ENTRY', fee_type: 'CONTRACTUAL', amount: '300' }, h093.proprio)
+  const f = await fees093(ids.barbara, h093.proprio)
+  igual([f.partnership, f.entries[0].status, f.terms.contractual_expected], [null, 'CONFIRMED', null], 'sem parceria, sem valor da causa')
+})
+await deveFalhar('…repasse é recusado', () => lancar093(ids.barbara, { kind: 'TRANSFER', amount: '1' }, h093.proprio), /sem parceria não tem repasse/)
+await deveFalhar('…e o parceiro não vê o processo do escritório', () => fees093(ids.almeidaAdm, h093.proprio), /Processo não encontrado/)
 
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
