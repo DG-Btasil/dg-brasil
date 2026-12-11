@@ -15,11 +15,22 @@ export function isKnownType(type: string): type is NotificationType {
   return type in NOTIFICATION_TYPE_LABEL;
 }
 
+const FEE_TYPES = new Set([
+  "FEE_ENTRY_PENDING",
+  "FEE_ENTRY_CONFIRMED",
+  "FEE_ENTRY_CONTESTED",
+  "FEE_ENTRY_CANCELLED",
+  "FEE_SPLIT_CHANGED",
+  "PROCESS_FEES_FINALIZED",
+]);
+
 /** Para onde a notificação leva (o mais específico primeiro). Sem referência: nenhum link. */
 export function notificationTarget(
-  n: Pick<NotificationDTO, "legalCaseId" | "processId" | "partnerRequestId" | "relatedType" | "relatedId">,
+  n: Pick<NotificationDTO, "legalCaseId" | "processId" | "partnerRequestId" | "relatedType" | "relatedId"> & { type?: string },
   audience: "INTERNAL" | "PARTNER",
 ): { href: string; label: string } | undefined {
+  // Lançamentos de honorários (093): a aba Financeiro do processo, dos dois lados.
+  if (n.type && FEE_TYPES.has(n.type) && n.processId) return { href: `/processos/${n.processId}?aba=financeiro`, label: "Ver honorários" };
   // Destino específico (037). O parceiro só recebe tipos que ele pode abrir.
   if (n.relatedType && n.relatedId) {
     if (n.relatedType === "review" && audience === "INTERNAL") return { href: `/revisoes/${n.relatedId}`, label: "Abrir revisão" };

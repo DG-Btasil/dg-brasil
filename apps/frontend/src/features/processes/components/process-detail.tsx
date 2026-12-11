@@ -22,6 +22,7 @@ import { Panel, PanelHeader } from "@/components/ui/panel";
 import { ProcessFinancePanel } from "@/features/finance/components/process-finance-panel";
 import { ReviewTable } from "@/features/reviews/components/review-table";
 import type { ProcessFinanceDetailDTO } from "@/server/domain/finance/dto";
+import type { ProcessFeesDTO } from "@/server/domain/fees/dto";
 import type { ReviewListItem } from "@/server/domain/reviews/dto";
 import type { ProcessEventDTO, ProcessInternalDTO, ProcessPartyDTO } from "@/server/domain/processes/dto";
 import { useCan } from "@/features/auth/hooks";
@@ -56,6 +57,7 @@ export function ProcessDetail({
   documents,
   reviews,
   agreements,
+  fees,
   tasks,
 }: {
   process: ProcessInternalDTO;
@@ -69,6 +71,8 @@ export function ProcessDetail({
   reviews?: ActionResult<Page<ReviewListItem>>;
   /** Só ADMIN (finance.view): contratos do CASO do processo. */
   agreements?: ActionResult<ProcessFinanceDetailDTO>;
+  /** Honorários do processo (093): ADMIN. */
+  fees?: ActionResult<ProcessFeesDTO>;
 }) {
   const responsible = useDirectoryUser(process.responsibleUserId);
   const can = useCan();
@@ -184,8 +188,8 @@ export function ProcessDetail({
             )}
           </Panel>
         )}
-        {/* Roadmap 2.0: o financeiro é do PROCESSO (valor da causa, honorários, divisão, contrato, recebimentos e despesas). */}
-        {active === "financeiro" && agreements && <ProcessFinancePanel processId={process.id} initial={agreements} />}
+        {/* O financeiro é do PROCESSO: honorários lançados (093) e despesas. */}
+        {active === "financeiro" && agreements && <ProcessFinancePanel processId={process.id} initial={agreements} fees={fees} />}
       </TabPanel>
 
       {dialog?.kind === "delete" && <DeleteProcessDialog process={process} openDeadlines={openDeadlines.length} onClose={close} />}

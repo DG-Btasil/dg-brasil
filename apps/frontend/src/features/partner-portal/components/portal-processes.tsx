@@ -38,6 +38,8 @@ import { RequestsPanel } from "@/features/partner-requests/components/requests-p
 import { CnjText } from "@/features/processes/components/cnj-text";
 import { ProcessListTable } from "@/features/processes/components/process-list-table";
 import { EventsTab } from "@/features/processes/components/tabs/events-tab";
+import { ProcessFeesPanel } from "@/features/fees/components/process-fees-panel";
+import type { ProcessFeesDTO } from "@/server/domain/fees/dto";
 import { portalProcessInput, type PortalListQuery } from "../list-query";
 import { partnerProcessInput, type PartnerProcessValues } from "../server-input";
 import { PortalServerList } from "./portal-list";
@@ -74,7 +76,7 @@ export function PortalProcessList({ insights, initialQuery, initialResult }: {
 
 /* ------------------------------------------------------------------ */
 
-const TAB_KEYS = ["visao-geral", "movimentacoes", "documentos", "pendencias"] as const;
+const TAB_KEYS = ["visao-geral", "movimentacoes", "documentos", "pendencias", "financeiro"] as const;
 type TabKey = (typeof TAB_KEYS)[number];
 
 /**
@@ -87,24 +89,36 @@ export function PortalProcessDetail({
   events,
   documents,
   requests,
+  fees,
 }: {
   process: ProcessPartnerDTO;
   events: ActionResult<Page<ProcessEventDTO>>;
   documents: ActionResult<Page<DocumentListItem>>;
   requests: ActionResult<Page<PartnerRequestListItem>>;
+  /** Honorários do processo (093): só o administrador do parceiro. */
+  fees?: ActionResult<ProcessFeesDTO>;
 }) {
   const [tab, setTab] = useUrlTab<TabKey>(TAB_KEYS, "visao-geral");
   const showCaseValue = usePermission("processes.caseValue.view");
   const open = requests.ok ? requests.data.items.filter((r) => r.status === "OPEN").length : 0;
-  // O financeiro pertence ao caso: fica na página do caso.
+  // Financeiro (093): os honorários do processo, só para o administrador do parceiro.
   const tabs = useMemo<TabItem<TabKey>[]>(
     () => [
       { key: "visao-geral", label: "Visão geral" },
       { key: "movimentacoes", label: "Andamentos" },
       { key: "documentos", label: "Documentos" },
       { key: "pendencias", label: "Pendências do caso", count: open, attention: open > 0 },
+      ...(fees
+        ? [
+            {
+              key: "financeiro" as const,
+              label: "Financeiro",
+              attention: fees.ok && fees.data.entries.some((e) => e.status === "PENDING" && e.side !== fees.data.viewerSide),
+            },
+          ]
+        : []),
     ],
-    [open],
+    [open, fees],
   );
 
   return (
@@ -173,6 +187,7 @@ export function PortalProcessDetail({
             description="Documentos enviados não podem ser editados nem apagados. Para corrigir, envie uma nova versão."
           />
         )}
+        {tab === "financeiro" && fees && <ProcessFeesPanel initial={fees} />}
         {tab === "pendencias" && (
           <RequestsPanel scope={{ legalCaseId: process.legalCaseId }} initial={requests} title="Pendências do caso" description={`Solicitações da ${OWNER_OFFICE_NAME} sobre o caso deste processo.`} showCase={false} />
         )}

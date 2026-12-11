@@ -14,7 +14,7 @@ export const CATEGORY_INFO: Record<NotificationCategory, { label: string; descri
   REVIEWS: { label: "Revisões", description: "Revisão atribuída a você e decisão sobre o que você enviou." },
   PARTNER_REQUESTS: { label: "Solicitações", description: "Solicitação nova e respostas na conversa." },
   ANALYSES: { label: "Análises", description: "Análise enviada ao agente, aguardando revisão, concluída ou com falha." },
-  FINANCE: { label: "Financeiro", description: "Repasse registrado e repasse pago." },
+  FINANCE: { label: "Financeiro", description: "Lançamentos de honorários a confirmar, confirmados, contestados ou cancelados, mudança na divisão e processo finalizado." },
   JUDICIAL: { label: "Publicações e andamentos", description: "Publicação do DJEN, publicação cancelada e andamento novo nos processos acompanhados; falha na busca (administradores)." },
   SECURITY: { label: "Segurança da conta", description: "Redefinição do autenticador e mudança do seu perfil de acesso. Sempre ativo." },
 };
@@ -32,7 +32,7 @@ export function visibleCategories(surface: "INTERNAL" | "PARTNER", can: (p: Perm
       case "ANALYSES":
         return surface === "INTERNAL" && can("analyses.start");
       case "FINANCE":
-        return surface === "PARTNER" && can("partnerPortal.finance.view");
+        return surface === "PARTNER" ? can("partnerPortal.finance.view") : can("finance.manage");
       default:
         return true;
     }

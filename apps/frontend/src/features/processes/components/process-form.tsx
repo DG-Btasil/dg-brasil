@@ -123,10 +123,10 @@ function ProcessFieldSections({ cnjHint }: { cnjHint: boolean }) {
         <Field label="Valor da causa" requirement="optional" hint="Dado jurídico da demanda — não se confunde com honorários." error={errors.caseValue?.message}>
           {(a) => <Input {...a} {...register("caseValue")} inputMode="decimal" placeholder="R$ 0,00" className="tabular" />}
         </Field>
-        <Field label="Honorários (R$)" requirement="optional" hint="Valor contratado ou esperado neste processo. Interno: o parceiro não vê." error={errors.feeAmount?.message}>
+        <Field label="Honorário contratual esperado (R$)" requirement="optional" hint="Em branco, é calculado pelo percentual sobre o valor final (ou da causa). Interno: o parceiro não vê." error={errors.feeAmount?.message}>
           {(a) => <Input {...a} {...register("feeAmount")} inputMode="decimal" placeholder="R$ 0,00" className="tabular" />}
         </Field>
-        <Field label="Honorários de êxito (%)" requirement="optional" hint="Percentual sobre o proveito, de 0 a 100. Interno." error={errors.feePercentage?.message}>
+        <Field label="Honorários contratuais (%)" requirement="optional" hint="Em branco, vale o padrão de 30%. A sucumbência é sempre 10%. Interno." error={errors.feePercentage?.message}>
           {(a) => <Input {...a} {...register("feePercentage")} inputMode="decimal" placeholder="Ex.: 30" className="tabular" />}
         </Field>
       </FormSection>
