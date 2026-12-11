@@ -102,3 +102,33 @@ export interface FinalizeResultDTO {
   finalized: boolean;
   warnings: string[];
 }
+
+/** Uma linha do painel por parceiro (094). `partnerOrganizationId` ausente: processos sem parceiro. */
+export interface FeeDashboardPartnerDTO {
+  partnerOrganizationId?: string;
+  name?: string;
+  processCount: number;
+  caseValueTotal: number;
+  expectedTotal: number;
+  receivedTotal: number;
+}
+
+/** Painel do Financeiro do escritório (094): somado no banco, só ADMIN. */
+export interface FeeDashboardDTO {
+  processCount: number;
+  caseValueCount: number;
+  caseValueTotal: number;
+  contractualExpected: number;
+  succumbencyExpected: number;
+  expectedTotal: number;
+  expectedOwner: number;
+  expectedPartner: number;
+  receivedTotal: number;
+  receivedOwner: number;
+  receivedPartner: number;
+  openTotal: number;
+  processesWithEntries: number;
+  byPartner: FeeDashboardPartnerDTO[];
+  byType: { feeType: FeeType; expected: number; received: number }[];
+  monthly: { month: string; contractual: number; succumbency: number; other: number }[];
+}

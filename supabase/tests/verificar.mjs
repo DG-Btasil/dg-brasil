@@ -11586,6 +11586,37 @@ await deve('processo sem parceria: lançamento já nasce confirmado e não há r
 await deveFalhar('…repasse é recusado', () => lancar093(ids.barbara, { kind: 'TRANSFER', amount: '1' }, h093.proprio), /sem parceria não tem repasse/)
 await deveFalhar('…e o parceiro não vê o processo do escritório', () => fees093(ids.almeidaAdm, h093.proprio), /Processo não encontrado/)
 
+// ═════════════════════════════ painel do financeiro [094] ═══════════════
+
+secao('Painel do Financeiro: valor total das ações, previsto × recebido, por parceiro, por tipo e por mês [094]')
+
+const painel094 = async (uid) => (await como(uid, (tx) => um(tx, `select public.fee_dashboard() r`))).r
+
+await deve('os totais batem com a soma por processo (process_finance_totals)', async () => {
+  const p = await painel094(ids.barbara)
+  const t = await como(ids.barbara, (tx) => um(tx, `select process_count n, case_value_total::text cv, contracted_total::text ct, received_total::text rt, open_total::text ot from process_finance_totals`))
+  igual([p.process_count, Number(p.case_value_total), Number(p.expected_total), Number(p.received_total), Number(p.open_total)],
+    [t.n, Number(t.cv), Number(t.ct), Number(t.rt), Number(t.ot)], 'mesma conta')
+  igual(Number(p.expected_total), Number((Number(p.contractual_expected) + Number(p.succumbency_expected)).toFixed(2)), 'previsto = contratual + sucumbência')
+  igual(Number(p.received_total), Number((Number(p.received_owner) + Number(p.received_partner)).toFixed(2)), 'recebido = escritório + parceiros')
+})
+await deve('por parceiro: as linhas somam o total, e o Almeida aparece com os processos dele', async () => {
+  const p = await painel094(ids.barbara)
+  const soma = (k) => Number(p.by_partner.reduce((s, x) => s + Number(x[k]), 0).toFixed(2))
+  igual([soma('process_count'), soma('case_value_total'), soma('received_total')], [p.process_count, Number(p.case_value_total), Number(p.received_total)], 'somam o total')
+  const almeida = p.by_partner.find((x) => x.partner_organization_id === ids.almeida)
+  igual([typeof almeida?.name, almeida?.process_count > 0], ['string', true], 'linha do Almeida')
+  igual(p.by_partner.some((x) => x.partner_organization_id === null), true, 'processos sem parceiro numa linha própria')
+})
+await deve('por tipo e por mês: recebido confirmado; 12 meses, do mais antigo ao atual', async () => {
+  const p = await painel094(ids.barbara)
+  igual(p.by_type.map((x) => x.fee_type), ['CONTRACTUAL', 'SUCCUMBENCY', 'OTHER'], 'tipos')
+  igual(Number(p.by_type.reduce((s, x) => s + Number(x.received), 0).toFixed(2)), Number(p.received_total), 'por tipo soma o recebido')
+  igual([p.monthly.length, p.monthly[0].month < p.monthly[11].month], [12, true], 'meses')
+})
+await deveFalhar('advogado do escritório não vê o painel', () => painel094(ids.lucas), /Somente administradores do escritório/)
+await deveFalhar('administrador do parceiro não vê o painel do escritório', () => painel094(ids.almeidaAdm), /Somente administradores do escritório/)
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

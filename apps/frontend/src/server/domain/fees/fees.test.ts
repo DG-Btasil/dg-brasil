@@ -145,6 +145,29 @@ describe("tradução para o banco", () => {
     expect(r.items[0].amount).toBe(10);
   });
 
+  it("painel (094): só o escritório; números do banco viram número e listas faltando viram vazias", async () => {
+    const partner = ctxOf("PARTNER_ADMIN");
+    expect((await failure(service.getDashboard(partner.ctx))).code).toBe("FORBIDDEN");
+    expect(partner.rpc).not.toHaveBeenCalled();
+    const { ctx, rpc } = ctxOf("ADMIN");
+    rpc.mockResolvedValueOnce({
+      data: {
+        process_count: 2,
+        case_value_total: "150000.00",
+        expected_total: "60000.00",
+        by_partner: [{ partner_organization_id: ORG, name: "Almeida", process_count: 1, case_value_total: "100000.00", expected_total: "40000", received_total: "0" }, { process_count: 1, case_value_total: "50000" }],
+        by_type: [{ fee_type: "CONTRACTUAL", expected: "45000", received: "0.00" }],
+      },
+      error: null,
+    });
+    const d = await service.getDashboard(ctx);
+    expect(rpc).toHaveBeenCalledWith("fee_dashboard", {});
+    expect(d).toMatchObject({ processCount: 2, caseValueTotal: 150_000, expectedTotal: 60_000, receivedTotal: 0, monthly: [] });
+    expect(d.byPartner[0]).toEqual({ partnerOrganizationId: ORG, name: "Almeida", processCount: 1, caseValueTotal: 100_000, expectedTotal: 40_000, receivedTotal: 0 });
+    expect(d.byPartner[1]).toMatchObject({ partnerOrganizationId: undefined, caseValueTotal: 50_000, receivedTotal: 0 });
+    expect(d.byType).toEqual([{ feeType: "CONTRACTUAL", expected: 45_000, received: 0 }]);
+  });
+
   it("erro do banco vira erro de domínio com a mensagem dele", async () => {
     const { ctx, rpc } = ctxOf("ADMIN");
     rpc.mockResolvedValueOnce({ data: null, error: { code: "P0001", message: "Há lançamentos aguardando confirmação ou contestados." } });

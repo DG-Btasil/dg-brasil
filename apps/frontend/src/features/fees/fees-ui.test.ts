@@ -3,6 +3,7 @@ import { notificationTarget } from "@/features/notifications/presentation";
 import { visibleCategories } from "@/features/notifications/categories";
 import { balanceText, entryPermissions, entryTitle, entryWho } from "./labels";
 import { DEFAULT_FEE_FILTERS, feeListInput } from "./list-filters";
+import { NO_PARTNER, caseValueFor, partnerLabel, partnerOptions, topPartners } from "./dashboard";
 
 vi.mock("server-only", () => ({}));
 
@@ -106,5 +107,38 @@ describe("avisos de honorários", () => {
     expect(visibleCategories("INTERNAL", (p) => p === "finance.manage")).toContain("FINANCE");
     expect(visibleCategories("INTERNAL", () => false)).not.toContain("FINANCE");
     expect(visibleCategories("PARTNER", (p) => p === "partnerPortal.finance.view")).toContain("FINANCE");
+  });
+});
+
+describe("painel do Financeiro (094)", () => {
+  const ALMEIDA = "11111111-1111-4111-8111-111111111111";
+  const FERREIRA = "22222222-2222-4222-8222-222222222222";
+  const rows = [
+    { partnerOrganizationId: ALMEIDA, name: "Almeida", processCount: 3, caseValueTotal: 100_000, expectedTotal: 40_000, receivedTotal: 8_000 },
+    { partnerOrganizationId: FERREIRA, name: "Ferreira", processCount: 1, caseValueTotal: 50_000, expectedTotal: 20_000, receivedTotal: 0 },
+    { processCount: 2, caseValueTotal: 10_000, expectedTotal: 4_000, receivedTotal: 300 },
+  ];
+  const dash = { byPartner: rows, caseValueTotal: 160_000, processCount: 6, expectedTotal: 64_000, receivedTotal: 8_300 };
+
+  it("filtro do card: todos, um parceiro e sem parceiro", () => {
+    expect(caseValueFor(dash, "")).toEqual({ caseValue: 160_000, processCount: 6, expected: 64_000, received: 8_300 });
+    expect(caseValueFor(dash, FERREIRA)).toMatchObject({ caseValue: 50_000, processCount: 1 });
+    expect(caseValueFor(dash, NO_PARTNER)).toMatchObject({ caseValue: 10_000, processCount: 2, received: 300 });
+    expect(caseValueFor(dash, "33333333-3333-4333-8333-333333333333")).toMatchObject({ caseValue: 0, processCount: 0 });
+  });
+
+  it("opções: parceiros em ordem alfabética e 'sem parceiro' no fim", () => {
+    expect(partnerOptions([rows[1], rows[2], rows[0]]).map((o) => o.label)).toEqual(["Almeida", "Ferreira", "Sem parceiro (só o escritório)"]);
+    expect(partnerOptions([rows[0]]).map((o) => o.value)).toEqual([ALMEIDA]);
+  });
+
+  it("gráfico por parceiro: os maiores e o resto somado em 'Demais parceiros'", () => {
+    const top = topPartners(rows, "caseValueTotal", 1);
+    expect(top).toEqual([
+      { name: "Almeida", caseValue: 100_000, expected: 40_000, received: 8_000 },
+      { name: "Demais parceiros (2)", caseValue: 60_000, expected: 24_000, received: 300 },
+    ]);
+    expect(partnerLabel(rows[2])).toBe("Sem parceiro");
+    expect(topPartners([{ ...rows[1], caseValueTotal: 0, receivedTotal: 0 }], "caseValueTotal")).toEqual([]);
   });
 });
