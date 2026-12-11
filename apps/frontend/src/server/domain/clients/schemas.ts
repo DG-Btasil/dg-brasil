@@ -92,9 +92,9 @@ const channelFields = {
 };
 
 /**
- * Cadastro novo: só o nome (ou razão social) e o escritório de origem (que a
- * tela já traz preenchido) são obrigatórios. CPF/CNPJ, qualificação, contato e
- * endereço podem ser completados depois (091, 2026-12-10).
+ * Cadastro novo: o nome (ou razão social), o CPF/CNPJ e o escritório de
+ * origem (que a tela já traz preenchido) são obrigatórios (092, 2026-12-11).
+ * Qualificação, contato e endereço podem ser completados depois.
  */
 const commonFields = {
   originOfficeId: zUuid(),
@@ -122,10 +122,10 @@ const shareholderSchema = z.object({
 });
 
 export const createClientSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("INDIVIDUAL"), cpf: zCpf().optional(), ...individualFields, ...commonFields }),
+  z.object({ kind: z.literal("INDIVIDUAL"), cpf: zCpf(), ...individualFields, ...commonFields }),
   z.object({
     kind: z.literal("COMPANY"),
-    cnpj: zCnpj().optional(),
+    cnpj: zCnpj(),
     ...companyFields,
     ...commonFields,
     representatives: z.array(representativeSchema).max(20).default([]),

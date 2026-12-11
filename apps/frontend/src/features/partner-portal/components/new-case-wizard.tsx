@@ -255,16 +255,6 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
     } else setTarget(null);
   }
 
-  /** Sem CPF/CNPJ (091): cadastro novo, só com o nome; o documento é pedido depois. */
-  function withoutDocument() {
-    setValue("document", "");
-    form.clearErrors("document");
-    setLookup(null);
-    setLookupError(undefined);
-    setTarget({ mode: "NEW" });
-    go("basic");
-  }
-
   async function validateAndNext(fields: (keyof Values)[]) {
     if (await trigger(fields)) next();
   }
@@ -429,13 +419,7 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
               <Button onClick={verify} loading={checking} icon={<Search className="size-4" aria-hidden />}>
                 Verificar
               </Button>
-              <Button variant="ghost" onClick={withoutDocument}>
-                Seguir sem {kind === "INDIVIDUAL" ? "CPF" : "CNPJ"}
-              </Button>
             </div>
-            <p className="text-[12px] text-muted">
-              Sem o {kind === "INDIVIDUAL" ? "CPF" : "CNPJ"}, o cliente é cadastrado como novo e o documento é pedido depois, junto com os documentos do caso.
-            </p>
 
             {lookupError && (
               <Callout tone="warning" title="Consulta temporariamente bloqueada">
@@ -501,7 +485,7 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
             title="Cadastro do cliente"
             description={
               autofillHint(kind === "INDIVIDUAL" ? cpfStatus : cnpjStatus, kind === "INDIVIDUAL" ? "CPF" : "CNPJ") ??
-              "Só o nome é obrigatório. Se tiver os demais dados (inclusive o CPF/CNPJ), preencha: eles agilizam a procuração e as peças, e podem ser completados depois."
+              "Só o nome e o CPF/CNPJ são obrigatórios. Se tiver os demais dados, preencha: eles agilizam a procuração e as peças, e podem ser completados depois."
             }
           />
           <PanelBody className="grid grid-cols-2 gap-x-5 gap-y-4">

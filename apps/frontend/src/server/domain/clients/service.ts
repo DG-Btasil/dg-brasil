@@ -143,8 +143,7 @@ export async function createClient(ctx: ServiceContext, input: CreateClientInput
   requirePermission(ctx, "clients.edit");
   const digits = input.kind === "INDIVIDUAL" ? input.cpf : input.cnpj;
   // Mensagem amigável antes de tentar; a unique do banco cobre a corrida (double-click).
-  // Sem CPF/CNPJ (091) não há com quem comparar.
-  const existing = digits ? await repo.findIdByDocument(ctx.db, digits) : null;
+  const existing = await repo.findIdByDocument(ctx.db, digits);
   // Um CPF/CNPJ = um cliente, contando o excluído: o caminho é restaurar, não recadastrar.
   if (existing?.deleted) throw conflict(DELETED_CLIENT_MESSAGE);
   if (existing) throw duplicateClient();
@@ -158,7 +157,7 @@ export async function updateClient(ctx: ServiceContext, input: UpdateClientInput
   requireInternal(ctx);
   requirePermission(ctx, "clients.edit");
   // Corrigir CPF/CNPJ é decisão de ADMIN (o trigger do banco também recusa);
-  // preencher o de um cliente cadastrado sem ele, não (091).
+  // preencher o de um cliente que ficou sem ele (cadastros da 091), não.
   if (input.patch.document !== undefined && ctx.session.role !== "ADMIN" && (await repo.hasDocument(ctx.db, input.id))) requireRole(ctx, "ADMIN");
   await repo.save(ctx.db, input.id, updatePayload(input.patch));
   ctx.log.info("client.updated", { clientId: input.id });

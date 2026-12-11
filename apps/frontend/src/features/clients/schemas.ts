@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ACQUISITION_CHANNELS, CONTRACT_PAYMENT_METHODS, GENDERS } from "@/lib/constants/legal";
-import { isCnpjFormat, isCpfFormat, msg, zCepOptional, zCnpjOptional, zCpf, zCpfOptional, zPhoneOptional, zRequired } from "@/lib/validation";
+import { isCnpjFormat, isCpfFormat, msg, zCepOptional, zCnpj, zCpf, zPhoneOptional, zRequired } from "@/lib/validation";
 import { formatCEP, formatCNPJ, formatCPF, formatDocument, formatPhone } from "@/lib/formatting/masks";
 import type { Address, CompanyClient, IndividualClient } from "@/types";
 
@@ -28,15 +28,15 @@ export const addressSchema = z.object({
 const channel = () => z.enum(["", ...ACQUISITION_CHANNELS]);
 
 /**
- * Cadastro: só o nome (ou razão social) e o escritório de origem (que já vem
- * preenchido) são obrigatórios; o CPF/CNPJ pode ficar para depois (091,
- * 2026-12-10). O que vier preenchido continua sendo conferido (formato de
- * CPF/CNPJ, e-mail, telefone, CEP).
+ * Cadastro: o nome (ou razão social), o CPF/CNPJ e o escritório de origem
+ * (que já vem preenchido) são obrigatórios (092: o CPF voltou a ser
+ * obrigatório, 2026-12-11). O resto é completado depois, quando o caso segue;
+ * o que vier preenchido continua sendo conferido (e-mail, telefone, CEP).
  */
 export const individualSchema = z.object({
   fullName: zRequired("Informe o nome completo."),
   socialName: text(),
-  cpf: zCpfOptional(),
+  cpf: zCpf(),
   idType: text(),
   idNumber: text(),
   idIssuer: text(),
@@ -96,7 +96,7 @@ const partnerSchema = z.object({
 export const companySchema = z.object({
   legalName: zRequired("Informe a razão social."),
   tradeName: text(),
-  cnpj: zCnpjOptional(),
+  cnpj: zCnpj(),
   openingDate: text(),
   legalNature: text(),
   email: optionalEmail(),

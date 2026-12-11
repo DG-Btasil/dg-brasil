@@ -53,7 +53,7 @@ export function CompanyDataFields() {
       </Field>
       <Field
         label="CNPJ"
-        requirement="recommended"
+        requirement="required"
         error={errors.cnpj?.message}
         hint={situation ? `Atenção: situação na Receita — ${situation}.` : autofillHint(cnpjStatus, "CNPJ")}
       >

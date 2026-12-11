@@ -95,16 +95,15 @@ describe("envio de caso do parceiro — entrada de partnerSubmitCaseAction", () 
     expect(Object.keys(payload.client).sort()).toEqual(["document", "kind", "origin"]);
     expect(partnerSubmitCaseSchema.safeParse({ ...payload, idempotencyKey: KEY }).success).toBe(true);
   });
-  it("sem CPF (091): cliente novo só com o nome; o documento nem vai ao servidor", () => {
-    const payload = partnerSubmitInput({ ...caseValues, document: "" }, OWNER, false) as { client: Record<string, unknown> };
-    expect(payload.client.document).toBeUndefined();
-    const parsed = partnerSubmitCaseSchema.parse({ ...payload, idempotencyKey: KEY });
-    expect(parsed.client).toMatchObject({ kind: "INDIVIDUAL", fullName: "Maria Teste" });
-    expect(parsedPayload(parsed).p_client).toMatchObject({ document: null, client_id: null, full_name: "Maria Teste" });
-    // CPF digitado continua conferido.
+  it("cliente novo sem CPF é recusado (092); CPF inválido também", () => {
+    const semCpf = partnerSubmitCaseSchema.safeParse({ ...partnerSubmitInput({ ...caseValues, document: "" }, OWNER, false), idempotencyKey: KEY });
+    expect(semCpf.success).toBe(false);
+    if (!semCpf.success) expect(semCpf.error.issues.map((i) => [i.path.join("."), i.message])).toContainEqual(["client.document", "Informe o CPF."]);
     expect(partnerSubmitCaseSchema.safeParse({ ...partnerSubmitInput({ ...caseValues, document: "123" }, OWNER, false), idempotencyKey: KEY }).success).toBe(false);
+    const comCpf = partnerSubmitCaseSchema.parse({ ...partnerSubmitInput(caseValues, OWNER, false), idempotencyKey: KEY });
+    expect(parsedPayload(comCpf).p_client).toMatchObject({ document: "99900000191", client_id: null, full_name: "Maria Teste" });
   });
-  it("cliente da carteira (091): vai pelo id, com ou sem CPF", () => {
+  it("cliente da carteira: vai pelo id, inclusive o que ficou sem CPF (091)", () => {
     const payload = partnerSubmitInput({ ...caseValues, document: "" }, OWNER, true, CASE) as { client: Record<string, unknown> };
     expect(payload.client).toMatchObject({ kind: "INDIVIDUAL", clientId: CASE });
     const parsed = partnerSubmitCaseSchema.parse({ ...payload, idempotencyKey: KEY });

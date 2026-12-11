@@ -61,7 +61,7 @@ function sharePercent(v: string): number | undefined {
 export function individualCreateInput(v: IndividualFormValues): Json {
   return {
     kind: "INDIVIDUAL",
-    cpf: filled(v.cpf),
+    cpf: v.cpf,
     fullName: v.fullName,
     socialName: v.socialName,
     birthDate: filled(v.birthDate),
@@ -85,7 +85,7 @@ export function individualCreateInput(v: IndividualFormValues): Json {
 export function companyCreateInput(v: CompanyFormValues): Json {
   return {
     kind: "COMPANY",
-    cnpj: filled(v.cnpj),
+    cnpj: v.cnpj,
     legalName: v.legalName,
     tradeName: v.tradeName,
     openingDate: filled(v.openingDate),
