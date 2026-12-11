@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { callAction, mapFieldErrors, NETWORK_ERROR_MESSAGE, referenceCode } from "@/lib/actions/result";
-import { companyPeoplePayload, createPayload, updatePayload } from "@/server/domain/clients/mappers";
+import { companyPeoplePayload, updatePayload } from "@/server/domain/clients/mappers";
 import { createClientSchema, replaceCompanyPeopleSchema, updateClientSchema } from "@/server/domain/clients/schemas";
 import type { Client } from "@/types";
 import {
@@ -89,7 +89,7 @@ describe("cadastro de cliente — formulário → createClientAction", () => {
     expect(individualCreateInput(pf()).contractPaymentMethod).toBeUndefined();
   });
 
-  it("cadastro: só o nome é obrigatório; CPF em branco fica para depois, CPF preenchido continua conferido (091)", () => {
+  it("cadastro: nome e CPF são obrigatórios (092); o resto é completado depois", () => {
     const issues = (o: Partial<ReturnType<typeof pf>>) => {
       const r = individualFormSchema.safeParse(pf(o));
       return r.success ? [] : [...new Set(r.error.issues.map((i) => i.path.join(".")))];
@@ -98,14 +98,10 @@ describe("cadastro de cliente — formulário → createClientAction", () => {
     const minimal = { nationality: "", maritalStatus: "", profession: "", email: "", phone: "", address: EMPTY_ADDR };
     expect(issues({})).toEqual([]);
     expect(issues(minimal)).toEqual([]);
-    expect(issues({ ...minimal, fullName: "", cpf: "" })).toEqual(["fullName"]);
+    expect(issues({ ...minimal, fullName: "", cpf: "" })).toEqual(["fullName", "cpf"]);
     expect(issues({ ...minimal, cpf: "123" })).toEqual(["cpf"]);
-    // Sem CPF: o campo nem vai ao servidor, que grava o cliente sem documento.
-    const semCpf = individualCreateInput(pf({ ...minimal, cpf: "" }));
-    expect(semCpf.cpf).toBeUndefined();
-    const parsedSemCpf = createClientSchema.safeParse(semCpf);
-    expect(parsedSemCpf.success).toBe(true);
-    if (parsedSemCpf.success) expect(createPayload(parsedSemCpf.data).document).toBeNull();
+    // O servidor também recusa sem CPF.
+    expect(createClientSchema.safeParse(individualCreateInput(pf({ ...minimal, cpf: "" }))).success).toBe(false);
     // O que vier preenchido continua com o formato conferido.
     expect(issues({ ...minimal, email: "sem-arroba", phone: "123", address: { ...EMPTY_ADDR, zipCode: "123" } })).toEqual(["email", "phone", "address.zipCode"]);
     // O servidor aceita o cadastro mínimo: sem contato e sem endereço.
@@ -115,14 +111,14 @@ describe("cadastro de cliente — formulário → createClientAction", () => {
     expect(createClientSchema.safeParse({ ...individualCreateInput(pf(minimal)), fullName: "" }).success).toBe(false);
   });
 
-  it("PJ: só a razão social (CNPJ opcional, conferido se vier); representante é opcional, mas se houver precisa de um principal", () => {
+  it("PJ: razão social e CNPJ obrigatórios; representante é opcional, mas se houver precisa de um principal", () => {
     const v = emptyCompanyValues(ORG);
     expect(v.representatives).toEqual([]);
     const ok = companySchema.safeParse({ ...v, legalName: "Empresa Teste Ltda", cnpj: "99.000.000/0001-91" });
     expect(ok.success).toBe(true);
     expect(createClientSchema.safeParse(companyCreateInput({ ...v, legalName: "Empresa Teste Ltda", cnpj: "99.000.000/0001-91" })).success).toBe(true);
-    expect(companySchema.safeParse({ ...v, legalName: "Empresa Teste Ltda" }).success).toBe(true);
-    expect(createClientSchema.safeParse(companyCreateInput({ ...v, legalName: "Empresa Teste Ltda" })).success).toBe(true);
+    expect(companySchema.safeParse({ ...v, legalName: "Empresa Teste Ltda" }).success).toBe(false);
+    expect(createClientSchema.safeParse(companyCreateInput({ ...v, legalName: "Empresa Teste Ltda" })).success).toBe(false);
     expect(companySchema.safeParse({ ...v, legalName: "Empresa Teste Ltda", cnpj: "123" }).success).toBe(false);
     const rep = { ...newRepresentative(false), name: "Rep", cpf: "999.000.002-72", role: "Sócio" };
     const noPrimary = companySchema.safeParse({ ...v, legalName: "E", cnpj: "99.000.000/0001-91", representatives: [rep] });

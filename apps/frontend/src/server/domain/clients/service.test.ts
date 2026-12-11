@@ -80,14 +80,7 @@ describe("CPF/CNPJ de cliente que está na Lixeira", () => {
     expect(await service.createClient(ctxOf("LAWYER"), createInput)).toEqual({ id: "novo-id" });
   });
 
-  it("cadastro sem CPF (091): não procura duplicado e grava o cliente sem documento", async () => {
-    const semCpf = { ...(createInput as Record<string, unknown>), cpf: undefined } as never;
-    expect(await service.createClient(ctxOf("ASSISTANT"), semCpf)).toEqual({ id: "novo-id" });
-    expect(repo.findIdByDocument).not.toHaveBeenCalled();
-    expect(vi.mocked(repo.save).mock.calls[0][2]).toMatchObject({ kind: "INDIVIDUAL", document: null, full_name: "Maria Teste" });
-  });
-
-  it("CPF depois do cadastro (091): preencher o que está em branco é de qualquer interno; trocar continua do ADMIN", async () => {
+  it("cliente que ficou sem CPF (091): preencher o que está em branco é de qualquer interno; trocar continua do ADMIN", async () => {
     const patch = { id: OWNER, patch: { document: "01234567890" } } as never;
     vi.mocked(repo.hasDocument).mockResolvedValue(false);
     await service.updateClient(ctxOf("ASSISTANT"), patch);

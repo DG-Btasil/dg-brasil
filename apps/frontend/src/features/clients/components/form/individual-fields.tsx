@@ -44,7 +44,7 @@ export function IndividualIdentificationFields() {
       <Field label="Nome social" requirement="optional" hint="Usado no tratamento com o cliente.">
         {(p) => <Input {...p} {...register("socialName")} />}
       </Field>
-      <Field label="CPF" requirement="recommended" error={errors.cpf?.message} hint={autofillHint(cpfStatus, "CPF")}>
+      <Field label="CPF" requirement="required" error={errors.cpf?.message} hint={autofillHint(cpfStatus, "CPF")}>
         {(p) => <MaskedInput mask="cpf" placeholder="000.000.000-00" {...p} {...register("cpf")} />}
       </Field>
       <Field label="Data de nascimento" requirement="recommended" error={errors.birthDate?.message}>

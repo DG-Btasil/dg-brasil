@@ -222,11 +222,10 @@ const partnerClientCommon = {
 /**
  * Cliente do envio. Se o CPF/CNPJ já existe, o banco usa o cadastro canônico
  * e ignora os demais campos (nunca sobrescreve dado de outro escritório).
- * Cliente da carteira do parceiro pode vir pelo id (`clientId`), com ou sem
- * documento. Cliente NOVO precisa só do nome (ou razão social): sem CPF/CNPJ
- * ele é sempre um cadastro novo, e o documento é pedido depois, na pendência
- * de documentos (091, 2026-12-10). O que vier preenchido continua com o
- * formato conferido.
+ * Cliente da carteira do parceiro pode vir pelo id (`clientId`), inclusive
+ * o que ficou sem CPF entre a 091 e a 092. Cliente NOVO precisa do nome (ou
+ * razão social) e do CPF/CNPJ (092, 2026-12-11); o resto é completado depois,
+ * se o caso seguir. O que vier preenchido continua com o formato conferido.
  */
 export const partnerClientSchema = z
   .discriminatedUnion("kind", [
@@ -242,7 +241,11 @@ export const partnerClientSchema = z
       ...partnerClientCommon,
     }),
     z.object({ kind: z.literal("COMPANY"), clientId: zUuid().optional(), document: zCnpj().optional(), legalName: zOptionalText(200), tradeName: zOptionalText(200), ...partnerClientCommon }),
-  ]);
+  ])
+  // Sem o id de um cliente da carteira, o CPF/CNPJ é obrigatório (092).
+  .superRefine((c, ctx) => {
+    if (!c.clientId && !c.document) ctx.addIssue({ code: "custom", path: ["document"], message: c.kind === "INDIVIDUAL" ? "Informe o CPF." : "Informe o CNPJ." });
+  });
 
 export const partnerSubmitCaseSchema = z.object({
   /**
