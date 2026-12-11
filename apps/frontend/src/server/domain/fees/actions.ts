@@ -11,6 +11,7 @@ import {
   listEntriesSchema,
   processIdSchema,
   reopenSchema,
+  searchProcessesSchema,
   saveTermsSchema,
   setSplitSchema,
   summarySchema,
@@ -66,4 +67,9 @@ export async function getFeeSummaryAction(input: unknown) {
 /** Painel do Financeiro do escritório (094/095), com os filtros de ano, mês e parceiro. */
 export async function getFeeDashboardAction(input: unknown = {}) {
   return runAction({ name: "fees.dashboard", schema: dashboardSchema, input, handler: service.getDashboard });
+}
+
+/** Busca de processo para lançar (aba Lançamentos). */
+export async function searchFeeProcessesAction(input: unknown) {
+  return runAction({ name: "fees.processes.search", schema: searchProcessesSchema, input, handler: service.searchProcesses });
 }

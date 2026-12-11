@@ -79,6 +79,21 @@ export interface FeeListDTO {
   page: number;
   pageSize: number;
   viewerSide: FeeSide;
+  /** Totais do recorte filtrado, sem os cancelados (096). */
+  sums: { entriesTotal: number; confirmedTotal: number; transfersTotal: number };
+  /** Parceiros com lançamento: opções do filtro (só para o escritório). */
+  partners: { id: string; name: string }[];
+}
+
+/** Processo onde quem chama pode lançar (busca da aba Lançamentos, 096). */
+export interface FeeProcessOptionDTO {
+  id: string;
+  title: string;
+  clientName?: string;
+  cnjNumber?: string;
+  partnerName?: string;
+  hasPartnership: boolean;
+  finalized: boolean;
 }
 
 export interface FeeSummaryDTO {

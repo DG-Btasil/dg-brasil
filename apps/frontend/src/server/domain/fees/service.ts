@@ -1,7 +1,7 @@
 import { requireAnyPermission, type ServiceContext } from "@/server/core/context";
 import { unwrap } from "@/server/core/db-errors";
 import { camel } from "@/server/domain/judicial/service";
-import type { FeeDashboardDTO, FeeListDTO, FeeListItemDTO, FeeSummaryDTO, FeeTotalsDTO, FinalizeResultDTO, ProcessFeesDTO } from "./dto";
+import type { FeeDashboardDTO, FeeListDTO, FeeProcessOptionDTO, FeeListItemDTO, FeeSummaryDTO, FeeTotalsDTO, FinalizeResultDTO, ProcessFeesDTO } from "./dto";
 import { dashboardPeriod, WITHOUT_PARTNER } from "./schemas";
 import type {
   CancelEntryInput,
@@ -11,6 +11,7 @@ import type {
   FinalizeInput,
   ListEntriesInput,
   ReopenInput,
+  SearchProcessesInput,
   SaveTermsInput,
   SetSplitInput,
   SummaryInput,
@@ -160,8 +161,17 @@ export async function listEntries(ctx: ServiceContext, input: ListEntriesInput):
     from: input.from ?? null,
     to: input.to ?? null,
     search: input.search || null,
+    side: input.side ?? null,
+    partner_id: input.partnerId ?? null,
+    without_partner: input.withoutPartner ?? false,
   };
-  const r = camel<{ total: number; items?: FeeListItemDTO[]; viewerSide: FeeListDTO["viewerSide"] }>(
+  const r = camel<{
+    total: number;
+    items?: FeeListItemDTO[];
+    viewerSide: FeeListDTO["viewerSide"];
+    sums?: Partial<Record<keyof FeeListDTO["sums"], unknown>>;
+    partners?: { id: string; name?: string }[];
+  }>(
     await rpc(ctx, "list_process_fee_entries", { p_filters: filters, p_limit: input.pageSize, p_offset: (input.page - 1) * input.pageSize }),
   );
   return {
@@ -170,7 +180,24 @@ export async function listEntries(ctx: ServiceContext, input: ListEntriesInput):
     page: input.page,
     pageSize: input.pageSize,
     viewerSide: r.viewerSide,
+    sums: { entriesTotal: Number(r.sums?.entriesTotal ?? 0), confirmedTotal: Number(r.sums?.confirmedTotal ?? 0), transfersTotal: Number(r.sums?.transfersTotal ?? 0) },
+    partners: (r.partners ?? []).map((p) => ({ id: p.id, name: p.name ?? "Parceiro" })),
   };
+}
+
+/** Processos onde quem chama pode lançar: o escritório todos, o parceiro os dele (o banco filtra). */
+export async function searchProcesses(ctx: ServiceContext, input: SearchProcessesInput): Promise<FeeProcessOptionDTO[]> {
+  requireFeeUser(ctx);
+  const rows = camel<Partial<FeeProcessOptionDTO>[]>(await rpc(ctx, "search_fee_processes", { p_query: input.q?.trim() || null, p_limit: 10 }));
+  return (rows ?? []).map((p) => ({
+    id: p.id as string,
+    title: p.title ?? "Processo sem título",
+    clientName: p.clientName,
+    cnjNumber: p.cnjNumber,
+    partnerName: p.partnerName,
+    hasPartnership: p.hasPartnership ?? false,
+    finalized: p.finalized ?? false,
+  }));
 }
 
 const ZERO_SUMMARY = {

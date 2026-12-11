@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { notificationTarget } from "@/features/notifications/presentation";
 import { visibleCategories } from "@/features/notifications/categories";
-import { balanceText, entryPermissions, entryTitle, entryWho } from "./labels";
-import { DEFAULT_FEE_FILTERS, feeListInput } from "./list-filters";
+import { balanceText, entryPermissions, entryTitle, entryWho, feeProcessOption } from "./labels";
+import { DEFAULT_FEE_FILTERS, feeFiltersFromSearchParams, feeListHref, feeListInput, hasFeeFilters } from "./list-filters";
+import { financeTabFromSearchParams } from "@/features/finance/list-query";
 import { NO_PARTNER, dashboardFiltersFromSearchParams, dashboardHref, partnerLabel, partnerOptions, periodLabel, selectedMonthKey, selectedPartnerName, topPartners } from "./dashboard";
 import { dashboardPeriod } from "@/server/domain/fees/schemas";
 
@@ -68,7 +69,9 @@ describe("o que cada lado pode fazer com um lançamento", () => {
   });
 });
 
-describe("filtros da lista de recebimentos", () => {
+describe("aba Lançamentos: filtros da lista (093/096)", () => {
+  const ALMEIDA = "11111111-1111-4111-8111-111111111111";
+
   it("padrão: nada filtrado, primeira página", () => {
     expect(feeListInput(DEFAULT_FEE_FILTERS)).toEqual({
       awaitingMe: undefined,
@@ -76,6 +79,11 @@ describe("filtros da lista de recebimentos", () => {
       kind: undefined,
       feeType: undefined,
       search: undefined,
+      side: undefined,
+      partnerId: undefined,
+      withoutPartner: undefined,
+      from: undefined,
+      to: undefined,
       page: 1,
       pageSize: 25,
     });
@@ -86,13 +94,45 @@ describe("filtros da lista de recebimentos", () => {
     expect(feeListInput({ ...DEFAULT_FEE_FILTERS, type: "CONTRACTUAL" })).toMatchObject({ kind: "ENTRY", feeType: "CONTRACTUAL" });
   });
 
-  it("aguardando eu, status, busca aparada e página", () => {
-    expect(feeListInput({ awaitingMe: true, status: "PENDING", type: "", search: "  silva ", page: 3 })).toMatchObject({
+  it("aguardando, status, busca aparada, lado, período e página", () => {
+    expect(feeListInput({ ...DEFAULT_FEE_FILTERS, awaitingMe: true, status: "PENDING", search: "  silva ", side: "PARTNER", from: "2026-01-01", to: "2026-03-31", page: 3 })).toMatchObject({
       awaitingMe: true,
       status: "PENDING",
       search: "silva",
+      side: "PARTNER",
+      from: "2026-01-01",
+      to: "2026-03-31",
       page: 3,
     });
+  });
+
+  it("parceiro: um parceiro vira partnerId; 'sem parceiro' vira withoutPartner", () => {
+    expect(feeListInput({ ...DEFAULT_FEE_FILTERS, partner: ALMEIDA })).toMatchObject({ partnerId: ALMEIDA, withoutPartner: undefined });
+    expect(feeListInput({ ...DEFAULT_FEE_FILTERS, partner: "sem-parceiro" })).toMatchObject({ partnerId: undefined, withoutPartner: true });
+  });
+
+  it("URL ida e volta: o endereço guarda o recorte e o que é inválido é ignorado", () => {
+    const f = { ...DEFAULT_FEE_FILTERS, type: "SUCCUMBENCY" as const, status: "CONFIRMED" as const, side: "OWNER" as const, partner: ALMEIDA, from: "2026-01-01", to: "2026-12-31", awaitingMe: true, search: "silva", page: 2 };
+    const href = feeListHref("/financeiro?aba=lancamentos", f);
+    expect(href.startsWith("/financeiro?aba=lancamentos&")).toBe(true);
+    expect(feeFiltersFromSearchParams(Object.fromEntries(new URL(href, "http://x").searchParams))).toEqual(f);
+    expect(feeListHref("/financeiro", DEFAULT_FEE_FILTERS)).toBe("/financeiro");
+    expect(feeFiltersFromSearchParams({ tipo: "X", situacao: "Y", lado: "Z", parceiro: "1 or 1", de: "ontem", pagina: "-1" })).toEqual(DEFAULT_FEE_FILTERS);
+    expect([hasFeeFilters(DEFAULT_FEE_FILTERS), hasFeeFilters({ ...DEFAULT_FEE_FILTERS, page: 4 }), hasFeeFilters({ ...DEFAULT_FEE_FILTERS, side: "OWNER" })]).toEqual([false, false, true]);
+  });
+
+  it("o endereço antigo de Recebimentos abre Lançamentos", () => {
+    expect(financeTabFromSearchParams({ aba: "recebimentos" })).toBe("lancamentos");
+    expect(financeTabFromSearchParams({ aba: "lancamentos" })).toBe("lancamentos");
+  });
+
+  it("processo no seletor: título, cliente, CNJ, parceiro e se está finalizado", () => {
+    const o = feeProcessOption({ id: PROCESS, title: "Cliente x Banco", clientName: "Maria", cnjNumber: "00000010220268050001", partnerName: "Almeida", hasPartnership: true, finalized: true });
+    expect(o.label).toBe("Cliente x Banco");
+    expect(o.description).toContain("Maria");
+    expect(o.description).toContain("Almeida");
+    expect(o.description).toContain("Finalizado");
+    expect(feeProcessOption({ id: PROCESS, title: "Próprio", hasPartnership: false, finalized: false }).description).toBe("Sem número CNJ · Sem parceiro");
   });
 });
 

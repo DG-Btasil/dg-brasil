@@ -78,6 +78,11 @@ export const listEntriesSchema = z.object({
   from: zIsoDate().optional(),
   to: zIsoDate().optional(),
   search: z.string().trim().max(200).optional(),
+  /** Quem recebeu (entrada) ou enviou (repasse). */
+  side: z.enum(["OWNER", "PARTNER"]).optional(),
+  /** Só para o escritório: um parceiro ou os processos sem parceiro. */
+  partnerId: zUuid().optional(),
+  withoutPartner: z.boolean().optional(),
   page: z.number().int().min(1).max(10_000).default(1),
   pageSize: z.number().int().min(1).max(200).default(25),
 });
@@ -105,3 +110,7 @@ export function dashboardPeriod(f: Pick<DashboardInput, "year" | "month">): { fr
   const last = new Date(Date.UTC(f.year, f.month, 0)).getUTCDate();
   return { from: `${f.year}-${mm}-01`, to: `${f.year}-${mm}-${String(last).padStart(2, "0")}` };
 }
+
+/** Busca de processo para lançar (aba Lançamentos, 096). */
+export const searchProcessesSchema = z.object({ q: z.string().trim().max(200).optional() });
+export type SearchProcessesInput = z.infer<typeof searchProcessesSchema>;

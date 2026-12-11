@@ -137,12 +137,39 @@ describe("tradução para o banco", () => {
     rpc.mockResolvedValueOnce({ data: { total: "41", items: [{ id: ENTRY, amount: "10" }], viewer_side: "PARTNER" }, error: null });
     const r = await service.listEntries(ctx, listEntriesSchema.parse({ awaitingMe: true, kind: "ENTRY", page: 2, pageSize: 20 }));
     expect(rpc).toHaveBeenCalledWith("list_process_fee_entries", {
-      p_filters: { status: null, awaiting_me: true, kind: "ENTRY", fee_type: null, process_id: null, from: null, to: null, search: null },
+      p_filters: { status: null, awaiting_me: true, kind: "ENTRY", fee_type: null, process_id: null, from: null, to: null, search: null, side: null, partner_id: null, without_partner: false },
       p_limit: 20,
       p_offset: 20,
     });
     expect(r).toMatchObject({ total: 41, page: 2, pageSize: 20, viewerSide: "PARTNER" });
     expect(r.items[0].amount).toBe(10);
+    expect(r.sums).toEqual({ entriesTotal: 0, confirmedTotal: 0, transfersTotal: 0 });
+    expect(r.partners).toEqual([]);
+  });
+
+  it("lista (096): lado, parceiro e totais do recorte", async () => {
+    const { ctx, rpc } = ctxOf("ADMIN");
+    rpc.mockResolvedValueOnce({
+      data: { total: 2, items: [], viewer_side: "OWNER", sums: { entries_total: "1500.50", confirmed_total: "1000", transfers_total: "250" }, partners: [{ id: ORG, name: "Almeida" }] },
+      error: null,
+    });
+    const r = await service.listEntries(ctx, listEntriesSchema.parse({ side: "PARTNER", partnerId: ORG }));
+    expect((rpc.mock.lastCall?.[1] as { p_filters: object }).p_filters).toMatchObject({ side: "PARTNER", partner_id: ORG, without_partner: false });
+    expect(r.sums).toEqual({ entriesTotal: 1500.5, confirmedTotal: 1000, transfersTotal: 250 });
+    expect(r.partners).toEqual([{ id: ORG, name: "Almeida" }]);
+  });
+
+  it("busca de processo para lançar: o parceiro também pode; campos faltando viram padrão", async () => {
+    const { ctx, rpc } = ctxOf("PARTNER_ADMIN");
+    rpc.mockResolvedValueOnce({ data: [{ id: PROCESS, title: "Cliente x Banco", has_partnership: true, finalized: false }, { id: ENTRY }], error: null });
+    const r = await service.searchProcesses(ctx, { q: " banco " });
+    expect(rpc).toHaveBeenCalledWith("search_fee_processes", { p_query: "banco", p_limit: 10 });
+    expect(r).toEqual([
+      { id: PROCESS, title: "Cliente x Banco", clientName: undefined, cnjNumber: undefined, partnerName: undefined, hasPartnership: true, finalized: false },
+      { id: ENTRY, title: "Processo sem título", clientName: undefined, cnjNumber: undefined, partnerName: undefined, hasPartnership: false, finalized: false },
+    ]);
+    const lawyer = ctxOf("LAWYER");
+    expect((await failure(service.searchProcesses(lawyer.ctx, {}))).code).toBe("FORBIDDEN");
   });
 
   it("painel (094): só o escritório; números do banco viram número e listas faltando viram vazias", async () => {
