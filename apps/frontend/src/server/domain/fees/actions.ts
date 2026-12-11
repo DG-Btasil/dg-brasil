@@ -5,6 +5,7 @@ import * as service from "./service";
 import {
   cancelEntrySchema,
   createEntrySchema,
+  dashboardSchema,
   decideEntrySchema,
   finalizeSchema,
   listEntriesSchema,
@@ -60,4 +61,9 @@ export async function listFeeEntriesAction(input: unknown) {
 
 export async function getFeeSummaryAction(input: unknown) {
   return runAction({ name: "fees.summary", schema: summarySchema, input, handler: service.getSummary });
+}
+
+/** Painel do Financeiro do escritório (094/095), com os filtros de ano, mês e parceiro. */
+export async function getFeeDashboardAction(input: unknown = {}) {
+  return runAction({ name: "fees.dashboard", schema: dashboardSchema, input, handler: service.getDashboard });
 }

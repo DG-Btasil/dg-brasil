@@ -25,8 +25,10 @@ import { PageHeader } from "@/components/ui/display";
 import { OWNER_OFFICE_NAME } from "@/lib/constants/office";
 import { FeeEntriesPanel } from "@/features/fees/components/fee-entries-panel";
 import { DEFAULT_FEE_FILTERS, feeListInput, type FeeListFilters } from "@/features/fees/list-filters";
+import { FeeDashboard } from "@/features/fees/components/fee-dashboard";
+import { dashboardFiltersFromSearchParams } from "@/features/fees/dashboard";
 import { FeeOverview } from "@/features/fees/components/fee-overview";
-import { getFeeSummaryAction, listFeeEntriesAction } from "@/server/domain/fees/actions";
+import { getFeeDashboardAction, getFeeSummaryAction, listFeeEntriesAction } from "@/server/domain/fees/actions";
 import { getCaseCatalogAction } from "@/server/domain/cases/actions";
 import {
   exportAgreementsAction,
@@ -99,12 +101,12 @@ async function InternalTab({ tab, searchParams }: { tab: FinanceTab; searchParam
       return <FeeModelsPanel models={models} areas={areas} />;
     }
     default: {
-      // 093: a visão geral vem dos lançamentos de honorários.
-      const year = todaySaoPaulo().slice(0, 4);
-      const summary = await getFeeSummaryAction({ from: `${year}-01-01` });
+      // 094/095: painel com filtros de ano, mês e parceiro (na URL); tudo somado no banco.
+      const filters = dashboardFiltersFromSearchParams(searchParams);
+      const dashboard = await getFeeDashboardAction(filters);
       return (
         <div className="space-y-5">
-          <FeeOverview summary={summary} year={year} recebimentosHref="/financeiro?aba=recebimentos" />
+          <FeeDashboard dashboard={dashboard} filters={filters} recebimentosHref="/financeiro?aba=recebimentos" />
           {/* Conferência do valor da causa (084). */}
           <CaseValueCheckPanel />
         </div>
