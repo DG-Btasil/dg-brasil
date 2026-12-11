@@ -3,7 +3,8 @@ import { notificationTarget } from "@/features/notifications/presentation";
 import { visibleCategories } from "@/features/notifications/categories";
 import { balanceText, entryPermissions, entryTitle, entryWho } from "./labels";
 import { DEFAULT_FEE_FILTERS, feeListInput } from "./list-filters";
-import { NO_PARTNER, caseValueFor, partnerLabel, partnerOptions, topPartners } from "./dashboard";
+import { NO_PARTNER, dashboardFiltersFromSearchParams, dashboardHref, partnerLabel, partnerOptions, periodLabel, selectedMonthKey, selectedPartnerName, topPartners } from "./dashboard";
+import { dashboardPeriod } from "@/server/domain/fees/schemas";
 
 vi.mock("server-only", () => ({}));
 
@@ -110,7 +111,7 @@ describe("avisos de honorários", () => {
   });
 });
 
-describe("painel do Financeiro (094)", () => {
+describe("painel do Financeiro com filtros (094/095)", () => {
   const ALMEIDA = "11111111-1111-4111-8111-111111111111";
   const FERREIRA = "22222222-2222-4222-8222-222222222222";
   const rows = [
@@ -118,27 +119,41 @@ describe("painel do Financeiro (094)", () => {
     { partnerOrganizationId: FERREIRA, name: "Ferreira", processCount: 1, caseValueTotal: 50_000, expectedTotal: 20_000, receivedTotal: 0 },
     { processCount: 2, caseValueTotal: 10_000, expectedTotal: 4_000, receivedTotal: 300 },
   ];
-  const dash = { byPartner: rows, caseValueTotal: 160_000, processCount: 6, expectedTotal: 64_000, receivedTotal: 8_300 };
+  const options = { years: [2026, 2025], partners: [{ id: FERREIRA, name: "Ferreira" }, { id: ALMEIDA, name: "Almeida" }], hasWithoutPartner: true };
 
-  it("filtro do card: todos, um parceiro e sem parceiro", () => {
-    expect(caseValueFor(dash, "")).toEqual({ caseValue: 160_000, processCount: 6, expected: 64_000, received: 8_300 });
-    expect(caseValueFor(dash, FERREIRA)).toMatchObject({ caseValue: 50_000, processCount: 1 });
-    expect(caseValueFor(dash, NO_PARTNER)).toMatchObject({ caseValue: 10_000, processCount: 2, received: 300 });
-    expect(caseValueFor(dash, "33333333-3333-4333-8333-333333333333")).toMatchObject({ caseValue: 0, processCount: 0 });
+  it("filtros pela URL: ano, mês só com ano, parceiro válido", () => {
+    expect(dashboardFiltersFromSearchParams({ ano: "2026", mes: "3", parceiro: ALMEIDA })).toEqual({ year: 2026, month: 3, partner: ALMEIDA });
+    expect(dashboardFiltersFromSearchParams({ mes: "3" })).toEqual({});
+    expect(dashboardFiltersFromSearchParams({ ano: "abc", mes: "13", parceiro: "x' or 1=1" })).toEqual({});
+    expect(dashboardFiltersFromSearchParams({ parceiro: NO_PARTNER })).toEqual({ partner: NO_PARTNER });
   });
 
-  it("opções: parceiros em ordem alfabética e 'sem parceiro' no fim", () => {
-    expect(partnerOptions([rows[1], rows[2], rows[0]]).map((o) => o.label)).toEqual(["Almeida", "Ferreira", "Sem parceiro (só o escritório)"]);
-    expect(partnerOptions([rows[0]]).map((o) => o.value)).toEqual([ALMEIDA]);
+  it("filtros → endereço, e o período legível", () => {
+    expect(dashboardHref({})).toBe("/financeiro");
+    expect(dashboardHref({ year: 2026, month: 3, partner: ALMEIDA })).toBe(`/financeiro?ano=2026&mes=3&parceiro=${ALMEIDA}`);
+    expect(dashboardHref({ month: 3 })).toBe("/financeiro");
+    expect([periodLabel({}), periodLabel({ year: 2026 }), periodLabel({ year: 2026, month: 3 })]).toEqual(["em todo o período", "em 2026", "em março de 2026"]);
+    expect(selectedMonthKey({ year: 2026, month: 3 })).toBe("2026-03");
   });
 
-  it("gráfico por parceiro: os maiores e o resto somado em 'Demais parceiros'", () => {
-    const top = topPartners(rows, "caseValueTotal", 1);
-    expect(top).toEqual([
-      { name: "Almeida", caseValue: 100_000, expected: 40_000, received: 8_000 },
-      { name: "Demais parceiros (2)", caseValue: 60_000, expected: 24_000, received: 300 },
+  it("ano/mês → primeiro e último dia (fevereiro bissexto incluso)", () => {
+    expect(dashboardPeriod({})).toEqual({ from: null, to: null });
+    expect(dashboardPeriod({ year: 2026 })).toEqual({ from: "2026-01-01", to: "2026-12-31" });
+    expect(dashboardPeriod({ year: 2028, month: 2 })).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+  });
+
+  it("opções de parceiro: ordem alfabética e 'sem parceiro' no fim; nome do filtrado", () => {
+    expect(partnerOptions(options).map((o) => o.label)).toEqual(["Almeida", "Ferreira", "Sem parceiro (só o escritório)"]);
+    expect(partnerOptions({ ...options, hasWithoutPartner: false }).map((o) => o.value)).toEqual([ALMEIDA, FERREIRA]);
+    expect([selectedPartnerName({ partner: FERREIRA }, options), selectedPartnerName({ partner: NO_PARTNER }, options), selectedPartnerName({}, options)]).toEqual(["Ferreira", "Sem parceiro", undefined]);
+  });
+
+  it("gráfico por parceiro: os maiores, o resto em 'Demais', e o filtrado sempre aparece", () => {
+    expect(topPartners(rows, "caseValueTotal", undefined, 1)).toEqual([
+      { key: ALMEIDA, name: "Almeida", caseValue: 100_000, expected: 40_000, received: 8_000 },
+      { key: "rest", name: "Demais parceiros (2)", caseValue: 60_000, expected: 24_000, received: 300 },
     ]);
+    expect(topPartners(rows, "caseValueTotal", NO_PARTNER, 1).map((p) => p.key)).toEqual([ALMEIDA, NO_PARTNER, "rest"]);
     expect(partnerLabel(rows[2])).toBe("Sem parceiro");
-    expect(topPartners([{ ...rows[1], caseValueTotal: 0, receivedTotal: 0 }], "caseValueTotal")).toEqual([]);
   });
 });

@@ -11617,6 +11617,60 @@ await deve('por tipo e por mês: recebido confirmado; 12 meses, do mais antigo a
 await deveFalhar('advogado do escritório não vê o painel', () => painel094(ids.lucas), /Somente administradores do escritório/)
 await deveFalhar('administrador do parceiro não vê o painel do escritório', () => painel094(ids.almeidaAdm), /Somente administradores do escritório/)
 
+// ═════════════════════════════ painel com filtros [095] ═════════════════
+
+secao('Painel do Financeiro com filtros de período e parceiro, como no Power BI [095]')
+
+const painel095 = async (uid, de = null, ate = null, parceiro = null, semParceiro = false) =>
+  (await como(uid, (tx) => um(tx, `select public.fee_dashboard($1, $2, $3, $4) r`, [de, ate, parceiro, semParceiro]))).r
+const recebido095 = async (where, params = []) =>
+  Number((await um(db, `select coalesce(sum(e.amount), 0)::text v from process_fee_entries e join legal_processes p on p.id = e.legal_process_id and p.deleted_at is null
+    where e.kind = 'ENTRY' and e.status = 'CONFIRMED' and ${where}`, params)).v)
+
+await deve('período sem nada: zeros, e o gráfico mostra os 12 meses daquele ano', async () => {
+  const p = await painel095(ids.barbara, '2000-01-01', '2000-12-31')
+  igual([p.process_count, Number(p.case_value_total), Number(p.received_total), p.monthly.length, p.monthly[0].month, p.monthly[11].month],
+    [0, 0, 0, 12, '2000-01', '2000-12'], 'vazio')
+})
+await deve('ano dos lançamentos: recebido pela data do lançamento, e o gráfico do ano soma o mesmo', async () => {
+  const p = await painel095(ids.barbara, '2025-01-01', '2025-12-31')
+  const esperado = await recebido095(`e.occurred_on between '2025-01-01' and '2025-12-31'`)
+  const mensal = Number(p.monthly.reduce((s, m) => s + Number(m.contractual) + Number(m.succumbency) + Number(m.other), 0).toFixed(2))
+  igual([Number(p.received_total) > 0, Number(p.received_total), mensal], [true, esperado, esperado], 'recebido em 2025')
+})
+await deve('mês: só o recebido daquele mês', async () => {
+  const mes = (await um(db, `select to_char(min(occurred_on), 'YYYY-MM') m from process_fee_entries where kind = 'ENTRY' and status = 'CONFIRMED'`)).m
+  const de = `${mes}-01`
+  const ate = (await um(db, `select (($1::date + interval '1 month') - interval '1 day')::date::text d`, [de])).d
+  const p = await painel095(ids.barbara, de, ate)
+  igual(Number(p.received_total), await recebido095(`e.occurred_on between $1 and $2`, [de, ate]), 'recebido no mês')
+})
+await deve('parceiro: tudo filtrado pelo Almeida, mas as linhas "por parceiro" continuam com todos', async () => {
+  const p = await painel095(ids.barbara, null, null, ids.almeida)
+  const v = await como(ids.barbara, (tx) => um(tx, `select count(*)::int n, coalesce(sum(case_value), 0)::text cv from process_finance_overview where partner_organization_id = $1`, [ids.almeida]))
+  igual([p.process_count, Number(p.case_value_total), Number(p.received_total)],
+    [v.n, Number(v.cv), await recebido095(`e.partner_organization_id = $1`, [ids.almeida])], 'só o Almeida')
+  igual(p.by_partner.length > 1, true, 'por parceiro sem o filtro de parceiro')
+})
+await deve('sem parceiro: só os processos do escritório; o acerto com parceiros é zero', async () => {
+  const p = await painel095(ids.barbara, null, null, null, true)
+  const v = await como(ids.barbara, (tx) => um(tx, `select count(*)::int n from process_finance_overview where partner_organization_id is null`))
+  igual([p.process_count, Number(p.received_total), Number(p.i_owe), Number(p.owed_to_me)],
+    [v.n, await recebido095(`e.partner_organization_id is null`), 0, 0], 'só o escritório')
+})
+await deve('opções dos filtros: anos (com o atual) e parceiros com nome', async () => {
+  const { options: o } = await painel095(ids.barbara)
+  const atual = Number((await um(db, `select extract(year from (now() at time zone 'America/Sao_Paulo'))::int y`)).y)
+  igual([o.years.includes(atual), o.years.includes(2025), o.partners.some((x) => x.id === ids.almeida && typeof x.name === 'string'), o.has_without_partner],
+    [true, true, true, true], 'opções')
+})
+await deve('situação atual: aguardando e contestados contam todos os lançamentos (o período não se aplica)', async () => {
+  const p = await painel095(ids.barbara, '2000-01-01', '2000-12-31')
+  const c = await um(db, `select count(*) filter (where status = 'PENDING' and side <> 'OWNER')::int a, count(*) filter (where status = 'CONTESTED')::int c from process_fee_entries`)
+  igual([p.awaiting_me, p.contested], [c.a, c.c], 'situação atual')
+})
+await deveFalhar('período invertido é recusado', () => painel095(ids.barbara, '2026-12-31', '2026-01-01'), /Período inválido/)
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

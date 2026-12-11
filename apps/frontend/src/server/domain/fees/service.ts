@@ -2,9 +2,11 @@ import { requireAnyPermission, type ServiceContext } from "@/server/core/context
 import { unwrap } from "@/server/core/db-errors";
 import { camel } from "@/server/domain/judicial/service";
 import type { FeeDashboardDTO, FeeListDTO, FeeListItemDTO, FeeSummaryDTO, FeeTotalsDTO, FinalizeResultDTO, ProcessFeesDTO } from "./dto";
+import { dashboardPeriod, WITHOUT_PARTNER } from "./schemas";
 import type {
   CancelEntryInput,
   CreateEntryInput,
+  DashboardInput,
   DecideEntryInput,
   FinalizeInput,
   ListEntriesInput,
@@ -210,12 +212,22 @@ const ZERO_DASHBOARD = {
   receivedPartner: 0,
   openTotal: 0,
   processesWithEntries: 0,
+  iOwe: 0,
+  owedToMe: 0,
+  processesOpen: 0,
+  awaitingMe: 0,
+  awaitingOther: 0,
+  contested: 0,
 };
 
-/** Painel do Financeiro (094): só o escritório principal. */
-export async function getDashboard(ctx: ServiceContext): Promise<FeeDashboardDTO> {
+/** Painel do Financeiro (094/095): só o escritório principal; filtros de ano, mês e parceiro. */
+export async function getDashboard(ctx: ServiceContext, input: DashboardInput = {}): Promise<FeeDashboardDTO> {
   requireOwnerAdmin(ctx);
-  const r = camel<Partial<FeeDashboardDTO>>(await rpc(ctx, "fee_dashboard", {}));
+  const { from, to } = dashboardPeriod(input);
+  const without = input.partner === WITHOUT_PARTNER;
+  const r = camel<Partial<FeeDashboardDTO>>(
+    await rpc(ctx, "fee_dashboard", { p_from: from, p_to: to, p_partner: input.partner && !without ? input.partner : null, p_without_partner: without }),
+  );
   return {
     ...toNumbers(ZERO_DASHBOARD, r as Record<keyof typeof ZERO_DASHBOARD, unknown>),
     byPartner: (r.byPartner ?? []).map((p) => ({
@@ -228,5 +240,10 @@ export async function getDashboard(ctx: ServiceContext): Promise<FeeDashboardDTO
     })),
     byType: (r.byType ?? []).map((t) => ({ feeType: t.feeType, expected: Number(t.expected ?? 0), received: Number(t.received ?? 0) })),
     monthly: (r.monthly ?? []).map((m) => ({ month: m.month, contractual: Number(m.contractual ?? 0), succumbency: Number(m.succumbency ?? 0), other: Number(m.other ?? 0) })),
+    options: {
+      years: (r.options?.years ?? []).map(Number),
+      partners: (r.options?.partners ?? []).map((p) => ({ id: p.id, name: p.name ?? "Parceiro" })),
+      hasWithoutPartner: r.options?.hasWithoutPartner ?? false,
+    },
   };
 }

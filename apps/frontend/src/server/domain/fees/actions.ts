@@ -1,11 +1,11 @@
 "use server";
 
-import { z } from "zod";
 import { runAction } from "@/server/core/action";
 import * as service from "./service";
 import {
   cancelEntrySchema,
   createEntrySchema,
+  dashboardSchema,
   decideEntrySchema,
   finalizeSchema,
   listEntriesSchema,
@@ -63,7 +63,7 @@ export async function getFeeSummaryAction(input: unknown) {
   return runAction({ name: "fees.summary", schema: summarySchema, input, handler: service.getSummary });
 }
 
-/** Painel do Financeiro do escritório (094). */
-export async function getFeeDashboardAction(input?: unknown) {
-  return runAction({ name: "fees.dashboard", schema: z.unknown(), input, handler: (ctx) => service.getDashboard(ctx) });
+/** Painel do Financeiro do escritório (094/095), com os filtros de ano, mês e parceiro. */
+export async function getFeeDashboardAction(input: unknown = {}) {
+  return runAction({ name: "fees.dashboard", schema: dashboardSchema, input, handler: service.getDashboard });
 }

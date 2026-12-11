@@ -1,30 +1,126 @@
 "use client";
 
-import { useId, useState } from "react";
-import { ArrowLeftRight, BadgeCheck, Briefcase, CircleAlert, HandCoins, Hourglass, Scale, Wallet } from "lucide-react";
+import { useOptimistic, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeftRight, BadgeCheck, Briefcase, CircleAlert, FilterX, HandCoins, Hourglass, Scale, Wallet } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { formatCurrency, pluralize } from "@/lib/formatting";
 import type { ActionResult } from "@/lib/actions/result";
 import { ActionErrorState } from "@/components/feedback/action-error";
+import { Button } from "@/components/ui/button";
 import { Stat } from "@/components/ui/display";
 import { Select } from "@/components/ui/form";
-import type { FeeDashboardDTO, FeeSummaryDTO } from "@/server/domain/fees/dto";
-import { caseValueFor, partnerOptions } from "../dashboard";
+import type { FeeDashboardDTO } from "@/server/domain/fees/dto";
+import {
+  MONTH_OPTIONS,
+  dashboardHref,
+  hasFilters,
+  partnerOptions,
+  periodLabel,
+  selectedMonthKey,
+  selectedPartnerName,
+  type DashboardFilters,
+} from "../dashboard";
 import { CaseValueByPartnerChart, ExpectedVsReceivedChart, FeesByPartnerChart, MonthlyFeesChart } from "./fee-charts";
 
 /**
- * Visão geral do Financeiro do escritório (094): os indicadores antigos que
- * valiam (valor total das ações, previsto, recebido, falta receber) e os dos
- * lançamentos de honorários (acerto com os parceiros, aguardando, contestados),
- * com os gráficos. Tudo somado no banco.
+ * Visão geral do Financeiro do escritório (094/095), como um painel do Power
+ * BI: ano, mês e parceiro no topo, e todos os indicadores e gráficos mudam
+ * juntos. Os filtros ficam na URL e os números vêm somados do banco.
+ *
+ * Período: valor das ações, previsto e falta receber são dos processos
+ * distribuídos no período (sem data de distribuição, a de cadastro); o
+ * recebido é pela data do lançamento. A situação atual (acerto, aguardando,
+ * contestados) só segue o parceiro.
  */
-export function FeeDashboard({ dashboard, summary, recebimentosHref }: { dashboard: ActionResult<FeeDashboardDTO>; summary: ActionResult<FeeSummaryDTO>; recebimentosHref: string }) {
-  if (!dashboard.ok) return <ActionErrorState error={dashboard} title="Não foi possível carregar o painel do financeiro." />;
-  const d = dashboard.data;
-  const pct = d.expectedTotal > 0 ? Math.round((d.receivedTotal / d.expectedTotal) * 100) : 0;
+export function FeeDashboard({ dashboard, filters, recebimentosHref }: { dashboard: ActionResult<FeeDashboardDTO>; filters: DashboardFilters; recebimentosHref: string }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [shown, setShown] = useOptimistic(filters);
+
+  function apply(next: DashboardFilters) {
+    startTransition(() => {
+      setShown(next);
+      router.replace(dashboardHref(next), { scroll: false });
+    });
+  }
+
   return (
     <div className="space-y-5">
+      <FilterBar filters={shown} options={dashboard.ok ? dashboard.data.options : undefined} onChange={apply} pending={pending} />
+      <div aria-busy={pending || undefined} className={cn("space-y-5 transition-opacity", pending && "pointer-events-none opacity-60")}>
+        {dashboard.ok ? (
+          <Board d={dashboard.data} filters={filters} recebimentosHref={recebimentosHref} />
+        ) : (
+          <ActionErrorState error={dashboard} title="Não foi possível carregar o painel do financeiro." />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FilterBar({ filters, options, onChange, pending }: { filters: DashboardFilters; options?: FeeDashboardDTO["options"]; onChange: (f: DashboardFilters) => void; pending: boolean }) {
+  const years = (options?.years ?? []).map((y) => ({ value: String(y), label: String(y) }));
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 shadow-hairline" role="search" aria-label="Filtros do painel">
+      <span className="text-[12px] font-medium text-muted">Filtrar</span>
+      <Select
+        className="w-[150px]"
+        aria-label="Ano"
+        placeholder="Todos os anos"
+        options={years}
+        value={filters.year ? String(filters.year) : ""}
+        onChange={(e) => onChange({ ...filters, year: e.target.value ? Number(e.target.value) : undefined, month: e.target.value ? filters.month : undefined })}
+      />
+      <Select
+        className="w-[160px]"
+        aria-label="Mês"
+        placeholder="Todos os meses"
+        options={MONTH_OPTIONS}
+        disabled={!filters.year}
+        title={filters.year ? undefined : "Escolha um ano para filtrar por mês"}
+        value={filters.month ? String(filters.month) : ""}
+        onChange={(e) => onChange({ ...filters, month: e.target.value ? Number(e.target.value) : undefined })}
+      />
+      <Select
+        className="w-[260px]"
+        aria-label="Parceiro"
+        placeholder="Todos os parceiros"
+        options={options ? partnerOptions(options) : []}
+        value={filters.partner ?? ""}
+        onChange={(e) => onChange({ ...filters, partner: e.target.value || undefined })}
+      />
+      {hasFilters(filters) && (
+        <Button variant="ghost" size="sm" icon={<FilterX className="size-4" aria-hidden />} onClick={() => onChange({})}>
+          Limpar filtros
+        </Button>
+      )}
+      {pending && <span className="text-[12px] text-subtle">Atualizando…</span>}
+    </div>
+  );
+}
+
+function Board({ d, filters, recebimentosHref }: { d: FeeDashboardDTO; filters: DashboardFilters; recebimentosHref: string }) {
+  const period = periodLabel(filters);
+  const partner = selectedPartnerName(filters, d.options);
+  const pct = d.expectedTotal > 0 ? Math.round((d.receivedTotal / d.expectedTotal) * 100) : 0;
+  const scope = filters.year ? `distribuídos ${period}` : "";
+  return (
+    <>
+      {(filters.year || partner) && (
+        <p className="text-[13px] text-muted">
+          Mostrando {filters.year ? period.replace(/^em /, "") : "todo o período"}
+          {partner ? ` · ${partner}` : ""}.
+          {filters.year && " Valor das ações e previsto seguem a data de distribuição do processo (sem ela, a de cadastro); o recebido segue a data do lançamento."}
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <CaseValueCard data={d} />
+        <Stat
+          label="Valor total das ações"
+          value={formatCurrency(d.caseValueTotal)}
+          icon={Scale}
+          hint={`Soma do valor da causa de ${pluralize(d.processCount, "processo", "processos")}${scope ? ` ${scope}` : ""}`}
+        />
         <Stat
           label="Honorários previstos"
           value={formatCurrency(d.expectedTotal)}
@@ -40,7 +136,7 @@ export function FeeDashboard({ dashboard, summary, recebimentosHref }: { dashboa
           }
         />
         <Stat
-          label="Recebido"
+          label={filters.year ? `Recebido ${period}` : "Recebido"}
           value={formatCurrency(d.receivedTotal)}
           icon={HandCoins}
           tone="success"
@@ -48,7 +144,7 @@ export function FeeDashboard({ dashboard, summary, recebimentosHref }: { dashboa
           hint={
             <>
               Escritório {formatCurrency(d.receivedOwner)} · parceiros {formatCurrency(d.receivedPartner)}
-              <span className="block">Lançamentos confirmados, todo o período</span>
+              <span className="block">Lançamentos confirmados, pela data do lançamento</span>
             </>
           }
         />
@@ -58,96 +154,52 @@ export function FeeDashboard({ dashboard, summary, recebimentosHref }: { dashboa
           icon={Wallet}
           hint={
             <>
-              {d.expectedTotal > 0 ? `${pct}% do previsto já recebido` : "Sem valor previsto ainda"}
+              {d.expectedTotal > 0 ? `Dos processos do recorte, ${pct}% do previsto já entrou` : "Sem valor previsto neste recorte"}
               <span className="block">{pluralize(d.processesWithEntries, "processo com lançamento", "processos com lançamento")}</span>
             </>
           }
         />
-        <OperationalStats summary={summary} recebimentosHref={recebimentosHref} />
+        <Stat
+          label="A repassar aos parceiros"
+          value={formatCurrency(d.iOwe)}
+          icon={ArrowLeftRight}
+          tone={d.iOwe > 0 ? "warning" : "neutral"}
+          hint={d.iOwe > 0 ? "Situação atual. Lance o repasse no processo" : "Situação atual: nada pendente"}
+        />
+        <Stat
+          label="A receber dos parceiros"
+          value={formatCurrency(d.owedToMe)}
+          icon={ArrowLeftRight}
+          tone={d.owedToMe > 0 ? "info" : "neutral"}
+          hint={d.processesOpen > 0 ? `${pluralize(d.processesOpen, "processo", "processos")} com acerto em aberto` : "Situação atual: acertos em dia"}
+        />
+        <Stat
+          label="Aguardando sua confirmação"
+          value={String(d.awaitingMe)}
+          icon={Hourglass}
+          tone={d.awaitingMe > 0 ? "warning" : "neutral"}
+          href={`${recebimentosHref}${recebimentosHref.includes("?") ? "&" : "?"}aguardando=1`}
+          hint={d.awaitingOther > 0 ? `${pluralize(d.awaitingOther, "lançamento seu aguarda", "lançamentos seus aguardam")} o parceiro` : "Nenhum lançamento seu pendente"}
+        />
+        <Stat
+          label="Contestados"
+          value={String(d.contested)}
+          icon={d.contested > 0 ? CircleAlert : BadgeCheck}
+          tone={d.contested > 0 ? "danger" : "neutral"}
+          hint={d.contested > 0 ? "Corrija ou cancele o lançamento" : "Nenhum"}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <MonthlyFeesChart data={d.monthly} />
+        <MonthlyFeesChart
+          data={d.monthly}
+          title={filters.year ? `Honorários recebidos por mês em ${filters.year}` : "Honorários recebidos por mês (últimos 12 meses)"}
+          selectedMonth={selectedMonthKey(filters)}
+        />
         <ExpectedVsReceivedChart data={d.byType} />
-        <CaseValueByPartnerChart data={d.byPartner} />
-        <FeesByPartnerChart data={d.byPartner} />
+        <CaseValueByPartnerChart data={d.byPartner} selected={filters.partner} />
+        <FeesByPartnerChart data={d.byPartner} selected={filters.partner} />
       </div>
-    </div>
-  );
-}
-
-/** "Valor total das ações" com o filtro por parceiro dentro do card (sem ir ao banco: a divisão por parceiro já veio). */
-function CaseValueCard({ data }: { data: FeeDashboardDTO }) {
-  const [partner, setPartner] = useState("");
-  const selectId = useId();
-  const v = caseValueFor(data, partner);
-  const options = partnerOptions(data.byPartner);
-  return (
-    <div className="rounded-lg border border-line bg-surface px-5 py-4 shadow-hairline">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] font-medium text-muted">Valor total das ações</span>
-        <Scale className="size-4 text-subtle" aria-hidden />
-      </div>
-      <div className="mt-2 font-serif text-[30px] font-medium leading-none tabular text-navy" aria-live="polite">
-        {formatCurrency(v.caseValue)}
-      </div>
-      <div className="mt-2 text-[12px] text-muted">
-        Soma do valor da causa de {pluralize(v.processCount, "processo", "processos")}
-        {partner && (
-          <span className="block">
-            Previsto {formatCurrency(v.expected)} · recebido {formatCurrency(v.received)}
-          </span>
-        )}
-      </div>
-      <label htmlFor={selectId} className="sr-only">
-        Filtrar o valor das ações por parceiro
-      </label>
-      <Select id={selectId} className="mt-3 h-8 text-[12.5px]" placeholder="Todos os parceiros" options={options} value={partner} onChange={(e) => setPartner(e.target.value)} />
-    </div>
-  );
-}
-
-/** Segunda linha: o dia a dia dos lançamentos (acerto, aguardando, contestados). */
-function OperationalStats({ summary, recebimentosHref }: { summary: ActionResult<FeeSummaryDTO>; recebimentosHref: string }) {
-  if (!summary.ok) {
-    return (
-      <div className="md:col-span-2 xl:col-span-4">
-        <ActionErrorState error={summary} title="Não foi possível carregar os lançamentos." />
-      </div>
-    );
-  }
-  const s = summary.data;
-  return (
-    <>
-      <Stat
-        label="A repassar aos parceiros"
-        value={formatCurrency(s.iOwe)}
-        icon={ArrowLeftRight}
-        tone={s.iOwe > 0 ? "warning" : "neutral"}
-        hint={s.iOwe > 0 ? "Lance o repasse no processo" : "Nada pendente"}
-      />
-      <Stat
-        label="A receber dos parceiros"
-        value={formatCurrency(s.owedToMe)}
-        icon={ArrowLeftRight}
-        tone={s.owedToMe > 0 ? "info" : "neutral"}
-        hint={s.processesOpen > 0 ? `${pluralize(s.processesOpen, "processo", "processos")} com acerto em aberto` : "Acertos em dia"}
-      />
-      <Stat
-        label="Aguardando sua confirmação"
-        value={String(s.awaitingMe)}
-        icon={Hourglass}
-        tone={s.awaitingMe > 0 ? "warning" : "neutral"}
-        href={`${recebimentosHref}${recebimentosHref.includes("?") ? "&" : "?"}aguardando=1`}
-        hint={s.awaitingOther > 0 ? `${pluralize(s.awaitingOther, "lançamento seu aguarda", "lançamentos seus aguardam")} o parceiro` : "Nenhum lançamento seu pendente"}
-      />
-      <Stat
-        label="Contestados"
-        value={String(s.contested)}
-        icon={s.contested > 0 ? CircleAlert : BadgeCheck}
-        tone={s.contested > 0 ? "danger" : "neutral"}
-        hint={s.contested > 0 ? "Corrija ou cancele o lançamento" : "Nenhum"}
-      />
     </>
   );
 }

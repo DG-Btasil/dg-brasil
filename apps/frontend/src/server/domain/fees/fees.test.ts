@@ -161,11 +161,21 @@ describe("tradução para o banco", () => {
       error: null,
     });
     const d = await service.getDashboard(ctx);
-    expect(rpc).toHaveBeenCalledWith("fee_dashboard", {});
+    expect(rpc).toHaveBeenCalledWith("fee_dashboard", { p_from: null, p_to: null, p_partner: null, p_without_partner: false });
     expect(d).toMatchObject({ processCount: 2, caseValueTotal: 150_000, expectedTotal: 60_000, receivedTotal: 0, monthly: [] });
     expect(d.byPartner[0]).toEqual({ partnerOrganizationId: ORG, name: "Almeida", processCount: 1, caseValueTotal: 100_000, expectedTotal: 40_000, receivedTotal: 0 });
     expect(d.byPartner[1]).toMatchObject({ partnerOrganizationId: undefined, caseValueTotal: 50_000, receivedTotal: 0 });
     expect(d.byType).toEqual([{ feeType: "CONTRACTUAL", expected: 45_000, received: 0 }]);
+    expect(d.options).toEqual({ years: [], partners: [], hasWithoutPartner: false });
+  });
+
+  it("painel com filtros: mês vira período e 'sem parceiro' vira a opção do banco", async () => {
+    const { ctx, rpc } = ctxOf("ADMIN");
+    rpc.mockResolvedValue({ data: {}, error: null });
+    await service.getDashboard(ctx, { year: 2026, month: 3, partner: ORG });
+    expect(rpc).toHaveBeenLastCalledWith("fee_dashboard", { p_from: "2026-03-01", p_to: "2026-03-31", p_partner: ORG, p_without_partner: false });
+    await service.getDashboard(ctx, { partner: "sem-parceiro" });
+    expect(rpc).toHaveBeenLastCalledWith("fee_dashboard", { p_from: null, p_to: null, p_partner: null, p_without_partner: true });
   });
 
   it("erro do banco vira erro de domínio com a mensagem dele", async () => {

@@ -85,3 +85,23 @@ export type ListEntriesInput = z.infer<typeof listEntriesSchema>;
 
 export const summarySchema = z.object({ from: zIsoDate().optional(), to: zIsoDate().optional() });
 export type SummaryInput = z.infer<typeof summarySchema>;
+
+/** Valor do filtro de parceiro para os processos sem parceiro (só o escritório). */
+export const WITHOUT_PARTNER = "sem-parceiro";
+
+/** Filtros do painel do Financeiro (095): ano, mês (só com ano) e parceiro. */
+export const dashboardSchema = z.object({
+  year: z.number().int().min(2000).max(2100).optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  partner: z.union([zUuid(), z.literal(WITHOUT_PARTNER)]).optional(),
+});
+export type DashboardInput = z.infer<typeof dashboardSchema>;
+
+/** Ano/mês → período (primeiro e último dia). Mês sem ano não filtra. */
+export function dashboardPeriod(f: Pick<DashboardInput, "year" | "month">): { from: string | null; to: string | null } {
+  if (!f.year) return { from: null, to: null };
+  if (!f.month) return { from: `${f.year}-01-01`, to: `${f.year}-12-31` };
+  const mm = String(f.month).padStart(2, "0");
+  const last = new Date(Date.UTC(f.year, f.month, 0)).getUTCDate();
+  return { from: `${f.year}-${mm}-01`, to: `${f.year}-${mm}-${String(last).padStart(2, "0")}` };
+}

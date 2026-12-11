@@ -128,7 +128,16 @@ export interface FeeDashboardDTO {
   receivedPartner: number;
   openTotal: number;
   processesWithEntries: number;
+  /** Situação atual (só o filtro de parceiro). */
+  iOwe: number;
+  owedToMe: number;
+  processesOpen: number;
+  awaitingMe: number;
+  awaitingOther: number;
+  contested: number;
   byPartner: FeeDashboardPartnerDTO[];
   byType: { feeType: FeeType; expected: number; received: number }[];
   monthly: { month: string; contractual: number; succumbency: number; other: number }[];
+  /** Opções dos filtros (095). */
+  options: { years: number[]; partners: { id: string; name: string }[]; hasWithoutPartner: boolean };
 }
