@@ -8,10 +8,10 @@ papéis: ADMIN, LAWYER, ASSISTANT (internos); PARTNER_ADMIN, PARTNER_USER.
 Domínio central: **Client → LegalCase → LegalProcess**.
 
 > **Regra de migrations.** Migration aplicada **nunca** é reescrita: mudança
-> nova é sempre um arquivo novo, com o número seguinte. Em 10/12/2026 o
-> repositório tem **91 migrations (001–091)**, todas aplicadas no Supabase de
+> nova é sempre um arquivo novo, com o número seguinte. Em 11/12/2026 o
+> repositório tem **92 migrations (001–092)**, todas aplicadas no Supabase de
 > desenvolvimento e na produção (`Digital_Group_Brasil_Prod`, que é o banco do site
-> publicado); a 083, a 084 e a 085 entraram nos dois em 01/12/2026 e a 086 a 090 em 09/12/2026 e a 091 em 10/12/2026. Migration nova vai
+> publicado); a 083, a 084 e a 085 entraram nos dois em 01/12/2026 e a 086 a 090 em 09/12/2026, a 091 em 10/12/2026 e a 092 em 11/12/2026. Migration nova vai
 > **primeiro no DEV, depois na produção, e só então o site**; antes de aplicar uma nova,
 > confira o que já está lá com `npx supabase migration list`.
 > Nenhuma das aplicadas pode ser editada. (As 19 primeiras foram corrigidas no
@@ -536,6 +536,7 @@ foi resetado em seguida.
 | `20261209000089_filtros_das_publicacoes` | Filtros da caixa de publicações e da decisão do advogado (09/12/2026): `list_judicial_publications` aceita `origin` ("OWN" ou id do parceiro), `topic`, `responsible`, `due` (NEXT_7_DAYS/NONE), `court`, `search` (inclui a vara) e, na aba de decisão, `decision_state` (PENDING/RESOLVED/ALL), com o prazo mais próximo primeiro; o JSON da publicação traz a origem e o parceiro do caso. `publication_decision_origins` (pendentes por origem), `list_publication_courts` e `private.case_partner_key`. `list_process_tasks_all` ganha o filtro `origin` e o parceiro de cada tarefa. Redefine as funções a partir da 087. Testes `[089]`. Aplicada no DEV e na produção em 09/12/2026 |
 | `20261209000090_decisao_pendentes_e_ordem` | Decisão do advogado no primeiro uso (09/12/2026): publicação anterior a 09/12/2026 com o prazo já tratado e sem tarefa ligada fica com a decisão registrada ("Tratada antes da aba…"); na aba de decisão, "a tratar" vem primeiro, depois o prazo mais próximo; sem o tipo do DJEN, teor com "ATO ORDINATÓRIO" é ato ordinatório (não pede decisão) e as publicações sem tipo são reclassificadas. Redefine `publication_act_kind` (087) e `list_judicial_publications` (089). Testes `[090]`. Aplicada no DEV e na produção em 09/12/2026 |
 | `20261210000091_cliente_so_com_nome` | Cadastro do cliente só com o nome (10/12/2026): `clients_identifier_matches_kind` deixa o CPF (PF) e o CNPJ (PJ) em branco, mantendo PF sem CNPJ e PJ sem CPF. `clients_guard` (045): preencher o documento de cliente que está sem ele é da equipe (e do parceiro, pelas funções do Portal); trocar ou apagar continua só do ADMIN. `partner_submit_case` (045): o parceiro envia caso de cliente novo só com o nome (sem CPF/CNPJ o cliente é sempre novo), e caso para cliente da carteira pode ir pelo `client_id`. `client_missing_fields` e `partner_complete_client` (088): o CPF/CNPJ em branco vira o dado `document` pedido na pendência de documentos (só preenche o vazio; recusa documento de outro cadastro). Na suíte, a seção `[091]` roda a 091 de novo porque a `[088]` reexecuta a 088. Testes `[091]`. Aplicada no DEV e na produção em 10/12/2026 |
+| `20261211000092_cpf_obrigatorio_de_novo` | CPF/CNPJ obrigatório de novo (11/12/2026): a dona voltou atrás na 091, o obrigatório é nome + CPF (PJ: razão social + CNPJ), no escritório e no envio do parceiro. `clients_guard` (091): INSERT exige o documento do próprio tipo; UPDATE não deixa apagar documento gravado; preencher o que está em branco continua permitido. `partner_submit_case` (091): sem `client_id`, o CPF/CNPJ é obrigatório. A regra fica no trigger, não no CHECK, porque a produção recebeu 20 clientes sem CPF entre a 091 e a 092; eles são completados pela edição (equipe) ou pela pendência de documentos (parceiro, `document` da 091). Testes `[091/092]`. Aplicada no DEV e na produção em 11/12/2026 |
 
 ### Revisão do banco (2026-11-17)
 
