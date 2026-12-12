@@ -31,6 +31,9 @@ const NO_STORE_PATHS = [
   "/auth/:path*",
 ];
 
+/** Scripts públicos do computador do escritório, baixados direto pelo PowerShell. */
+const EXECUTOR_SCRIPTS = ["/executor/setup.ps1", "/executor/instalar.ps1"];
+
 const nextConfig: NextConfig = {
   // Sem isto, o Turbopack sobe diretórios procurando lockfile e encontra um alheio.
   turbopack: { root: dirname(fileURLToPath(import.meta.url)) },
@@ -39,6 +42,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       ...NO_STORE_PATHS.map((source) => ({ source, headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] })),
+      // Scripts colados no PowerShell (`irm ... | iex`): sem charset, o Windows PowerShell 5.1
+      // lê o UTF-8 como Latin-1 e os acentos das mensagens saem quebrados ("VersÃ£o").
+      ...EXECUTOR_SCRIPTS.map((source) => ({ source, headers: [{ key: "Content-Type", value: "text/plain; charset=utf-8" }] })),
     ];
   },
 };
