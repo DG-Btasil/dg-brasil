@@ -20,8 +20,9 @@
 #   8. roda o diagnóstico.
 # Nada aqui mexe em outras pastas, nos agendamentos atuais nem no Claude Code
 # fora da pasta de sessão. Pode rodar de novo para atualizar.
-# Pasta dos clientes no computador (Drive compartilhado do Google Workspace):
-# padrão H:\Drives compartilhados\DG BRASIL; outra: $env:DG_BRASIL_PASTA_DRIVE.
+# Pasta dos clientes no computador: o Drive compartilhado DG BRASIL, achado dentro da
+# unidade do Google Drive para computador (qualquer letra). Com mais de uma conta:
+# $env:DG_BRASIL_PASTA_DRIVE, que também tem de ser um Drive compartilhado do Google Drive.
 
 $ErrorActionPreference = 'Stop'
 $Base = if ($env:DG_BRASIL_URL) { $env:DG_BRASIL_URL.TrimEnd('/') } else { 'https://app.dgbrasil.adv.br' }
@@ -38,7 +39,6 @@ $Cfg = Join-Path $CfgDir 'executor.json'
 # logada na conta do plano comercial (Team ou Enterprise); o resto do Claude Code
 # deste computador continua na conta de sempre.
 $ContaDG = Join-Path $Root 'claude-team'
-$PastaDG = if ($env:DG_BRASIL_PASTA_DRIVE) { $env:DG_BRASIL_PASTA_DRIVE.TrimEnd('\') } else { 'H:\Drives compartilhados\DG BRASIL' }
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 
 function Passo($texto) { Write-Host "`n==> $texto" -ForegroundColor Cyan }
@@ -49,6 +49,42 @@ function Gravar($caminho, $conteudo) { [System.IO.File]::WriteAllText($caminho, 
 # Caminho do Windows no formato das regras do Claude Code: H:\A\B -> //h/A/B
 function Regra($caminho) { $c = $caminho.TrimEnd('\'); '//' + $c.Substring(0, 1).ToLower() + ($c.Substring(2) -replace '\\', '/') }
 
+# ── Drive compartilhado DG BRASIL ────────────────────────────────────────────
+# Só vale a pasta que está DENTRO da unidade do Google Drive para computador, em
+# "Drives compartilhados" (ou "Shared drives", com o Windows em inglês). Uma pasta comum
+# chamada DG BRASIL em outro disco, pendrive ou unidade de rede nunca é escolhida.
+# A unidade do Google é reconhecida por três coisas juntas: o programa GoogleDriveFS
+# rodando, o volume aparecer no Win32_Volume (que não lista unidade de rede nem subst)
+# e o rótulo "Google Drive" que o programa põe nele. Mesma regra no
+# apps/executor/scripts/instalar-agentes-bancario.ps1.
+$PastasDoDrive = @('Drives compartilhados', 'Shared drives')
+function UnidadesDoGoogleDrive {
+  if (-not (Get-Process -Name GoogleDriveFS -ErrorAction SilentlyContinue)) { return @() }
+  @(Get-CimInstance Win32_Volume -ErrorAction SilentlyContinue | Where-Object { $_.Label -eq 'Google Drive' -and $_.DriveLetter } | ForEach-Object { "$($_.DriveLetter)\" })
+}
+function DriveCompartilhadoDG($caminho) {
+  # $true só se $caminho for <unidade do Google Drive>\Drives compartilhados\<nome> e existir.
+  $c = "$caminho".TrimEnd('\')
+  foreach ($raiz in UnidadesDoGoogleDrive) {
+    foreach ($nome in $PastasDoDrive) {
+      $prefixo = [IO.Path]::Combine($raiz, $nome) + '\'
+      $resto = if ($c.StartsWith($prefixo, [StringComparison]::OrdinalIgnoreCase)) { $c.Substring($prefixo.Length) } else { '' }
+      if ($resto -and $resto -notmatch '\\' -and (Test-Path -LiteralPath $c -PathType Container)) { return $true }
+    }
+  }
+  return $false
+}
+function AcharDriveDG {
+  $achadas = @()
+  foreach ($raiz in UnidadesDoGoogleDrive) {
+    foreach ($nome in $PastasDoDrive) {
+      $c = [IO.Path]::Combine($raiz, $nome, 'DG BRASIL')
+      if (Test-Path -LiteralPath $c -PathType Container) { $achadas += $c }
+    }
+  }
+  return ,$achadas
+}
+
 Write-Host "DG Brasil — conectar o computador do escritório ($Base)" -ForegroundColor White
 
 Passo 'Conferindo o Node.js e o Claude Code'
@@ -58,6 +94,19 @@ $versao = (& node --version).TrimStart('v')
 if ([int]($versao.Split('.')[0]) -lt 22) { Falha "Node.js $versao é antigo. Instale a versão 22 ou mais nova (https://nodejs.org)." }
 Ok "Node.js $versao"
 if (Get-Command claude -ErrorAction SilentlyContinue) { Ok 'Claude Code instalado' } else { Aviso 'Claude Code não encontrado neste terminal. Instale e faça login antes de processar os trabalhos.' }
+
+Passo 'Procurando o Drive compartilhado DG BRASIL no Google Drive'
+$PastaDG = $null
+if ($env:DG_BRASIL_PASTA_DRIVE) {
+  $PastaDG = $env:DG_BRASIL_PASTA_DRIVE.TrimEnd('\')
+  if (-not (DriveCompartilhadoDG $PastaDG)) { Falha "$PastaDG (DG_BRASIL_PASTA_DRIVE) não é um Drive compartilhado do Google Drive para computador. Confira o caminho ou apague a variável." }
+  Ok $PastaDG
+} else {
+  $achadas = AcharDriveDG
+  if ($achadas.Count -eq 1) { $PastaDG = $achadas[0]; Ok $PastaDG }
+  elseif ($achadas.Count -gt 1) { Falha "Achei o Drive compartilhado DG BRASIL em mais de uma conta do Google Drive ($($achadas -join '; ')). Defina qual usar em `$env:DG_BRASIL_PASTA_DRIVE e rode de novo." }
+  else { Aviso 'Não achei o Drive compartilhado DG BRASIL. Abra o Google Drive para computador, entre com a conta do Workspace do DG Brasil e rode este comando de novo. Até lá, os agentes não acessam a pasta dos clientes.' }
+}
 
 Passo 'Baixando o conector do DG Brasil'
 New-Item -ItemType Directory -Force -Path $ExeDir, $Trabalhos, (Join-Path $Sessao '.claude'), $CfgDir | Out-Null
@@ -180,8 +229,7 @@ if ($ComPonte) {
     # agentes clonados do DG Brasil (docs/agentes/clonagem): pasta dos clientes, base de
     # conhecimento, scripts e pasta de trabalho. Quem instala os clones e os põe no
     # ponte.json é o apps/executor/scripts/instalar-agentes-bancario.ps1.
-    # Desde 30/11/2026 a pasta fica no Drive compartilhado do Workspace ($PastaDG).
-    "Read($(Regra $PastaDG)/**)", "Edit($(Regra $PastaDG)/**)",
+    # Desde 30/11/2026 a pasta fica no Drive compartilhado do Workspace ($PastaDG, logo abaixo).
     'Read(//c/DGBrasil/agentes/**)', 'Edit(//c/DGBrasil/agentes/trabalho/**)',
     'Read(//g/Meu Drive/BASE DE CONHECIMENTO CLAUDE/**)',
     # modelos e bases que os redatores leem (só leitura)
@@ -200,6 +248,8 @@ if ($ComPonte) {
     'PowerShell(python *)', 'PowerShell(py *)', 'PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File *)',
     'PowerShell(Get-ChildItem *)', 'PowerShell(Test-Path *)', 'PowerShell(Copy-Item *)', 'PowerShell(Get-Item *)', 'PowerShell(New-Item *)'
   )
+  # Sem o Drive compartilhado confirmado, nenhuma pasta "DG BRASIL" é liberada.
+  if ($PastaDG) { $allow += @("Read($(Regra $PastaDG)/**)", "Edit($(Regra $PastaDG)/**)") }
 }
 $deny = @(
   'Read(~/AppData/Roaming/DGBrasil/**)',

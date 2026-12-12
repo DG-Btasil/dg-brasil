@@ -47,7 +47,15 @@ try {
     $r = Invoke-RestMethod -Method Post -Uri "$Base/api/setup/v1/baixar" -ContentType 'application/json' -Body (@{ code = $Codigo } | ConvertTo-Json)
   } catch {
     $msg = $null
-    try { $msg = ($_.ErrorDetails.Message | ConvertFrom-Json).error.message } catch { }
+    try {
+      # No Windows PowerShell 5.1 o ErrorDetails vem vazio no 401: o motivo ("venceu ou já
+      # foi usado") só está no corpo da resposta.
+      $corpo = "$($_.ErrorDetails.Message)"
+      if (-not $corpo -and $_.Exception.Response) {
+        $corpo = (New-Object IO.StreamReader($_.Exception.Response.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd()
+      }
+      if ($corpo) { $msg = ($corpo | ConvertFrom-Json).error.message }
+    } catch { }
     if (-not $msg) { $msg = 'Não foi possível falar com o DG Brasil. Confira a internet e copie o comando de novo.' }
     Falha $msg
   }

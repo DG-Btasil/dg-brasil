@@ -10,7 +10,8 @@
 #   2. copia agentes\scripts para C:\DGBrasil\agentes\scripts;
 #   3. cria C:\DGBrasil\agentes\trabalho e, no Drive, DG BRASIL\BASE DE CONHECIMENTO.
 #      Desde 30/11/2026 a pasta DG BRASIL é um Drive compartilhado do Google
-#      Workspace (padrão H:\Drives compartilhados\DG BRASIL, parâmetro -PastaDG):
+#      Workspace, achado só dentro da unidade do Google Drive para computador
+#      (qualquer letra; -PastaDG ou DG_BRASIL_PASTA_DRIVE com mais de uma conta):
 #      ela é criada no Google, não aqui. A pasta dos clientes fica em
 #      DG BRASIL\<ORIGEM>\CLIENTE BANCÁRIO\<NOME DO CLIENTE> (decisão de 13/11/2026):
 #      <ORIGEM> é o escritório de origem do cliente (o próprio escritório ou o
@@ -29,7 +30,9 @@
 param(
   [string]$Repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path,
   [string]$Sessao = 'C:\DGBrasil\sessao',
-  [string]$PastaDG = 'H:\Drives compartilhados\DG BRASIL',
+  # Vazio: procura o Drive compartilhado DG BRASIL na unidade do Google Drive (ver "Onde está o Drive").
+  # Herda $env:DG_BRASIL_PASTA_DRIVE, a mesma variável do instalador do conector.
+  [string]$PastaDG = "$env:DG_BRASIL_PASTA_DRIVE",
   [switch]$Simular
 )
 $ErrorActionPreference = 'Stop'
@@ -61,10 +64,57 @@ $DaPonte = Join-Path $Repo 'docs\mcp\pilotos\agentes'
 if (-not (Test-Path $Agentes)) { throw "Não achei $Agentes. Rode de dentro do repositório dg-brasil." }
 
 $Raiz = 'C:\DGBrasil\agentes'
-$RaizDrive = $PastaDG.TrimEnd('\')
+
+# ── Onde está o Drive ────────────────────────────────────────────────────────
+# Só vale a pasta que está DENTRO da unidade do Google Drive para computador, em
+# "Drives compartilhados" (ou "Shared drives", com o Windows em inglês). Uma pasta comum
+# chamada DG BRASIL em outro disco, pendrive ou unidade de rede nunca é escolhida.
+# A unidade do Google é reconhecida por três coisas juntas: o programa GoogleDriveFS
+# rodando, o volume aparecer no Win32_Volume (que não lista unidade de rede nem subst)
+# e o rótulo "Google Drive" que o programa põe nele. A letra (G:, H:...) não importa.
+# Mesma regra no apps/frontend/public/executor/instalar.ps1 (instalador do conector).
+# Sem o Drive confirmado, para aqui: o setup devolve o anterior e nada aponta para pasta errada.
+$PastasDoDrive = @('Drives compartilhados', 'Shared drives')
+function UnidadesDoGoogleDrive {
+  if (-not (Get-Process -Name GoogleDriveFS -ErrorAction SilentlyContinue)) { return @() }
+  @(Get-CimInstance Win32_Volume -ErrorAction SilentlyContinue | Where-Object { $_.Label -eq 'Google Drive' -and $_.DriveLetter } | ForEach-Object { "$($_.DriveLetter)\" })
+}
+function DriveCompartilhadoDG($caminho) {
+  # $true só se $caminho for <unidade do Google Drive>\Drives compartilhados\<nome> e existir.
+  $c = "$caminho".TrimEnd('\')
+  foreach ($raiz in UnidadesDoGoogleDrive) {
+    foreach ($nome in $PastasDoDrive) {
+      $prefixo = [IO.Path]::Combine($raiz, $nome) + '\'
+      $resto = if ($c.StartsWith($prefixo, [StringComparison]::OrdinalIgnoreCase)) { $c.Substring($prefixo.Length) } else { '' }
+      if ($resto -and $resto -notmatch '\\' -and (Test-Path -LiteralPath $c -PathType Container)) { return $true }
+    }
+  }
+  return $false
+}
+Passo 'Drive compartilhado DG BRASIL'
+if ($PastaDG) {
+  $PastaDG = $PastaDG.TrimEnd('\')
+  if (-not (DriveCompartilhadoDG $PastaDG)) { throw "$PastaDG não é um Drive compartilhado do Google Drive para computador. Confira o caminho (-PastaDG ou DG_BRASIL_PASTA_DRIVE)." }
+} else {
+  $achadas = @()
+  foreach ($raiz in UnidadesDoGoogleDrive) {
+    foreach ($nome in $PastasDoDrive) {
+      $c = [IO.Path]::Combine($raiz, $nome, 'DG BRASIL')
+      if (Test-Path -LiteralPath $c -PathType Container) { $achadas += $c }
+    }
+  }
+  if ($achadas.Count -gt 1) { throw "Achei o Drive compartilhado DG BRASIL em mais de uma conta do Google Drive ($($achadas -join '; ')). Defina qual usar em DG_BRASIL_PASTA_DRIVE e rode de novo." }
+  if (-not $achadas.Count) { throw 'Não achei o Drive compartilhado DG BRASIL. Abra o Google Drive para computador, entre com a conta do Workspace do DG Brasil e rode de novo.' }
+  $PastaDG = $achadas[0]
+}
+Ok "No Google Drive: $PastaDG"
+$RaizDrive = $PastaDG
+# Caminhos do Drive montados com [IO.Path]::Combine, não Join-Path: no Windows PowerShell
+# 5.1 o Join-Path para com "não existe uma unidade com o nome 'H'" quando o Drive não está
+# montado neste computador, e o instalador inteiro caía em vez de só avisar no passo 3.
 # {origem}: o conector (1.3.4 em diante) troca pelo nome do escritório de origem do cliente, em MAIÚSCULAS e sem acento.
-$Clientes = Join-Path (Join-Path $RaizDrive '{origem}') 'CLIENTE BANCÁRIO'
-$Base = Join-Path $RaizDrive 'BASE DE CONHECIMENTO'
+$Clientes = [IO.Path]::Combine($RaizDrive, '{origem}', 'CLIENTE BANCÁRIO')
+$Base = [IO.Path]::Combine($RaizDrive, 'BASE DE CONHECIMENTO')
 
 # ── 1. agentes ───────────────────────────────────────────────────────────────
 Passo 'Agentes clonados'
