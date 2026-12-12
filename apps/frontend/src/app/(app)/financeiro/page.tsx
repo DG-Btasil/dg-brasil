@@ -24,7 +24,7 @@ import { PageContainer } from "@/components/layout/guards";
 import { PageHeader } from "@/components/ui/display";
 import { OWNER_OFFICE_NAME } from "@/lib/constants/office";
 import { FeeEntriesPanel } from "@/features/fees/components/fee-entries-panel";
-import { DEFAULT_FEE_FILTERS, feeListInput, type FeeListFilters } from "@/features/fees/list-filters";
+import { feeFiltersFromSearchParams, feeListInput } from "@/features/fees/list-filters";
 import { FeeDashboard } from "@/features/fees/components/fee-dashboard";
 import { dashboardFiltersFromSearchParams } from "@/features/fees/dashboard";
 import { FeeOverview } from "@/features/fees/components/fee-overview";
@@ -47,11 +47,7 @@ export const metadata: Metadata = { title: "Financeiro" };
 
 type Params = Record<string, string | string[] | undefined>;
 
-/** `?aguardando=1` (atalho dos indicadores) abre a lista já filtrada. */
-function feeFiltersFromSearchParams(params: Params): FeeListFilters {
-  const v = params.aguardando;
-  return { ...DEFAULT_FEE_FILTERS, awaitingMe: (Array.isArray(v) ? v[0] : v) === "1" };
-}
+const LANCAMENTOS_HREF = "/financeiro?aba=lancamentos";
 
 /** Lê NO SERVIDOR só os dados da aba aberta (com os filtros da URL). */
 async function InternalTab({ tab, searchParams }: { tab: FinanceTab; searchParams: Params }) {
@@ -77,10 +73,11 @@ async function InternalTab({ tab, searchParams }: { tab: FinanceTab; searchParam
       const query = receivableQueryFromSearchParams(searchParams);
       return <ReceivablesPanel initialQuery={query} initialResult={await listReceivablesAction(receivableQueryToInput(query))} exportAction={exportReceivablesAction} />;
     }
+    case "lancamentos":
     case "recebimentos": {
-      // 093: lançamentos de honorários (o extrato de parcelas antigo saiu da tela).
+      // 093/096: histórico dos lançamentos de honorários, com filtros na URL e o "Novo lançamento".
       const filters = feeFiltersFromSearchParams(searchParams);
-      return <FeeEntriesPanel initial={await listFeeEntriesAction(feeListInput(filters))} initialFilters={filters} />;
+      return <FeeEntriesPanel initial={await listFeeEntriesAction(feeListInput(filters))} filters={filters} baseHref={LANCAMENTOS_HREF} />;
     }
     case "despesas": {
       const query = expenseQueryFromSearchParams(searchParams);
@@ -106,7 +103,7 @@ async function InternalTab({ tab, searchParams }: { tab: FinanceTab; searchParam
       const dashboard = await getFeeDashboardAction(filters);
       return (
         <div className="space-y-5">
-          <FeeDashboard dashboard={dashboard} filters={filters} recebimentosHref="/financeiro?aba=recebimentos" />
+          <FeeDashboard dashboard={dashboard} filters={filters} recebimentosHref={LANCAMENTOS_HREF} />
           {/* Conferência do valor da causa (084). */}
           <CaseValueCheckPanel />
         </div>
@@ -135,7 +132,7 @@ async function Partner({ searchParams }: { searchParams: Params }) {
       <PageHeader title="Financeiro" description={`Os honorários dos seus processos com a ${OWNER_OFFICE_NAME}: o que chegou para cada lado, os repasses e o que falta acertar.`} />
       <div className="space-y-5">
         <FeeOverview summary={summary} year={year} recebimentosHref="/financeiro" />
-        <FeeEntriesPanel initial={list} initialFilters={filters} />
+        <FeeEntriesPanel initial={list} filters={filters} baseHref="/financeiro" />
       </div>
     </PageContainer>
   );

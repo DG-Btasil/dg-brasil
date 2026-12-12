@@ -33,17 +33,20 @@ const pageOf = (params: Params) => {
 /* Abas do Financeiro (?aba=)                                          */
 /* ------------------------------------------------------------------ */
 
-export const FINANCE_TABS = ["visao-geral", "processos", "contratos", "a-receber", "recebimentos", "despesas", "modelos"] as const;
+export const FINANCE_TABS = ["visao-geral", "lancamentos", "processos", "contratos", "a-receber", "recebimentos", "despesas", "modelos"] as const;
 export type FinanceTab = (typeof FINANCE_TABS)[number];
 export const DEFAULT_FINANCE_TAB: FinanceTab = "visao-geral";
 /**
- * Abas na barra (093): os honorários lançados substituíram contratos, parcelas
- * e modelos na tela. As abas antigas ainda abrem pelo endereço.
+ * Abas na barra (093/096): os honorários lançados substituíram contratos,
+ * parcelas e modelos na tela; "Lançamentos" (096) é o histórico com os filtros
+ * e o "Novo lançamento". As abas antigas ainda abrem pelo endereço, e o
+ * endereço antigo de Recebimentos (?aba=recebimentos) abre Lançamentos.
  */
-export const VISIBLE_FINANCE_TABS: readonly FinanceTab[] = ["visao-geral", "recebimentos", "processos", "despesas"];
+export const VISIBLE_FINANCE_TABS: readonly FinanceTab[] = ["visao-geral", "lancamentos", "processos", "despesas"];
 
 export const FINANCE_TAB_LABEL: Record<FinanceTab, string> = {
   "visao-geral": "Visão geral",
+  lancamentos: "Lançamentos",
   processos: "Por processo",
   contratos: "Contratos",
   "a-receber": "A receber",
@@ -54,6 +57,8 @@ export const FINANCE_TAB_LABEL: Record<FinanceTab, string> = {
 
 export function financeTabFromSearchParams(params: Params): FinanceTab {
   const tab = first(params.aba);
+  // 096: Recebimentos virou Lançamentos (avisos e links antigos continuam abrindo).
+  if (tab === "recebimentos") return "lancamentos";
   return (FINANCE_TABS as readonly string[]).includes(tab) ? (tab as FinanceTab) : DEFAULT_FINANCE_TAB;
 }
 

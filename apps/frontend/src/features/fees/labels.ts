@@ -1,6 +1,7 @@
-import { formatCurrency } from "@/lib/formatting";
+import type { PickerOption } from "@/components/ui/async-picker";
+import { formatCNJ, formatCurrency } from "@/lib/formatting";
 import type { Tone } from "@/lib/constants/status";
-import type { FeeEntryDTO } from "@/server/domain/fees/dto";
+import type { FeeEntryDTO, FeeProcessOptionDTO } from "@/server/domain/fees/dto";
 import type { FeeEntryStatus, FeeSide, FeeType } from "@/server/domain/fees/schemas";
 
 /** Rótulos dos lançamentos de honorários (093). Puro: testável sem tela. */
@@ -72,5 +73,16 @@ export function entryPermissions(e: Pick<FeeEntryDTO, "side" | "status">, viewer
     decide: !mine && e.status === "PENDING",
     edit: mine && !finalized && (e.status === "PENDING" || e.status === "CONTESTED"),
     cancel: !finalized && e.status !== "CANCELLED" && (mine || viewer === "OWNER"),
+  };
+}
+
+/** Processo da busca → opção do seletor: título, cliente, CNJ, parceiro e se está finalizado. */
+export function feeProcessOption(p: FeeProcessOptionDTO): PickerOption {
+  return {
+    id: p.id,
+    label: p.title,
+    description: [p.clientName, p.cnjNumber ? formatCNJ(p.cnjNumber) : "Sem número CNJ", p.partnerName ?? "Sem parceiro", p.finalized ? "Finalizado" : undefined]
+      .filter(Boolean)
+      .join(" · "),
   };
 }

@@ -11671,6 +11671,47 @@ await deve('situação atual: aguardando e contestados contam todos os lançamen
 })
 await deveFalhar('período invertido é recusado', () => painel095(ids.barbara, '2026-12-31', '2026-01-01'), /Período inválido/)
 
+// ═════════════════════════════ aba Lançamentos [096] ════════════════════
+
+secao('Aba Lançamentos do Financeiro: busca de processo para lançar e lista com filtros e totais [096]')
+
+const busca096 = async (uid, q) => (await como(uid, (tx) => um(tx, `select public.search_fee_processes($1, 10) r`, [q]))).r
+const lista096 = async (uid, f = {}) => (await como(uid, (tx) => um(tx, `select public.list_process_fee_entries($1, 50, 0) r`, [JSON.stringify(f)]))).r
+
+await deve('busca: o escritório acha qualquer processo (pelo título ou pelo CNJ), com a parceria e a finalização', async () => {
+  const r = await busca096(ids.barbara, 'Banco 093')
+  const p = r.find((x) => x.id === h093.proc)
+  igual([p?.has_partnership, p?.finalized, typeof p?.partner_name], [true, false, 'string'], 'processo do Almeida')
+  const proprio = (await busca096(ids.barbara, cnj(930002).slice(0, 7))).find((x) => x.id === h093.proprio)
+  igual([proprio?.has_partnership, proprio?.partner_name ?? null], [false, null], 'processo próprio pelo CNJ')
+})
+await deve('busca: o parceiro só acha os processos dele', async () => {
+  igual((await busca096(ids.almeidaAdm, 'Banco 093')).some((x) => x.id === h093.proc), true, 'Almeida acha o dele')
+  igual((await busca096(ids.almeidaAdm, 'Próprio 093')).length, 0, 'não acha o do escritório')
+  igual((await busca096(ids.ferreiraAdm, 'Banco 093')).length, 0, 'outro parceiro não acha')
+})
+await deveFalhar('busca: usuário comum do parceiro não lança', () => busca096(ids.almeidaUsr, 'x'), /Somente administradores/)
+await deveFalhar('busca: advogado do escritório não lança', () => busca096(ids.lucas, 'x'), /Somente administradores/)
+
+await deve('lista: filtros de lado e de parceiro, e os totais do recorte', async () => {
+  const tudo = await lista096(ids.barbara)
+  const soma = (where, params = []) => um(db, `select coalesce(sum(amount), 0)::text v from process_fee_entries where ${where}`, params).then((r) => Number(r.v))
+  igual([Number(tudo.sums.entries_total), Number(tudo.sums.transfers_total)],
+    [await soma(`kind = 'ENTRY' and status <> 'CANCELLED'`), await soma(`kind = 'TRANSFER' and status <> 'CANCELLED'`)], 'totais sem filtro')
+  const parc = await lista096(ids.barbara, { side: 'PARTNER' })
+  igual(parc.items.every((i) => i.side === 'PARTNER') && parc.total > 0, true, 'lado do parceiro')
+  const alm = await lista096(ids.barbara, { partner_id: ids.almeida })
+  igual(alm.items.every((i) => i.partner_name && i.process_id === h093.proc), true, 'só o Almeida')
+  const sem = await lista096(ids.barbara, { without_partner: true })
+  igual([sem.total > 0, sem.items.every((i) => !i.partner_name)], [true, true], 'sem parceiro')
+  igual(tudo.partners.some((x) => x.id === ids.almeida), true, 'opções de parceiro')
+})
+await deve('lista do parceiro: o filtro de parceiro é ignorado e não vêm as opções', async () => {
+  const r = await lista096(ids.almeidaAdm, { without_partner: true })
+  igual([r.total > 0, r.partners.length], [true, 0], 'continua vendo os dele')
+})
+await deveFalhar('lista: lado inválido é recusado', () => lista096(ids.barbara, { side: 'X' }), /Lado inválido/)
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(
