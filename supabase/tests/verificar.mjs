@@ -11861,6 +11861,22 @@ await deve('CASO NOVO de parceiro diz para não pedir outro documento agora; o d
   igual([parceiro.includes('CASO DE PARCEIRO'), parceiro.includes('NÃO peça identidade'), parceiro.includes('Área: Direito Bancário')], [true, true, true], 'parceiro')
   igual(escritorio.includes('CASO DE PARCEIRO'), false, 'escritório')
 })
+await deve('[099] caso cujo orquestrador ficou ESPERANDO A DECISÃO HUMANA (propostas em Revisões, como na produção) também vai à análise; rodar de novo não duplica', async () => {
+  const c = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id)
+    values ($1, $2, 'Caso 099 com propostas em Revisões', 'SUBMITTED', $3, $3, $3) returning id`, [t098.cli, ids.banking, ids.almeida])).id
+  await sessao081(ids.almeidaUsr, (tx) => documento081(tx, c, 'HISCON'))
+  const run = await um(db, `select id from agent_runs where idempotency_key = md5('caso-novo:' || $1::text)::uuid`, [c])
+  await db.query(`update agent_runs set status = 'RUNNING', started_at = now(), claimed_by = 'teste-099', claimed_at = now() where id = $1`, [run.id])
+  await db.query(`update agent_runs set status = 'WAITING_HUMAN' where id = $1`, [run.id])
+  await rodar098()
+  igual((await linhas(db, `select id from legal_analyses where legal_case_id = $1`, [c])).length, 0, 'a 098 não pegava esse caso')
+  const rodar099 = async () => db.exec(await readFile(new URL('migrations/20261214000099_reenvio_dos_casos_travados.sql', raiz), 'utf8'))
+  await rodar099()
+  await rodar099()
+  const a = await linhas(db, `select a.status, r.requested_by from legal_analyses a join agent_runs r on r.id = a.agent_run_id where a.legal_case_id = $1`, [c])
+  igual(a.map((x) => [x.status, x.requested_by]), [['QUEUED', ids.lucas]], 'uma análise, em nome do advogado padrão')
+  igual((await linhas(db, `select id from legal_analyses where legal_case_id = $1`, [t098.travado])).length, 1, 'o caso da 098 continua com uma')
+})
 
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
