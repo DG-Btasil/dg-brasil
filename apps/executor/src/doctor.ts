@@ -91,7 +91,10 @@ export async function diagnostico(escrever: (l: string) => void = (l) => console
   }
 
   try {
-    const { stdout } = await promisify(execFile)('claude', ['--version'], { timeout: 15_000, windowsHide: true })
+    // No Windows, o Claude Code instalado pelo npm é o claude.cmd, e o execFile sem shell não
+    // acha .cmd: o diagnóstico dizia "não encontrado" com ele instalado (os atalhos abrem pelo
+    // PowerShell, que acha). Com shell, só no Windows; os argumentos são fixos.
+    const { stdout } = await promisify(execFile)('claude', ['--version'], { timeout: 15_000, windowsHide: true, shell: process.platform === 'win32' })
     ok(`Claude Code ${stdout.trim()}`)
   } catch {
     escrever('  AVISO Claude Code não encontrado no PATH deste terminal (confira com: claude --version)')

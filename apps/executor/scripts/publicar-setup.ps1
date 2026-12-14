@@ -34,12 +34,14 @@ if ((Test-Path $exemplo) -and ((Get-FileHash -LiteralPath $Escritorio).Hash -eq 
   throw "$Escritorio ainda está com os dados FICTÍCIOS do exemplo. Preencha com os dados reais antes de publicar."
 }
 $null = Get-Content -Raw -Encoding UTF8 -LiteralPath $Escritorio | ConvertFrom-Json
-$Cfg = Join-Path $env:APPDATA 'DGBrasil\executor.json'
-if (-not (Test-Path -LiteralPath $Cfg)) { throw "Este computador não está conectado ao DG Brasil ($Cfg). Autorize em DG Brasil > Computador do escritório." }
-$cfg = Get-Content -Raw -Encoding UTF8 -LiteralPath $Cfg | ConvertFrom-Json
+# $ArquivoCfg (o caminho) e $cfg (o conteúdo) têm nomes diferentes de propósito: no PowerShell
+# $Cfg e $cfg seriam a MESMA variável, e a mensagem de token inválido mostraria o conteúdo.
+$ArquivoCfg = Join-Path $env:APPDATA 'DGBrasil\executor.json'
+if (-not (Test-Path -LiteralPath $ArquivoCfg)) { throw "Este computador não está conectado ao DG Brasil ($ArquivoCfg). Autorize em DG Brasil > Computador do escritório." }
+$cfg = Get-Content -Raw -Encoding UTF8 -LiteralPath $ArquivoCfg | ConvertFrom-Json
 $Base = "$($cfg.url)".TrimEnd('/')
 $Token = "$($cfg.token)".Trim()
-if ($Token -notmatch '^dgx_[A-Za-z0-9_-]{20,100}$') { throw "Token do computador inválido em $Cfg." }
+if ($Token -notmatch '^dgx_[A-Za-z0-9_-]{20,100}$') { throw "Token do computador inválido em $ArquivoCfg." }
 $Versao = (Get-Content -Raw -Encoding UTF8 (Join-Path $Repo 'apps\executor\package.json') | ConvertFrom-Json).version
 
 # ── pacote ───────────────────────────────────────────────────────────────────
