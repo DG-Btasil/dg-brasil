@@ -5,7 +5,7 @@
 #
 # O que faz, nesta ordem:
 #   1. confere o Node.js (22 ou mais novo) e o Claude Code, e instala o leitor de
-#      PDF (Poppler, pelo winget) se faltar;
+#      PDF (Poppler, pelo winget) e os pacotes do Python dos agentes se faltarem;
 #   2. baixa o conector do DG Brasil para C:\DGBrasil\executor;
 #   3. pede o TOKEN gerado no DG Brasil (DG Brasil → Computador do escritório)
 #      e grava em %APPDATA%\DGBrasil\executor.json (só esta conta do Windows lê);
@@ -108,6 +108,41 @@ elseif (Get-Command winget -ErrorAction SilentlyContinue) {
   else { Aviso 'Não consegui instalar o Poppler pelo winget. Rode: winget install oschwartz10612.Poppler. Sem ele, os agentes não abrem PDF.' }
 }
 else { Aviso 'Sem o winget para instalar o Poppler. Instale o "App Installer" da Microsoft Store e rode este comando de novo. Sem ele, os agentes não abrem PDF.' }
+
+# Pacotes do Python dos scripts dos agentes (C:\DGBrasil\agentes\scripts): roteiro em
+# PDF (reportlab), páginas do PDF em imagem (pypdfium2), PDF em texto, planilha, Word e
+# gráfico. Sem eles a Clara não gera o roteiro (rodada de 14/12/2026). Os agentes chamam
+# "python": os pacotes vão para esse mesmo Python, só para esta conta (--user).
+Passo 'Pacotes do Python dos agentes'
+$PyCmd = Get-Command python -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\WindowsApps\\' } | Select-Object -First 1
+# @( ) por fora: um if que devolve um item só viraria texto, e $PyBase[0] seria a letra C.
+$PyBase = @(if ($PyCmd) { $PyCmd.Source } elseif (Get-Command py -ErrorAction SilentlyContinue) { 'py', '-3' })
+function RodarPython([string[]]$Argumentos) {
+  $PyExe = $PyBase[0]; $PyAntes = @($PyBase | Select-Object -Skip 1)
+  try { & $PyExe @($PyAntes + $Argumentos) 2>$null } catch { }
+}
+# Imprime, um por linha, os módulos que não estão instalados (sem aspas: o PowerShell 5.1 as perde).
+$PyCodigoFaltam = 'import importlib.util as u, sys; [print(m) for m in sys.argv[1:] if not u.find_spec(m)]'
+$PyModulos = @('reportlab', 'pypdfium2', 'pdfplumber', 'openpyxl', 'docx', 'matplotlib')
+if ($PyBase.Count -eq 0) {
+  Aviso 'Python não encontrado. Instale o Python 3.12 ou mais novo (https://www.python.org, marcando "Add python.exe to PATH") e rode este comando de novo. Sem ele, a Clara não gera o roteiro.'
+} else {
+  $PyFaltam = @(RodarPython (@('-c', $PyCodigoFaltam) + $PyModulos) | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+  if ($PyFaltam.Count -eq 0) { Ok "Pacotes do Python presentes ($($PyBase -join ' '))" }
+  else {
+    $PyPip = @($PyFaltam | ForEach-Object { if ($_ -eq 'docx') { 'python-docx' } else { $_ } })
+    # Duas tentativas: o pip às vezes falha na primeira (download ou arquivo em uso) e passa na segunda.
+    $PyAinda = $PyFaltam
+    foreach ($PyTentativa in 1..2) {
+      $PyPipAinda = @($PyAinda | ForEach-Object { if ($_ -eq 'docx') { 'python-docx' } else { $_ } })
+      RodarPython (@('-m', 'pip', 'install', '--user', '--quiet', '--disable-pip-version-check') + $PyPipAinda) | Out-Null
+      $PyAinda = @(RodarPython (@('-c', $PyCodigoFaltam) + $PyFaltam) | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+      if ($PyAinda.Count -eq 0) { break }
+    }
+    if ($PyAinda.Count -eq 0) { Ok "Pacotes do Python instalados: $($PyPip -join ', ')" }
+    else { Aviso "Não consegui instalar: $($PyAinda -join ', '). Rode: python -m pip install --user $($PyPip -join ' '). Sem eles, a Clara não gera o roteiro." }
+  }
+}
 
 Passo 'Procurando o Drive compartilhado DG BRASIL no Google Drive'
 $PastaDG = $null
