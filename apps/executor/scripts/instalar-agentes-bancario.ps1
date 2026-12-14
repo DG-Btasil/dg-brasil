@@ -91,18 +91,25 @@ function DriveCompartilhadoDG($caminho) {
   }
   return $false
 }
+# A busca fica DENTRO de função de propósito: no PowerShell $raiz e $Raiz são a MESMA
+# variável, e um laço solto aqui trocava a pasta dos agentes (C:\DGBrasil\agentes) pela
+# raiz do Google Drive (G:\), criando G:\scripts e G:\trabalho (setup de 2026-12-14).
+function AcharDriveDG {
+  $achadas = @()
+  foreach ($unidade in UnidadesDoGoogleDrive) {
+    foreach ($pasta in $PastasDoDrive) {
+      $candidata = [IO.Path]::Combine($unidade, $pasta, 'DG BRASIL')
+      if (Test-Path -LiteralPath $candidata -PathType Container) { $achadas += $candidata }
+    }
+  }
+  return ,$achadas
+}
 Passo 'Drive compartilhado DG BRASIL'
 if ($PastaDG) {
   $PastaDG = $PastaDG.TrimEnd('\')
   if (-not (DriveCompartilhadoDG $PastaDG)) { throw "$PastaDG não é um Drive compartilhado do Google Drive para computador. Confira o caminho (-PastaDG ou DG_BRASIL_PASTA_DRIVE)." }
 } else {
-  $achadas = @()
-  foreach ($raiz in UnidadesDoGoogleDrive) {
-    foreach ($nome in $PastasDoDrive) {
-      $c = [IO.Path]::Combine($raiz, $nome, 'DG BRASIL')
-      if (Test-Path -LiteralPath $c -PathType Container) { $achadas += $c }
-    }
-  }
+  $achadas = AcharDriveDG
   if ($achadas.Count -gt 1) { throw "Achei o Drive compartilhado DG BRASIL em mais de uma conta do Google Drive ($($achadas -join '; ')). Defina qual usar em DG_BRASIL_PASTA_DRIVE e rode de novo." }
   if (-not $achadas.Count) { throw 'Não achei o Drive compartilhado DG BRASIL. Abra o Google Drive para computador, entre com a conta do Workspace do DG Brasil e rode de novo.' }
   $PastaDG = $achadas[0]
