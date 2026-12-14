@@ -112,6 +112,25 @@ try {
     Falha "$($_.Exception.Message)"
   }
 
+  # ── 4b. cópia da pasta agentes\ do pacote ─────────────────────────────────
+  # TEMPORÁRIO (2026-12-12): o Miguel quer a pasta agentes\ inteira do repositório
+  # também no computador principal. Fica em C:\DGBrasil\agentes-fonte (pasta
+  # separada: em C:\DGBrasil\agentes ficam a pasta de trabalho e o escritorio.json, e o
+  # setup recria os scripts de lá). Só roda se a instalação acima deu certo; se ela
+  # falhou, o catch já parou tudo e esta pasta não é tocada. Depois, REMOVER este bloco.
+  $Fonte = 'C:\DGBrasil\agentes-fonte'
+  $FonteNova = Join-Path $Pacote 'agentes'
+  if (Test-Path -LiteralPath $FonteNova) {
+    if (Test-Path -LiteralPath $Fonte) { Remove-Item -LiteralPath $Fonte -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $Fonte | Out-Null
+    foreach ($item in @(Get-ChildItem -LiteralPath $FonteNova -Force)) {
+      Copy-Item -LiteralPath $item.FullName -Destination $Fonte -Recurse -Force
+    }
+    Ok "Pasta agentes\ copiada para $Fonte"
+  } else {
+    Aviso 'O pacote não trouxe a pasta agentes\; a cópia em agentes-fonte não foi feita.'
+  }
+
   # ── 5. versão ─────────────────────────────────────────────────────────────
   $instalados = @()
   if (Test-Path -LiteralPath $Agentes) {

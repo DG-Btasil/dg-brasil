@@ -61,7 +61,12 @@ try {
     return $n
   }
   $total = 0
-  foreach ($p in @('agentes\bancario', 'agentes\geral', 'agentes\scripts', 'docs\mcp\pilotos\agentes')) { $total += Copiar $p }
+  # TEMPORÁRIO (2026-12-12): leva a pasta agentes\ INTEIRA (não só bancario, geral e
+  # scripts) para o Miguel ter uma cópia dela no computador principal, via setup.ps1
+  # (C:\DGBrasil\agentes-fonte). Depois, VOLTAR à lista antiga:
+  #   @('agentes\bancario', 'agentes\geral', 'agentes\scripts', 'docs\mcp\pilotos\agentes')
+  # Varredura de 2026-12-14: sem segredo nem dado real de cliente em agentes\ (nada excluído).
+  foreach ($p in @('agentes', 'docs\mcp\pilotos\agentes')) { $total += Copiar $p }
   # conferir-orquestrador.mjs: o instalador roda a conferência do orquestrador no fim
   # (sem ele no pacote, o setup avisa "a conferência do orquestrador não rodou").
   foreach ($arq in @('agentes\escritorio.exemplo.json', 'apps\executor\scripts\instalar-agentes-bancario.ps1', 'apps\executor\scripts\conferir-orquestrador.mjs')) {
