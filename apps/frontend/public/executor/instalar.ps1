@@ -65,9 +65,9 @@ function UnidadesDoGoogleDrive {
 function DriveCompartilhadoDG($caminho) {
   # $true só se $caminho for <unidade do Google Drive>\Drives compartilhados\<nome> e existir.
   $c = "$caminho".TrimEnd('\')
-  foreach ($raiz in UnidadesDoGoogleDrive) {
-    foreach ($nome in $PastasDoDrive) {
-      $prefixo = [IO.Path]::Combine($raiz, $nome) + '\'
+  foreach ($unidade in UnidadesDoGoogleDrive) {
+    foreach ($pasta in $PastasDoDrive) {
+      $prefixo = [IO.Path]::Combine($unidade, $pasta) + '\'
       $resto = if ($c.StartsWith($prefixo, [StringComparison]::OrdinalIgnoreCase)) { $c.Substring($prefixo.Length) } else { '' }
       if ($resto -and $resto -notmatch '\\' -and (Test-Path -LiteralPath $c -PathType Container)) { return $true }
     }
@@ -76,10 +76,10 @@ function DriveCompartilhadoDG($caminho) {
 }
 function AcharDriveDG {
   $achadas = @()
-  foreach ($raiz in UnidadesDoGoogleDrive) {
-    foreach ($nome in $PastasDoDrive) {
-      $c = [IO.Path]::Combine($raiz, $nome, 'DG BRASIL')
-      if (Test-Path -LiteralPath $c -PathType Container) { $achadas += $c }
+  foreach ($unidade in UnidadesDoGoogleDrive) {
+    foreach ($pasta in $PastasDoDrive) {
+      $candidata = [IO.Path]::Combine($unidade, $pasta, 'DG BRASIL')
+      if (Test-Path -LiteralPath $candidata -PathType Container) { $achadas += $candidata }
     }
   }
   return ,$achadas
@@ -328,26 +328,23 @@ if ($ComPonte) {
   Passo 'Ponte com os agentes da máquina'
   if (Test-Path $Ponte) {
     Ok "Mantido o $Ponte que já existe (não é sobrescrito)"
-  } else {
-    # Quem entra na ponte e onde cada um trabalha (docs/ponte.md, item 3.3).
-    # Os padrões de "trazer" são os nomes reais que cada agente grava.
-    $redator = "G:\Meu Drive\$ComProcesso\CLIENTE - ESCRIT$($Oagudo)RIO"
-    $minuta = @('MINUTA_*.docx', 'MINUTA_*.pdf', 'Memoria_Calculo_*.xlsx', 'MEMORIA_CALCULO_*.xlsx', 'FICHA_*.md')
-    $agentes = [ordered]@{
-      'clara-hiscon'     = [ordered]@{ pasta = @('7. KIT DO CLIENTE', "3. PROCURA$Cced$($Atil)O ASSINADA"); trazer = @('ROTEIRO_CONSIGNADO_*.pdf', 'ROTEIRO_CONSIGNADO_*.html', 'TETO_NORMATIVO_*.pdf', 'TETO_NORMATIVO_*.html') }
-      'lucas-procuracao' = [ordered]@{ pasta = @('7. KIT DO CLIENTE'); trazer = @('Procuracao_*.pdf', 'Declaracao_Hipossuficiencia_*.pdf', 'Contrato_Honorarios_*.pdf', 'Declaracao_Residencia_*.pdf') }
-    }
-    foreach ($r in $Redatores) {
-      $agentes[$r] = [ordered]@{ pasta = @($redator); trazer = $minuta; dados_do_cadastro = $false; criar_pasta = $false }
-    }
+  } elseif ($PastaDG) {
+    # Computador novo: a ponte nasce só com o Drive compartilhado DG BRASIL e sem agentes.
+    # Quem põe os agentes (os clones -dg, com a pasta de cada um) é o Setup em Sua conta e
+    # sessões (instalar-agentes-bancario.ps1). Até 2026-12-14 ela nascia com as pastas
+    # G:\Meu Drive\... e os agentes antigos do escritório (clara-hiscon, alice-inicial...),
+    # que só existem no computador do escritório: em qualquer outro, o diagnóstico dava FALHA.
     $conteudo = [ordered]@{
-      raizes_permitidas = @("G:\Meu Drive\$Novos", "G:\Meu Drive\$ComProcesso")
+      raizes_permitidas = @($PastaDG)
       pasta_pelo_nome = $false
       antivirus = $true
-      agentes = $agentes
+      agentes = [ordered]@{}
     } | ConvertTo-Json -Depth 8
     Gravar $Ponte $conteudo
-    Ok "$Ponte (Clara, Lucas e os redatores; confira os nomes com os agentes deste computador)"
+    Ok "$Ponte (pasta $PastaDG; os agentes entram pelo Setup em Sua conta e sessões)"
+  } else {
+    # O ponte.json exige ao menos uma pasta: sem o Drive compartilhado, não é criado.
+    Aviso "Sem o Drive compartilhado DG BRASIL, o $Ponte não foi criado. Abra o Google Drive para computador e rode este comando de novo."
   }
   # Os três agentes da ponte (Porteiro, Arquivista, Mensageiro): atualizados a cada instalação.
   New-Item -ItemType Directory -Force -Path (Join-Path $env:USERPROFILE '.claude\agents') | Out-Null

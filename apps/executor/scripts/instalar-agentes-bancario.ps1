@@ -82,9 +82,9 @@ function UnidadesDoGoogleDrive {
 function DriveCompartilhadoDG($caminho) {
   # $true só se $caminho for <unidade do Google Drive>\Drives compartilhados\<nome> e existir.
   $c = "$caminho".TrimEnd('\')
-  foreach ($raiz in UnidadesDoGoogleDrive) {
-    foreach ($nome in $PastasDoDrive) {
-      $prefixo = [IO.Path]::Combine($raiz, $nome) + '\'
+  foreach ($unidade in UnidadesDoGoogleDrive) {
+    foreach ($pasta in $PastasDoDrive) {
+      $prefixo = [IO.Path]::Combine($unidade, $pasta) + '\'
       $resto = if ($c.StartsWith($prefixo, [StringComparison]::OrdinalIgnoreCase)) { $c.Substring($prefixo.Length) } else { '' }
       if ($resto -and $resto -notmatch '\\' -and (Test-Path -LiteralPath $c -PathType Container)) { return $true }
     }
