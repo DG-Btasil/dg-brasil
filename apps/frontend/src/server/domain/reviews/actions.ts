@@ -10,6 +10,7 @@ import {
   decideReviewSchema,
   decideReviewsBulkSchema,
   listReviewAgentsSchema,
+  listReviewPartnersSchema,
   listReviewGroupsSchema,
   listReviewSelectionSchema,
   listReviewsSchema,
@@ -41,6 +42,11 @@ export async function listReviewSelectionAction(input: unknown) {
 /** Agentes com itens na fila (086), com quantos itens cada um: as opções do filtro por agente. */
 export async function listReviewAgentsAction(input: unknown) {
   return runAction({ name: "reviews.agents", permission: "reviews.view", schema: listReviewAgentsSchema, input, handler: service.listReviewAgents });
+}
+
+/** Parceiros com itens na fila (100), com quantos itens cada um: as opções do filtro por parceiro. */
+export async function listReviewPartnersAction(input: unknown) {
+  return runAction({ name: "reviews.partners", permission: "reviews.view", schema: listReviewPartnersSchema, input, handler: service.listReviewPartners });
 }
 
 /** Indicadores da fila (aguardando, urgentes/alta, vencendo em 7 dias, sem responsável), contados no banco. */

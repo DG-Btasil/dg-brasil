@@ -92,6 +92,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   REVIEW_REJECTED: "Revisão rejeitada",
   REVIEW_CHANGES_REQUESTED: "Alterações solicitadas na revisão",
   REVIEW_REOPENED: "Revisão reaberta",
+  REVIEW_SUPERSEDED: "Proposta do caso novo arquivada (o caso recebeu análise nova)",
   AGENT_RUN_REQUESTED: "Execução de agente pedida",
   AGENT_RUN_REDO_REQUESTED: "Pedido para o agente refazer um trabalho, a partir de uma revisão",
   AGENT_RUN_QUEUED: "Execução de agente voltou para a fila",

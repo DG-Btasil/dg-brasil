@@ -118,6 +118,13 @@ export interface ReviewAgentOptionDTO {
   total: number;
 }
 
+/** Um parceiro no filtro da fila (100), com quantos itens dos casos dele estão nela. */
+export interface ReviewPartnerOptionDTO {
+  id: ID;
+  name: string;
+  total: number;
+}
+
 export interface BulkDecisionResultDTO {
   decision: BulkDecision;
   decided: number;

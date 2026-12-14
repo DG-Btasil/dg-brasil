@@ -39,6 +39,8 @@ const reviewFilterShape = {
   targetKind: z.enum(REVIEW_TARGET_KINDS).optional(),
   /** Itens das execuções de um agente (086). */
   agentId: zUuid().optional(),
+  /** Itens dos casos de um parceiro (100). */
+  partnerId: zUuid().optional(),
   search: z.string().trim().max(REVIEW_SEARCH_MAX).optional(),
 };
 
@@ -74,6 +76,10 @@ export type ListReviewSelectionInput = z.infer<typeof listReviewSelectionSchema>
 /** Agentes com itens na fila (086), para o filtro: os filtros atuais, menos o de agente. */
 export const listReviewAgentsSchema = z.object(reviewFilterShape);
 export type ListReviewAgentsInput = z.infer<typeof listReviewAgentsSchema>;
+
+/** Parceiros com itens na fila (100), para o filtro: os filtros atuais, menos o de parceiro. */
+export const listReviewPartnersSchema = z.object(reviewFilterShape);
+export type ListReviewPartnersInput = z.infer<typeof listReviewPartnersSchema>;
 
 export const reviewIdSchema = z.object({ id: zUuid() });
 

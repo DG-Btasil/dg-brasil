@@ -41,6 +41,8 @@ export interface ReviewFilters {
   search?: string;
   /** Itens das execuções de um agente. Só pelas funções do banco (086). */
   agentId?: string;
+  /** Itens dos casos de um parceiro (o parceiro do caso ou, sem ele, a origem). Só pelas funções do banco (100). */
+  partnerId?: string;
 }
 
 const TARGET_COLUMN = { DOCUMENT_VERSION: "document_version_id", ANALYSIS: "legal_analysis_id", AGENT_PROPOSAL: "agent_proposal_id" } as const;
@@ -76,11 +78,12 @@ export function filtersToRpc(filters: ReviewFilters): Record<string, unknown> {
   if (filters.group?.kind === "case") out.group_case = filters.group.id;
   if (filters.search?.trim()) out.search = filters.search.trim();
   if (filters.agentId) out.agent_id = filters.agentId;
+  if (filters.partnerId) out.partner_id = filters.partnerId;
   return out;
 }
 
 /** Filtros que só as funções do banco aplicam (a consulta direta não tem como). */
-const needsRpc = (filters: ReviewFilters) => !!filters.search?.trim() || !!filters.agentId;
+const needsRpc = (filters: ReviewFilters) => !!filters.search?.trim() || !!filters.agentId || !!filters.partnerId;
 
 export async function list(
   db: SupabaseClient,
@@ -136,6 +139,12 @@ export async function listIds(db: SupabaseClient, filters: ReviewFilters, ascend
 export async function listAgents(db: SupabaseClient, filters: ReviewFilters): Promise<{ agent_id: string; name: string; total: number }[]> {
   const withoutAgent: ReviewFilters = { ...filters, agentId: undefined };
   return (unwrap(await db.rpc("list_review_agents", { p_filters: filtersToRpc(withoutAgent) })) ?? []) as { agent_id: string; name: string; total: number }[];
+}
+
+/** Parceiros com itens na fila (100), com os filtros atuais menos o de parceiro. */
+export async function listPartners(db: SupabaseClient, filters: ReviewFilters): Promise<{ partner_id: string; name: string; total: number }[]> {
+  const withoutPartner: ReviewFilters = { ...filters, partnerId: undefined };
+  return (unwrap(await db.rpc("list_review_partners", { p_filters: filtersToRpc(withoutPartner) })) ?? []) as { partner_id: string; name: string; total: number }[];
 }
 
 /** Revisões pelos ids (até uma página), com os rótulos da listagem. Sem ordem garantida. */
