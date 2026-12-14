@@ -406,6 +406,7 @@ export const AUDIT_FIELD_LABEL: Record<string, string> = {
   responsible_name: "responsável",
   responsible_oab_number: "OAB do responsável",
   responsible_oab_state: "UF da OAB do responsável",
+  default_lawyer_id: "advogado padrão",
   states_of_practice: "estados de atuação",
   units: "unidades",
   role: "papel",

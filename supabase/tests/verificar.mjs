@@ -11712,6 +11712,88 @@ await deve('lista do parceiro: o filtro de parceiro é ignorado e não vêm as o
 })
 await deveFalhar('lista: lado inválido é recusado', () => lista096(ids.barbara, { side: 'X' }), /Lado inválido/)
 
+// ═════════════════════════════ 097 ═══════════════════════════════════════
+
+secao('Advogado padrão do parceiro: caso de parceiro sem advogado vai à fila em nome dele [097]')
+const t097 = {}
+const caso097 = async (parceiro, cliente, titulo, advogado = null) => (await um(db,
+  `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id, assigned_lawyer_id)
+   values ($1, $2, $3, 'SUBMITTED', $4, $4, $4, $5) returning id`, [cliente, ids.banking, titulo, parceiro, advogado])).id
+const salvar097 = (uid, parceiro, advogado) => como(uid, (tx) => um(tx, `select public.save_partner_default_lawyer($1, $2) n`, [parceiro, advogado]))
+await deve('cenário: a 097 roda de novo sem quebrar (e por cima da 081 que a seção dela reaplicou); orquestrador ligado', async () => {
+  await db.exec(await readFile(new URL('migrations/20261214000097_advogado_dos_casos_de_parceiro.sql', raiz), 'utf8'))
+  await db.exec(await readFile(new URL('migrations/20261214000097_advogado_dos_casos_de_parceiro.sql', raiz), 'utf8'))
+  igual((await um(db, `select count(*)::int n from pg_trigger where tgname = 'legal_cases_lawyer_case_intake' and not tgisinternal`)).n, 1, 'gatilho do advogado do caso')
+  await db.query(`update process_task_settings set orchestrator_agent_id = $1, case_orchestration = true where id`, [t081.orq])
+  await db.query(`update partner_office_settings set default_lawyer_id = null where organization_id in ($1, $2)`, [ids.almeida, ids.ferreira])
+  t097.cliA = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '99709700001', $1) returning id`, [ids.almeida])).id
+  t097.cliF = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '99709700002', $1) returning id`, [ids.ferreira])).id
+})
+await deve('sem advogado padrão: o caso do parceiro para, como antes (atividade e aviso aos ADMIN)', async () => {
+  t097.paradoA = await caso097(ids.almeida, t097.cliA, 'Caso 097 parado (Almeida)')
+  await sessao081(ids.almeidaUsr, (tx) => documento081(tx, t097.paradoA, 'HISCON'))
+  t097.paradoF = await caso097(ids.ferreira, t097.cliF, 'Caso 097 parado (Ferreira)')
+  await sessao081(ids.ferreiraAdm, (tx) => documento081(tx, t097.paradoF, 'HISCON'))
+  for (const c of [t097.paradoA, t097.paradoF]) {
+    igual((await entrada081(c)).length, 0, 'nada na fila')
+    igual((await atividade081(c, 'CASE_INTAKE_SKIPPED')).length, 1, 'registrado')
+  }
+  const aviso = await um(db, `select message from notifications where event_key = $1 and user_id = $2`, ['case-intake-no-lawyer:' + t097.paradoA, ids.barbara])
+  if (!aviso.message.includes('Parceiros > Configurações')) throw new Error('o aviso não diz onde escolher o advogado padrão: ' + aviso.message)
+})
+await deveFalhar('LAWYER não escolhe o advogado padrão (só ADMIN)', () => salvar097(ids.lucas, ids.almeida, ids.lucas), /Somente ADMIN/)
+await deveFalhar('advogado padrão tem de ser ADMIN ou advogado ativo (assistente não)', () => salvar097(ids.barbara, ids.almeida, ids.ana), /advogado ou administrador ativo/)
+await deveFalhar('advogado padrão não pode ser usuário do parceiro', () => salvar097(ids.barbara, ids.almeida, ids.almeidaUsr), /advogado ou administrador ativo/)
+await deveFalhar('parceiro inexistente é recusado', () => salvar097(ids.barbara, randomUUID(), ids.lucas), /Parceiro não encontrado/)
+await deve('ADMIN escolhe o advogado do Almeida: o caso parado DELE vai à fila em nome do advogado (não de quem salvou); o do Ferreira continua parado', async () => {
+  // Os parados do Almeida: o desta seção e o "Caso 081 sem advogado", que a seção da 081 deixou parado.
+  const parados = (await linhas(db, `select c.id from legal_cases c
+    where coalesce(c.partner_organization_id, c.origin_organization_id) = $1 and c.deleted_at is null
+      and exists (select 1 from audit_events e where e.entity_type = 'legal_cases' and e.entity_id = c.id and e.action = 'CASE_INTAKE_SKIPPED')
+      and not exists (select 1 from legal_analyses a where a.legal_case_id = c.id)
+      and not exists (select 1 from agent_runs r where r.idempotency_key = md5('caso-novo:' || c.id::text)::uuid)`, [ids.almeida])).map((r) => r.id)
+  igual([parados.length >= 2, parados.includes(t097.paradoA)], [true, true], 'há parados do Almeida, entre eles o desta seção')
+  igual((await salvar097(ids.barbara, ids.almeida, ids.lucas)).n, parados.length, 'todos os parados do Almeida foram')
+  for (const c of parados) igual((await entrada081(c)).map((r) => r.requested_by), [ids.lucas], 'cada parado, em nome do Lucas')
+  igual((await um(db, `select default_lawyer_id v from partner_office_settings where organization_id = $1`, [ids.almeida])).v, ids.lucas, 'gravado')
+  igual((await entrada081(t097.paradoA)).map((r) => [r.agent_id, r.requested_by, r.status]), [[t081.orq, ids.lucas, 'QUEUED']], 'em nome do Lucas')
+  igual((await um(db, `select assigned_lawyer_id v from legal_cases where id = $1`, [t097.paradoA])).v, null, 'o advogado do caso não muda (fica para o "cabe ação?")')
+  igual((await entrada081(t097.paradoF)).length, 0, 'Ferreira: nada')
+  igual((await salvar097(ids.barbara, ids.almeida, ids.lucas)).n, 0, 'salvar de novo não duplica')
+  igual((await entrada081(t097.paradoA)).length, 1, 'continua um')
+})
+await deve('com o advogado padrão, caso novo do parceiro vai na hora, em nome dele, sem aviso de "sem advogado"', async () => {
+  const c = await caso097(ids.almeida, t097.cliA, 'Caso 097 novo (Almeida)')
+  await sessao081(ids.almeidaUsr, (tx) => documento081(tx, c, 'HISCON'))
+  igual((await entrada081(c)).map((r) => r.requested_by), [ids.lucas], 'em nome do Lucas')
+  igual((await atividade081(c, 'CASE_INTAKE_SKIPPED')).length, 0, 'não parou')
+  const fila = await atividade081(c, 'CASE_INTAKE_QUEUED')
+  igual(fila.map((e) => e.metadata.requested_by), [ids.lucas], 'atividade do caso')
+})
+await deve('o advogado do caso vem antes do advogado padrão', async () => {
+  const c = await caso097(ids.almeida, t097.cliA, 'Caso 097 com advogado (Almeida)', ids.barbara)
+  await sessao081(ids.almeidaUsr, (tx) => documento081(tx, c, 'HISCON'))
+  igual((await entrada081(c)).map((r) => r.requested_by), [ids.barbara], 'em nome do advogado do caso')
+})
+await deve('definir o advogado de um caso parado o manda à fila, em nome desse advogado; mudar de novo não duplica', async () => {
+  await sessao081(ids.barbara, (tx) => tx.query(`update legal_cases set assigned_lawyer_id = $2 where id = $1`, [t097.paradoF, ids.lucas]))
+  igual((await entrada081(t097.paradoF)).map((r) => r.requested_by), [ids.lucas], 'em nome do Lucas, não de quem mudou')
+  await sessao081(ids.barbara, (tx) => tx.query(`update legal_cases set assigned_lawyer_id = $2 where id = $1`, [t097.paradoF, ids.barbara]))
+  igual((await entrada081(t097.paradoF)).length, 1, 'continua um')
+})
+await deve('tirar o advogado padrão (vazio): caso novo do parceiro volta a parar', async () => {
+  igual((await salvar097(ids.barbara, ids.almeida, null)).n, 0, 'nada vai')
+  igual((await um(db, `select default_lawyer_id v from partner_office_settings where organization_id = $1`, [ids.almeida])).v, null, 'vazio')
+  const c = await caso097(ids.almeida, t097.cliA, 'Caso 097 depois de tirar (Almeida)')
+  await sessao081(ids.almeidaUsr, (tx) => documento081(tx, c, 'HISCON'))
+  igual([(await entrada081(c)).length, (await atividade081(c, 'CASE_INTAKE_SKIPPED')).length], [0, 1], 'parado de novo')
+})
+await deve('o parceiro não lê o advogado padrão (configuração do escritório)', async () => {
+  await salvar097(ids.barbara, ids.almeida, ids.lucas)
+  const r = await como(ids.almeidaAdm, (tx) => linhas(tx, `select default_lawyer_id from partner_office_settings where organization_id = $1`, [ids.almeida]))
+  igual(r.length, 0, 'sem acesso à linha')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

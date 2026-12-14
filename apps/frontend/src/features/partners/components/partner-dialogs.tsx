@@ -8,6 +8,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Callout } from "@/components/feedback/states";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { Field, Select } from "@/components/ui/form";
+import { useDirectoryUserMap, useLawyerOptions } from "@/features/directory/directory-context";
 import type { PartnerOfficeAdminDTO } from "@/server/domain/organizations/dto";
 import { usePartnerOfficeActions } from "../use-partner-office-actions";
 import {
@@ -89,6 +91,80 @@ export function ChangeShareDialog({ partner, open, onOpenChange }: { partner: Pa
           </form>
         </FormProvider>
       )}
+    </Dialog>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+/**
+ * Configurações do parceiro (ADMIN). Por ora, o advogado padrão: caso deste
+ * parceiro que chega sem advogado vai para a análise automática (orquestrador)
+ * em nome dele (migration 097). Sem padrão, o caso fica parado e o
+ * Administrador é avisado.
+ */
+export function PartnerSettingsDialog({ partner, open, onOpenChange }: { partner: PartnerOfficeAdminDTO; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const actions = usePartnerOfficeActions();
+  const lawyers = useLawyerOptions();
+  const users = useDirectoryUserMap();
+  const [lawyerId, setLawyerId] = useState(partner.defaultLawyerId ?? "");
+  const [saving, setSaving] = useState(false);
+  // O padrão salvo continua na lista mesmo se a pessoa deixou de constar entre os advogados com OAB.
+  const options =
+    partner.defaultLawyerId && !lawyers.some((l) => l.value === partner.defaultLawyerId)
+      ? [...lawyers, { value: partner.defaultLawyerId, label: users.get(partner.defaultLawyerId)?.name ?? "Advogado atual" }]
+      : lawyers;
+  const changed = lawyerId !== (partner.defaultLawyerId ?? "");
+
+  async function save() {
+    setSaving(true);
+    const result = await actions.saveDefaultLawyer(partner.id, lawyerId || null);
+    setSaving(false);
+    if (result.ok) onOpenChange(false);
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Configurações do parceiro"
+      description={`${partner.name} · como os casos deste parceiro andam no escritório.`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancelar
+          </Button>
+          <Button onClick={save} loading={saving} disabled={!changed}>
+            Salvar configurações
+          </Button>
+        </>
+      }
+    >
+      <section className="space-y-4">
+        <div>
+          <h3 className="text-[11.5px] font-medium uppercase tracking-[0.05em] text-subtle">Esteira dos casos</h3>
+          <p className="mt-1 text-[13px] leading-relaxed text-muted">
+            Quando o parceiro envia um caso, a análise do HISCON começa sozinha e vai para Revisões. Ela roda em nome de um advogado do escritório.
+          </p>
+        </div>
+        <Field
+          label="Advogado padrão"
+          requirement="optional"
+          hint="Os casos deste parceiro que chegam sem advogado vão para a análise automática em nome dele. O advogado definido no próprio caso tem prioridade."
+        >
+          {(p) => <Select {...p} value={lawyerId} onChange={(e) => setLawyerId(e.target.value)} options={options} placeholder="Nenhum (o caso fica parado até alguém definir)" />}
+        </Field>
+        {changed && lawyerId && (
+          <Callout tone="info" title="Casos parados vão para a fila ao salvar">
+            Os casos deste parceiro que estavam parados por falta de advogado entram na análise automática agora, em nome do advogado escolhido. O advogado responsável de cada caso não muda.
+          </Callout>
+        )}
+        {changed && !lawyerId && partner.defaultLawyerId && (
+          <Callout tone="warning" title="Sem advogado padrão">
+            Os próximos casos deste parceiro sem advogado vão ficar parados, e o Administrador recebe um aviso para cada um.
+          </Callout>
+        )}
+      </section>
     </Dialog>
   );
 }

@@ -44,12 +44,14 @@ export type PartnerOfficeAdminDTO = Omit<PartnerOffice, "metadata"> & {
   website?: string;
   /** Falso: casos aceitos com esta origem não geram snapshot de parceria. */
   partnershipActive: boolean;
+  /** Advogado padrão: os casos do parceiro sem advogado vão ao orquestrador em nome dele (097). */
+  defaultLawyerId?: ID;
 };
 
 /** Ficha para a equipe interna sem acesso à parceria (LAWYER). */
 export type PartnerOfficeInternalDTO = Omit<
   PartnerOfficeAdminDTO,
-  "partnershipPercentage" | "ownerPercentage" | "notes" | "responsibleName" | "responsibleOab" | "oabState" | "activatedAt" | "partnershipActive"
+  "partnershipPercentage" | "ownerPercentage" | "notes" | "responsibleName" | "responsibleOab" | "oabState" | "activatedAt" | "partnershipActive" | "defaultLawyerId"
 >;
 
 /** O próprio escritório, visto pelo Portal do Parceiro. Sem nota interna nem divisão. */

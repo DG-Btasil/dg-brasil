@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Handshake, Pencil, Percent } from "lucide-react";
+import { Handshake, Pencil, Percent, Settings } from "lucide-react";
 import { CLIENT_KIND_SHORT, CLIENT_STATUS_LABEL, CLIENT_STATUS_TONE, PARTNER_OFFICE_STATUS_LABEL, PARTNER_OFFICE_STATUS_TONE } from "@/lib/constants/status";
 import { formatCNPJ, formatDate, formatPercent, formatPhone, maskCNPJ, maskCPF } from "@/lib/formatting";
 import { ROLE_LABEL } from "@/lib/permissions";
@@ -35,7 +35,7 @@ import { useDirectoryUserMap, useOrganizationNames, useOrgDirectory } from "@/fe
 import { RequestsPanel } from "@/features/partner-requests/components/requests-panel";
 import { ProcessListTable } from "@/features/processes/components/process-list-table";
 import { usePartnerOfficeActions } from "../use-partner-office-actions";
-import { ChangeShareDialog } from "./partner-dialogs";
+import { ChangeShareDialog, PartnerSettingsDialog } from "./partner-dialogs";
 import { PartnerEditDrawer } from "./partner-form";
 
 const TAB_KEYS = ["visao-geral", "usuarios", "clientes", "casos", "processos", "financeiro", "atividade"] as const;
@@ -102,7 +102,7 @@ export function PartnerDetail({
 }) {
   const can = useCan();
   const [tab, setTab] = useUrlTab<TabKey>(TAB_KEYS, "visao-geral");
-  const [dialog, setDialog] = useState<"edit" | "share" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "share" | "settings" | null>(null);
   const partner = detail.partner;
   const admin = detail.access === "ADMIN" ? detail.partner : undefined;
   const total = <T,>(r: PageResult<T>) => (r.ok ? r.data.total : undefined);
@@ -143,6 +143,9 @@ export function PartnerDetail({
           admin && (
             <Can permission="partners.manage">
               <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" icon={<Settings className="size-4" aria-hidden />} onClick={() => setDialog("settings")}>
+                  Configurações do parceiro
+                </Button>
                 <Button variant="secondary" icon={<Percent className="size-4" aria-hidden />} onClick={() => setDialog("share")}>
                   Alterar divisão da parceria
                 </Button>
@@ -157,7 +160,7 @@ export function PartnerDetail({
 
       <Tabs items={tabs} value={active} onChange={setTab} label="Seções do parceiro" className="mb-5" />
       <TabPanel tabKey={active}>
-        {active === "visao-geral" && <OverviewTab detail={detail} stats={stats} requests={requests} onShare={() => setDialog("share")} />}
+        {active === "visao-geral" && <OverviewTab detail={detail} stats={stats} requests={requests} onShare={() => setDialog("share")} onSettings={() => setDialog("settings")} />}
         {active === "usuarios" && <UsersTab users={users} />}
         {active === "clientes" && <ClientsTab clients={clients} partnerId={partner.id} />}
         {active === "casos" && <CasesTab cases={cases} />}
@@ -174,6 +177,7 @@ export function PartnerDetail({
       </TabPanel>
 
       {admin && dialog === "edit" && <PartnerEditDrawer partner={admin} open onOpenChange={(o) => !o && setDialog(null)} />}
+      {admin && dialog === "settings" && <PartnerSettingsDialog partner={admin} open onOpenChange={(o) => !o && setDialog(null)} />}
       {admin && dialog === "share" && <ChangeShareDialog partner={admin} open onOpenChange={(o) => !o && setDialog(null)} />}
     </PageContainer>
   );
@@ -186,13 +190,16 @@ function OverviewTab({
   stats,
   requests,
   onShare,
+  onSettings,
 }: {
   detail: PartnerDetailDTO;
   stats: ActionResult<PartnerStatsDTO>;
   requests: PageResult<PartnerRequestListItem>;
   onShare: () => void;
+  onSettings: () => void;
 }) {
   const actions = usePartnerOfficeActions();
+  const directoryUsers = useDirectoryUserMap();
   const { owner } = useOrgDirectory();
   const can = useCan();
   const [pendingStatus, setPendingStatus] = useState<StatusTarget | null>(null);
@@ -259,6 +266,29 @@ function OverviewTab({
           </Panel>
         ) : (
           <Callout tone="neutral">A divisão da parceria é visível apenas ao Administrador.</Callout>
+        )}
+        {admin && (
+          <Panel>
+            <PanelHeader
+              title="Configurações do parceiro"
+              description="Em nome de quem os casos deste parceiro vão para a análise automática."
+              actions={
+                <Can permission="partners.manage">
+                  <Button size="sm" variant="secondary" icon={<Settings className="size-3.5" aria-hidden />} onClick={onSettings}>
+                    Configurar
+                  </Button>
+                </Can>
+              }
+            />
+            <PanelBody>
+              <p className="text-[12px] text-muted">Advogado padrão</p>
+              {admin.defaultLawyerId ? (
+                <p className="mt-1 text-[14px] font-semibold text-foreground">{directoryUsers.get(admin.defaultLawyerId)?.name ?? "Advogado do escritório"}</p>
+              ) : (
+                <p className="mt-1 text-[13px] text-warning">Nenhum. Casos sem advogado ficam parados até alguém definir.</p>
+              )}
+            </PanelBody>
+          </Panel>
         )}
         {can("partners.manage") && partner.status !== "PENDING_INVITE" && (
           <Panel>
