@@ -8,6 +8,11 @@ import { DgApi, ErroApi } from './api.js'
 import { caminhoConfig, ErroConfig, lerConfig, VERSAO } from './config.js'
 import { caminhoPonte, ErroPonte, lerPonte, pastaComOrigem } from './ponte.js'
 
+/** Módulos que os scripts dos agentes importam (docx é o pacote python-docx). */
+const MODULOS_PYTHON = ['reportlab', 'pypdfium2', 'pdfplumber', 'openpyxl', 'docx', 'matplotlib']
+/** Imprime, um por linha, os módulos que faltam. */
+const CODIGO_FALTAM = 'import importlib.util as u, sys; [print(m) for m in sys.argv[1:] if not u.find_spec(m)]'
+
 /**
  * dg-executor doctor: confere, sem mexer em nada do DG Brasil, se este
  * computador está pronto. Escreve no stdout (aqui não é o MCP).
@@ -107,6 +112,14 @@ export async function diagnostico(escrever: (l: string) => void = (l) => console
     .then(() => true, (e: NodeJS.ErrnoException) => e.code !== 'ENOENT')
   if (pdf) ok('Leitor de PDF (pdftoppm, do Poppler) encontrado')
   else escrever('  AVISO Leitor de PDF (pdftoppm) não encontrado: os agentes não abrem PDF. Rode o instalador de novo ou: winget install oschwartz10612.Poppler')
+
+  // Pacotes do Python dos scripts dos agentes (C:\DGBrasil\agentes\scripts): sem o reportlab e o
+  // pypdfium2 a Clara não gera o roteiro (rodada de 14/12/2026). Os agentes chamam "python".
+  const faltam = await promisify(execFile)('python', ['-c', CODIGO_FALTAM, ...MODULOS_PYTHON], { timeout: 30_000, windowsHide: true })
+    .then(({ stdout }) => stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean), () => null)
+  if (faltam === null) escrever('  AVISO Python não encontrado (python no PATH): os scripts dos agentes não rodam. Instale o Python 3.12 ou mais novo e rode o instalador de novo.')
+  else if (faltam.length === 0) ok('Pacotes do Python dos agentes encontrados')
+  else escrever(`  AVISO Faltam pacotes do Python: ${faltam.join(', ')}. Rode o instalador de novo ou: python -m pip install --user ${faltam.map((m) => (m === 'docx' ? 'python-docx' : m)).join(' ')}`)
 
   escrever(tudoOk ? '\nTudo certo.' : '\nCorrija os itens com FALHA e rode de novo.')
   return tudoOk
