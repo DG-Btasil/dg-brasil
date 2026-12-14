@@ -16,8 +16,8 @@ import { Checkbox, SearchInput, Select } from "@/components/ui/form";
 import { Pagination } from "@/components/ui/pagination";
 import { Panel } from "@/components/ui/panel";
 import { Tabs } from "@/components/ui/tabs";
-import { listReviewAgentsAction } from "@/server/domain/reviews/actions";
-import type { ReviewAgentOptionDTO, ReviewGroupDTO, ReviewListItem, ReviewSummaryDTO } from "@/server/domain/reviews/dto";
+import { listReviewAgentsAction, listReviewPartnersAction } from "@/server/domain/reviews/actions";
+import type { ReviewAgentOptionDTO, ReviewGroupDTO, ReviewPartnerOptionDTO, ReviewListItem, ReviewSummaryDTO } from "@/server/domain/reviews/dto";
 import { usePermission, useRole } from "@/features/auth/hooks";
 import {
   clearReviewFilters,
@@ -36,6 +36,7 @@ import {
   REVIEW_VIEWS,
   reviewQueryFitsUrl,
   reviewQueryToAgentsInput,
+  reviewQueryToPartnersInput,
   reviewQueryToSearchParams,
   switchReviewView,
   toggleReviewCounter,
@@ -103,6 +104,28 @@ function useAgentOptions(query: ReviewListQuery, version: number) {
 }
 
 /**
+ * Parceiros com itens na fila (100), com os filtros atuais: as opções do filtro
+ * por parceiro (o parceiro do caso ou, sem ele, a origem do caso). Relido quando
+ * os filtros mudam (menos o próprio parceiro).
+ */
+function usePartnerOptions(query: ReviewListQuery, version: number) {
+  const [partners, setPartners] = useState<ReviewPartnerOptionDTO[]>([]);
+  const key = JSON.stringify(reviewQueryToPartnersInput(query));
+  useEffect(() => {
+    let alive = true;
+    callAction(() => listReviewPartnersAction(JSON.parse(key))).then((r) => alive && r.ok && setPartners(r.data));
+    return () => {
+      alive = false;
+    };
+  }, [key, version]);
+  const options = partners.map((p) => ({ value: p.id, label: `${p.name} (${p.total})` }));
+  // O parceiro escolhido continua na lista mesmo sem itens (o filtro não some da tela).
+  if (query.partner && !partners.some((p) => p.id === query.partner)) options.push({ value: query.partner, label: "Parceiro escolhido (0)" });
+  const name = partners.find((p) => p.id === query.partner)?.name;
+  return { options, name };
+}
+
+/**
  * Fila de revisões humanas (ADMIN e LAWYER) lida do servidor: visões, filtros,
  * busca e páginas no banco (RLS), estado na URL. "IA executa. Humano decide."
  * Por padrão a fila vem agrupada por execução do agente (um trabalho gera
@@ -138,6 +161,7 @@ export function ReviewQueue({
   const [selectingAll, setSelectingAll] = useState(false);
   const [agentsVersion, setAgentsVersion] = useState(0);
   const agents = useAgentOptions(query, agentsVersion);
+  const partners = usePartnerOptions(query, agentsVersion);
   const commitSearch = useDebouncedCallback((text: string) => setQuery({ ...query, search: text.trim(), page: 1 }));
   const page = result.ok ? result.data : undefined;
   const filtered = countReviewFilters(query) > 0;
@@ -237,6 +261,14 @@ export function ReviewQueue({
               className="h-8 w-[240px] text-[12.5px]"
             />
             <Select
+              aria-label="Parceiro"
+              placeholder="Todos os parceiros"
+              options={partners.options}
+              value={query.partner}
+              onChange={(e) => setQuery({ ...query, partner: e.target.value, page: 1 })}
+              className="h-8 w-[240px] text-[12.5px]"
+            />
+            <Select
               aria-label="Prazo"
               placeholder="Qualquer prazo"
               options={DUE_OPTIONS}
@@ -304,7 +336,7 @@ export function ReviewQueue({
       {selectingAll && (
         <SelectAllDialog
           query={query}
-          filterLabel={agents.name ? `agente: ${agents.name}` : undefined}
+          filterLabel={[agents.name && `agente: ${agents.name}`, partners.name && `parceiro: ${partners.name}`].filter(Boolean).join(" · ") || undefined}
           isAdmin={isAdmin}
           onClose={() => setSelectingAll(false)}
           onDone={changed}

@@ -11,6 +11,7 @@ import type {
   CorrectionResultDTO,
   RedoResultDTO,
   ReviewAgentOptionDTO,
+  ReviewPartnerOptionDTO,
   ReviewDetailDTO,
   ReviewRedoDTO,
   ReviewGroupPage,
@@ -45,6 +46,7 @@ import type {
   RedoReviewInput,
   DecideReviewsBulkInput,
   ListReviewAgentsInput,
+  ListReviewPartnersInput,
   ListReviewGroupsInput,
   ListReviewSelectionInput,
   ListReviewsInput,
@@ -99,6 +101,7 @@ function queueFilters(ctx: ServiceContext, input: ListReviewAgentsInput): repo.R
     dueBefore: input.due ? reviewDueCutoff(input.due) : undefined,
     search: input.search || undefined,
     agentId: input.agentId,
+    partnerId: input.partnerId,
   };
 }
 
@@ -149,6 +152,13 @@ export async function listReviewAgents(ctx: ServiceContext, input: ListReviewAge
   requireReviewer(ctx, "reviews.view");
   const rows = await repo.listAgents(ctx.db, queueFilters(ctx, input));
   return rows.map((r) => ({ id: r.agent_id, name: r.name, total: Number(r.total) }));
+}
+
+/** Parceiros com itens na fila (100), para o filtro: nome e quantos itens, com os filtros atuais menos o de parceiro. */
+export async function listReviewPartners(ctx: ServiceContext, input: ListReviewPartnersInput): Promise<ReviewPartnerOptionDTO[]> {
+  requireReviewer(ctx, "reviews.view");
+  const rows = await repo.listPartners(ctx.db, queueFilters(ctx, input));
+  return rows.map((r) => ({ id: r.partner_id, name: r.name, total: Number(r.total) }));
 }
 
 /**

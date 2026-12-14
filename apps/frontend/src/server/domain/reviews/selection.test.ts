@@ -5,7 +5,7 @@ import { createServiceContext } from "@/server/core/context";
 import { DomainError } from "@/server/core/errors";
 import { MAX_BULK_REVIEWS, MAX_SELECT_ALL_REVIEWS } from "./bulk-rules";
 import type { ReviewRow } from "./mappers";
-import { listReviewAgentsSchema, listReviewSelectionSchema, listReviewsSchema } from "./schemas";
+import { listReviewAgentsSchema, listReviewPartnersSchema, listReviewSelectionSchema, listReviewsSchema } from "./schemas";
 import type { BulkDecisionResultDTO, ReviewListItem } from "./dto";
 import { addBatch, chunkIds, emptySelectAllResult, planSelectAll } from "@/features/reviews/select-all";
 import {
@@ -13,6 +13,7 @@ import {
   countReviewFilters,
   reviewQueryFromSearchParams,
   reviewQueryToAgentsInput,
+  reviewQueryToPartnersInput,
   reviewQueryToGroupInput,
   reviewQueryToInput,
   reviewQueryToSearchParams,
@@ -24,15 +25,17 @@ vi.mock("./repository", () => ({
   listIds: vi.fn(),
   listByIds: vi.fn(),
   listAgents: vi.fn(),
+  listPartners: vi.fn(),
   list: vi.fn(),
 }));
 
 const repo = await import("./repository");
 const { filtersToRpc } = await vi.importActual<typeof import("./repository")>("./repository");
-const { listReviewAgents, listReviewSelection, listReviews } = await import("./service");
+const { listReviewAgents, listReviewPartners, listReviewSelection, listReviews } = await import("./service");
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const AGENT = id(77);
+const PARTNER = id(88);
 
 const ctxOf = (role: AppSession["role"]) =>
   createServiceContext({
@@ -91,6 +94,45 @@ describe("filtro por agente — URL, entrada e banco", () => {
     vi.mocked(repo.list).mockResolvedValue({ rows: [], total: 0 });
     await listReviews(ctxOf("LAWYER"), listReviewsSchema.parse({ agentId: AGENT }));
     expect(vi.mocked(repo.list).mock.calls[0][1]).toMatchObject({ agentId: AGENT });
+  });
+});
+
+describe("filtro por parceiro — URL, entrada e banco (100)", () => {
+  it("?parceiro=<id> vai e volta pela URL; valor que não é id é ignorado; conta como filtro", () => {
+    const q = { ...DEFAULT_REVIEW_QUERY, partner: PARTNER };
+    expect(reviewQueryToSearchParams(q).toString()).toBe(`parceiro=${PARTNER}`);
+    expect(reviewQueryFromSearchParams({ parceiro: PARTNER })).toEqual(q);
+    expect(reviewQueryFromSearchParams({ parceiro: "almeida" }).partner).toBe("");
+    expect(countReviewFilters(q)).toBe(1);
+    expect(countReviewFilters({ ...q, agent: AGENT })).toBe(2);
+  });
+
+  it("a lista, os grupos, o 'selecionar tudo' e as opções passam nos schemas reais", () => {
+    const q = { ...DEFAULT_REVIEW_QUERY, partner: PARTNER, agent: AGENT };
+    expect(listReviewsSchema.parse(reviewQueryToInput(q))).toMatchObject({ partnerId: PARTNER, agentId: AGENT });
+    expect(reviewQueryToGroupInput(q)).toMatchObject({ partnerId: PARTNER });
+    expect(listReviewSelectionSchema.parse(reviewQueryToSelectionInput(q))).toMatchObject({ partnerId: PARTNER });
+    // As opções de parceiro não dependem do parceiro escolhido, mas respeitam o agente; e vice-versa.
+    const partners = listReviewPartnersSchema.parse(reviewQueryToPartnersInput(q));
+    expect(partners).not.toHaveProperty("partnerId");
+    expect(partners).toMatchObject({ agentId: AGENT, status: "OPEN" });
+    expect(reviewQueryToAgentsInput(q)).toMatchObject({ partnerId: PARTNER });
+    expect(listReviewPartnersSchema.safeParse({ partnerId: "almeida" }).success).toBe(false);
+  });
+
+  it("o banco recebe partner_id; com o filtro, a lista vai pela função do banco", async () => {
+    expect(filtersToRpc({ partnerId: PARTNER })).toEqual({ partner_id: PARTNER });
+    vi.mocked(repo.list).mockResolvedValue({ rows: [], total: 0 });
+    await listReviews(ctxOf("LAWYER"), listReviewsSchema.parse({ partnerId: PARTNER }));
+    expect(vi.mocked(repo.list).mock.calls[0][1]).toMatchObject({ partnerId: PARTNER });
+  });
+
+  it("parceiros da fila: nome e total, com os filtros atuais; parceiro e assistente não veem", async () => {
+    vi.mocked(repo.listPartners).mockResolvedValue([{ partner_id: PARTNER, name: "Almeida Advogados", total: 12 }]);
+    const out = await listReviewPartners(ctxOf("LAWYER"), listReviewPartnersSchema.parse({ status: "OPEN", agentId: AGENT }));
+    expect(out).toEqual([{ id: PARTNER, name: "Almeida Advogados", total: 12 }]);
+    expect(vi.mocked(repo.listPartners).mock.calls[0][1]).toMatchObject({ statuses: ["PENDING", "REOPENED"], agentId: AGENT });
+    await expect(listReviewPartners(ctxOf("PARTNER_ADMIN"), listReviewPartnersSchema.parse({}))).rejects.toBeInstanceOf(DomainError);
   });
 });
 

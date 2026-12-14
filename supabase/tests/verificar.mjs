@@ -11878,6 +11878,165 @@ await deve('[099] caso cujo orquestrador ficou ESPERANDO A DECISÃO HUMANA (prop
   igual((await linhas(db, `select id from legal_analyses where legal_case_id = $1`, [t098.travado])).length, 1, 'o caso da 098 continua com uma')
 })
 
+// ═════════════════════════════ 100 ═══════════════════════════════════════
+
+secao('Revisões: filtro por parceiro [100]')
+const p100 = {}
+// A seção da 086 rodou a 086 de novo (ela redefine a fila): a 100 vem depois, como no banco de verdade.
+const rodar100 = async () => db.exec(await readFile(new URL('migrations/20261214000100_revisoes_por_parceiro.sql', raiz), 'utf8'))
+const parceiros100 = async (uid, filtros) => (await como(uid, (tx) => um(tx, `select public.list_review_partners($1) r`, [JSON.stringify(filtros)]))).r
+await deve('cenário: a 100 roda (duas vezes); um item em caso do Almeida (parceiro do caso), um em caso do Ferreira (só origem) e um em caso do escritório', async () => {
+  await rodar100()
+  await rodar100()
+  const caso = async (cpf, org, parceiro, titulo) => {
+    const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', $1, $2) returning id`, [cpf, org])).id
+    return (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id, assigned_lawyer_id, accepted_at)
+      values ($1, $2, $3, 'IN_PROGRESS', $4, $4, $5, $6, now()) returning id`, [cli, ids.banking, titulo, org, parceiro, ids.lucas])).id
+  }
+  p100.casos = {
+    almeida: await caso('99910000001', ids.almeida, ids.almeida, 'Caso 100 do Almeida'),
+    ferreira: await caso('99910000002', ids.ferreira, null, 'Caso 100 do Ferreira'),
+    escritorio: await caso('99910000003', ids.owner, null, 'Caso 100 do escritório'),
+  }
+  p100.revs = {}
+  for (const [k, c] of Object.entries(p100.casos)) {
+    const t = await trabalho060(c, `Trabalho 100 ${k}`)
+    p100.revs[k] = await revDaProposta067((await proposta067(t, 'OTHER', { summary: `Resumo 100 ${k}`, data: { title: `Item 100 ${k}` } }, `k-100-${k}`)).proposal_id)
+  }
+  p100.todos = { statuses: ABERTAS, search: 'Caso 100' }
+  igual((await fila067(ids.lucas, p100.todos)).total, 3, 'sem o filtro: os três')
+})
+await deve('filtro por parceiro: só os itens dos casos daquele parceiro (o parceiro do caso, senão a origem); caso do escritório sai', async () => {
+  igual((await fila067(ids.lucas, { ...p100.todos, partner_id: ids.almeida })).ids, [p100.revs.almeida], 'Almeida')
+  igual((await fila067(ids.lucas, { ...p100.todos, partner_id: ids.ferreira })).ids, [p100.revs.ferreira], 'Ferreira, pela origem')
+  igual((await fila067(ids.lucas, { ...p100.todos, partner_id: ids.owner })).total, 0, 'o escritório não é parceiro')
+  igual((await fila067(ids.lucas, { ...p100.todos, partner_id: '' })).total, 3, 'filtro vazio não filtra')
+  igual((await grupos067(ids.lucas, { ...p100.todos, partner_id: ids.almeida })).total_items, 1, 'os grupos usam o mesmo filtro')
+  igual((await ids086(ids.lucas, { ...p100.todos, partner_id: ids.ferreira })).ids, [p100.revs.ferreira], 'selecionar tudo também')
+})
+await deve('parceiros da fila: nome e quantos itens, com os filtros atuais menos o de parceiro', async () => {
+  const lista = (r) => r.map((p) => [p.partner_id, p.name, p.total])
+  const esperado = [[ids.almeida, 'Almeida Advogados', 1], [ids.ferreira, 'Ferreira & Lima', 1]]
+  igual(lista(await parceiros100(ids.lucas, p100.todos)), esperado, 'os dois parceiros')
+  igual(lista(await parceiros100(ids.lucas, { ...p100.todos, partner_id: ids.almeida })), esperado, 'o filtro de parceiro não esconde as opções')
+  await decidir(ids.lucas, p100.revs.almeida, 'REJECT', 'Superada (teste 100)')
+  igual(lista(await parceiros100(ids.lucas, p100.todos)), [[ids.ferreira, 'Ferreira & Lima', 1]], 'contagem acompanha a fila')
+})
+await deve('fila [100]: só ADMIN e advogado; filtro inválido é recusado; catálogo fechado', async () => {
+  for (const uid of [ids.ana, ids.almeidaAdm]) {
+    await como(uid, (tx) => tx.query(`select public.list_review_partners('{}')`)).then(
+      () => { throw new Error('leu a fila sem poder') }, (e) => { if (!/Revisões são visíveis só a ADMIN e LAWYER/.test(e.message)) throw e })
+  }
+  await como(ids.lucas, (tx) => tx.query(`select public.list_review_partners('[]')`)).then(
+    () => { throw new Error('filtro inválido aceito') }, (e) => { if (!/Filtros inválidos/.test(e.message)) throw e })
+  const r = await linhas(db, `select n.nspname || '.' || p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg, p.prosecdef def,
+      has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('authenticated', p.oid, 'execute') usr
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('private', 'public') and p.proname = any ($1) order by 1`, [['case_partner_org', 'list_review_partners', 'review_queue_rows']])
+  igual(r.map((x) => x.f), ['private.case_partner_org', 'private.list_review_partners', 'private.review_queue_rows', 'public.list_review_partners'], 'uma versão de cada')
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.anon).map((x) => x.f), [], 'search_path fixo, sem visitante')
+  igual(r.filter((x) => x.usr).map((x) => x.f), ['private.list_review_partners', 'public.list_review_partners'], 'usuário logado: só as da tela')
+  igual(r.filter((x) => x.f.startsWith('public.') && x.def).length, 0, 'a pública roda como quem chama')
+})
+
+// ═════════════════════════════ 101 ═══════════════════════════════════════
+
+secao('Propostas do CASO NOVO superadas pela análise entregue [101]')
+const s101 = {}
+const rodar101 = async () => db.exec(await readFile(new URL('migrations/20261214000101_propostas_superadas.sql', raiz), 'utf8'))
+// Caso de parceiro com documento: abre o CASO NOVO; o computador reserva, o orquestrador propõe e o trabalho fica esperando a decisão humana.
+const casoNovo101 = async (titulo, propostas) => {
+  const caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id)
+    values ($1, $2, $3, 'SUBMITTED', $4, $4, $4) returning id`, [t098.cli, ids.banking, titulo, ids.almeida])).id
+  await sessao081(ids.almeidaUsr, (tx) => documento081(tx, caso, 'HISCON'))
+  const run = (await um(db, `select id from agent_runs where idempotency_key = md5('caso-novo:' || $1::text)::uuid`, [caso])).id
+  const t = { run, reserva: lease() }
+  igual((await reservar040(hA, run, t.reserva)).claimed, true, 'CASO NOVO reservado')
+  const revs = []
+  for (const [i, resumo] of propostas.entries())
+    revs.push(await revDaProposta067((await proposta067(t, 'OTHER', { summary: resumo, data: { title: resumo } }, `k-101-${i}-${run.slice(0, 8)}`)).proposal_id))
+  await db.query(`update agent_runs set status = 'WAITING_HUMAN' where id = $1`, [run])
+  return { caso, run, revs }
+}
+// Análise do caso (Análise Bancária): por fora (reenvio, botão) ou pela porta da análise do próprio CASO NOVO (chave da 081).
+const analise101 = async (caso, pedidaPor = null) => {
+  const tpl = await um(db, `select id, primary_agent_id from analysis_templates where name = 'Análise Bancária'`)
+  const run = (await um(db, `select private.request_agent_run($1, $2, null, 'Análise 101', '{}', 'EXECUTE', $3) r`, [tpl.primary_agent_id, caso, ids.lucas])).r
+  if (pedidaPor) await db.query(`update agent_runs set idempotency_key = md5('orquestrador-analise:' || $2::text || ':' || $3::text)::uuid where id = $1`, [run, pedidaPor, tpl.id])
+  const analise = (await um(db, `insert into legal_analyses (legal_case_id, analysis_template_id, status, field_values, agent_run_id, started_by, started_at)
+    values ($1, $2, 'QUEUED', '{}', $3, $4, now()) returning id`, [caso, tpl.id, run, ids.lucas])).id
+  return { caso, run, analise }
+}
+const entregar101 = (tx, a) => tx.query(`insert into legal_analysis_results (legal_analysis_id, legal_case_id, agent_run_id, summary, result)
+  values ($1, $2, $3, 'Resultado 101', '{}')`, [a.analise, a.caso, a.run])
+const estado101 = async (revs) => (await linhas(db, `select rv.id, rv.status, p.status ps, (rv.decided_at is not null) decidida,
+    (select count(*)::int from review_decisions d where d.review_id = rv.id) decisoes,
+    (select count(*)::int from audit_events e where e.entity_type = 'reviews' and e.entity_id = rv.id and e.action = 'REVIEW_SUPERSEDED') arquivo
+  from reviews rv join agent_proposals p on p.id = rv.agent_proposal_id where rv.id = any ($1)`, [revs]))
+  .sort((a, b) => revs.indexOf(a.id) - revs.indexOf(b.id)).map((r) => [r.status, r.ps, r.decidida, r.decisoes, r.arquivo])
+const statusRun101 = async (run) => (await um(db, `select status from agent_runs where id = $1`, [run])).status
+const avisos101 = async (caso) => (await um(db, `select count(*)::int n from notifications where type = 'REVIEW_DECIDED' and legal_case_id = $1`, [caso])).n
+
+await deve('passada única: caso que JÁ tem análise entregue perde as propostas pendentes do CASO NOVO; a já decidida fica como estava; sem aviso; rodar de novo não repete', async () => {
+  s101.a = await casoNovo101('Caso 101 já analisado', ['Pedir identidade 101', 'Recusada por Direito Civil 101', 'Decidida antes 101'])
+  await decidir(ids.lucas, s101.a.revs[2], 'REJECT', 'Rejeitada à mão (teste 101)')
+  // A análise foi entregue antes da 101 existir (gatilho desligado só para montar o cenário).
+  await db.query(`alter table legal_analysis_results disable trigger legal_analysis_results_supersede`)
+  await entregar101(db, await analise101(s101.a.caso))
+  await db.query(`alter table legal_analysis_results enable trigger legal_analysis_results_supersede`)
+  igual((await estado101(s101.a.revs)).map((r) => r[0]), ['PENDING', 'PENDING', 'REJECTED'], 'antes da 101: pendentes')
+  await rodar101()
+  await rodar101()
+  igual(await estado101(s101.a.revs), [
+    ['REJECTED', 'REJECTED', true, 0, 1],
+    ['REJECTED', 'REJECTED', true, 0, 1],
+    ['REJECTED', 'REJECTED', true, 1, 0],
+  ], 'superadas: rejeitadas sem decisão em nome de pessoa, com o motivo na auditoria (uma vez)')
+  igual(await statusRun101(s101.a.run), 'COMPLETED', 'o CASO NOVO sem nada pendente é concluído')
+  igual(await avisos101(s101.a.caso), 0, 'ninguém recebe "revisão rejeitada"')
+  const m = (await um(db, `select metadata from audit_events where entity_type = 'reviews' and entity_id = $1 and action = 'REVIEW_SUPERSEDED'`, [s101.a.revs[0]])).metadata
+  igual([m.legal_case_id, m.superseded_run_id, typeof m.reason], [s101.a.caso, s101.a.run, 'string'], 'auditoria com caso, trabalho e motivo')
+})
+await deve('na entrega: a análise pedida por fora arquiva as do CASO NOVO; a tarefa de outro trabalho no mesmo caso fica; a execução de quem entregou continua declarada', async () => {
+  s101.b = await casoNovo101('Caso 101 reenviado', ['Pedir comprovante 101'])
+  const tarefa = await trabalho060(s101.b.caso, 'Tarefa 101 no mesmo caso')
+  const revTarefa = await revDaProposta067((await proposta067(tarefa, 'OTHER', { summary: 'Tarefa 101', data: { title: 'Tarefa 101' } }, 'k-101-tarefa')).proposal_id)
+  const a = await analise101(s101.b.caso)
+  const declarada = await db.transaction(async (tx) => {
+    await tx.query(`select set_config('dg.agent_run_id', $1, true)`, [a.run])
+    await entregar101(tx, a)
+    return (await um(tx, `select current_setting('dg.agent_run_id', true) v`)).v
+  })
+  igual(declarada, a.run, 'dg.agent_run_id volta ao da entrega')
+  igual(await estado101(s101.b.revs), [['REJECTED', 'REJECTED', true, 0, 1]], 'a do CASO NOVO saiu')
+  igual(await estado101([revTarefa]), [['PENDING', 'PENDING', false, 0, 0]], 'a da tarefa ficou')
+  igual(await statusRun101(s101.b.run), 'COMPLETED', 'CASO NOVO concluído')
+  igual(await avisos101(s101.b.caso), 0, 'sem aviso')
+})
+await deve('fluxo normal: a análise pedida PELO PRÓPRIO CASO NOVO (porta da 081) não arquiva nada; caso que já tinha análise nem abre CASO NOVO', async () => {
+  s101.c = await casoNovo101('Caso 101 fluxo normal', ['Alerta: possível processo anterior 101'])
+  await entregar101(db, await analise101(s101.c.caso, s101.c.run))
+  igual(await estado101(s101.c.revs), [['PENDING', 'PENDING', false, 0, 0]], 'o alerta continua esperando o advogado')
+  igual(await statusRun101(s101.c.run), 'WAITING_HUMAN', 'o CASO NOVO continua esperando')
+  // Análise mais antiga que o CASO NOVO (criada antes dele): não o supera.
+  const d = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id)
+    values ($1, $2, 'Caso 101 análise antiga', 'SUBMITTED', $3, $3, $3) returning id`, [t098.cli, ids.banking, ids.almeida])).id
+  const antiga = await analise101(d)
+  await sessao081(ids.almeidaUsr, (tx) => documento081(tx, d, 'HISCON'))
+  const novo = await um(db, `select id from agent_runs where idempotency_key = md5('caso-novo:' || $1::text)::uuid`, [d])
+  igual(novo, undefined, 'caso com análise não abre CASO NOVO (081)')
+  await entregar101(db, antiga)
+})
+await deve('catálogo [101]: funções privadas com search_path fixo, sem acesso de usuário; um gatilho só', async () => {
+  const r = await linhas(db, `select p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg,
+      has_function_privilege('authenticated', p.oid, 'execute') usr, has_function_privilege('anon', p.oid, 'execute') anon
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname = any ($1) order by 1`, [['legal_analysis_results_supersede', 'notify_reviews', 'supersede_case_intake_proposals']])
+  igual(r.map((x) => x.f), ['legal_analysis_results_supersede', 'notify_reviews', 'supersede_case_intake_proposals'], 'uma versão de cada')
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.usr || x.anon).map((x) => x.f), [], 'fechadas')
+  igual((await um(db, `select count(*)::int n from pg_trigger where tgname = 'legal_analysis_results_supersede' and not tgisinternal`)).n, 1, 'gatilho')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(
