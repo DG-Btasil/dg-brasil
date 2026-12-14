@@ -26,6 +26,13 @@ export const LEGAL_AREA_LABEL: Record<LegalArea, string> = {
   FAMILY: "Direito de Família",
 };
 
+/**
+ * O escritório só atua em Direito Bancário (decisão de 14/12/2026, migration 098):
+ * o cadastro de caso não pergunta mais a área e grava sempre esta. As outras
+ * áreas ficam no catálogo, desativadas, para os casos antigos continuarem legíveis.
+ */
+export const DEFAULT_LEGAL_AREA: LegalArea = "BANKING";
+
 export const BRAZILIAN_STATES = [
   "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
   "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",

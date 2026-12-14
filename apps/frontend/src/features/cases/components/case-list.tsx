@@ -2,7 +2,6 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { FolderOpen, Plus, SearchX, X } from "lucide-react";
-import { LEGAL_AREA_LABEL, LEGAL_AREAS } from "@/lib/constants/legal";
 import { LEGAL_CASE_STATUS_LABEL, LEGAL_CASE_STATUSES } from "@/lib/constants/status";
 import { cn } from "@/lib/cn";
 import type { ActionResult } from "@/lib/actions/result";
@@ -29,7 +28,6 @@ const statusOptions = [
   ...(Object.keys(CASE_STATUS_GROUP_LABEL) as CaseStatusGroup[]).map((g) => ({ value: g, label: CASE_STATUS_GROUP_LABEL[g] })),
   ...LEGAL_CASE_STATUSES.map((s) => ({ value: s, label: LEGAL_CASE_STATUS_LABEL[s] })),
 ];
-const areaOptions = LEGAL_AREAS.map((a) => ({ value: a, label: LEGAL_AREA_LABEL[a] }));
 const PERIOD_LABEL: Record<(typeof CASE_PERIODS)[number], string> = { "7": "Últimos 7 dias", "30": "Últimos 30 dias", "90": "Últimos 90 dias" };
 const periodOptions = CASE_PERIODS.map((p) => ({ value: p, label: PERIOD_LABEL[p] }));
 
@@ -132,7 +130,6 @@ export function CaseList({
             </div>
             <div className="mt-2.5 grid grid-cols-4 gap-2">
               <FilterSelect label="Situação" value={query.status} options={statusOptions} onChange={(v) => set("status", v as CaseListQuery["status"])} />
-              <FilterSelect label="Área" value={query.area} options={areaOptions} onChange={(v) => set("area", v as CaseListQuery["area"])} />
               <FilterSelect label="Responsável" value={query.lawyer} options={lawyers} onChange={(v) => set("lawyer", v)} />
               <AsyncPicker
                 value={client}

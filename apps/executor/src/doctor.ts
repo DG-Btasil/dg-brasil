@@ -100,6 +100,14 @@ export async function diagnostico(escrever: (l: string) => void = (l) => console
     escrever('  AVISO Claude Code não encontrado no PATH deste terminal (confira com: claude --version)')
   }
 
+  // Leitor de PDF (Poppler): o Claude Code usa o pdftoppm para abrir PDF. Sem ele, o
+  // orquestrador não lê o HISCON e decide só pelo tipo cadastrado (rodada de 14/12/2026).
+  // Só ENOENT é "não instalado": versões antigas saem com código 99 no -v.
+  const pdf = await promisify(execFile)('pdftoppm', ['-v'], { timeout: 15_000, windowsHide: true })
+    .then(() => true, (e: NodeJS.ErrnoException) => e.code !== 'ENOENT')
+  if (pdf) ok('Leitor de PDF (pdftoppm, do Poppler) encontrado')
+  else escrever('  AVISO Leitor de PDF (pdftoppm) não encontrado: os agentes não abrem PDF. Rode o instalador de novo ou: winget install oschwartz10612.Poppler')
+
   escrever(tudoOk ? '\nTudo certo.' : '\nCorrija os itens com FALHA e rode de novo.')
   return tudoOk
 }

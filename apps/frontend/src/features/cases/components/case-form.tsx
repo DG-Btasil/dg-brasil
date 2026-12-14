@@ -18,8 +18,7 @@ import { useToast } from "@/store/ui-store";
 import { searchActiveClients } from "@/features/clients/picker";
 import { useDefaultOrigin, useLawyerOptions, useOrgDirectory, useOriginOptions } from "@/features/directory/directory-context";
 import { LINK_PARTNER_LABEL } from "../utils";
-import { useCatalogOptions } from "./case-dialogs";
-import { ACQUISITION_CHANNEL_OPTIONS } from "@/lib/constants/legal";
+import { ACQUISITION_CHANNEL_OPTIONS, DEFAULT_LEGAL_AREA } from "@/lib/constants/legal";
 
 interface Values {
   title: string;
@@ -38,7 +37,6 @@ function validate(v: Values, client: PickerOption | null): Errors {
   return {
     clientId: client ? undefined : "Selecione o cliente.",
     title: v.title.trim() ? undefined : "Informe um título para o caso.",
-    area: v.area ? undefined : "Selecione a área.",
     originOrganizationId: v.originOrganizationId ? undefined : "Selecione a origem do caso.",
     summary: v.summary.trim() ? undefined : "Descreva o caso em poucas linhas.",
   };
@@ -51,7 +49,7 @@ function validate(v: Values, client: PickerOption | null): Errors {
  * A origem do CASO é independente da origem do cliente e nunca concede
  * acesso: o vínculo operacional do parceiro é opt-in explícito.
  */
-export function CaseForm({ catalog, defaultClient }: { catalog: CaseCatalogDTO; defaultClient?: PickerOption }) {
+export function CaseForm({ defaultClient }: { catalog: CaseCatalogDTO; defaultClient?: PickerOption }) {
   const router = useRouter();
   const toast = useToast();
   const failed = useActionFeedback();
@@ -63,7 +61,7 @@ export function CaseForm({ catalog, defaultClient }: { catalog: CaseCatalogDTO; 
   const [client, setClient] = useState<PickerOption | null>(defaultClient ?? null);
   const [values, setValues] = useState<Values>({
     title: "",
-    area: "",
+    area: DEFAULT_LEGAL_AREA,
     caseTypeId: "",
     originOrganizationId: defaultOrigin,
     acquisitionChannel: "",
@@ -74,7 +72,6 @@ export function CaseForm({ catalog, defaultClient }: { catalog: CaseCatalogDTO; 
   const [linkPartner, setLinkPartner] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState<"draft" | "submit" | null>(null);
-  const { areas } = useCatalogOptions(catalog, values.area);
   const set = <K extends keyof Values>(key: K, value: Values[K]) => setValues((v) => ({ ...v, [key]: value }));
   const partnerOrigin = !!values.originOrganizationId && values.originOrganizationId !== owner.id;
 
@@ -146,17 +143,6 @@ export function CaseForm({ catalog, defaultClient }: { catalog: CaseCatalogDTO; 
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Título" requirement="required" error={errors.title} className="col-span-2">
                   {(p) => <Input {...p} value={values.title} maxLength={200} onChange={(e) => set("title", e.target.value)} placeholder="Ex.: Revisional de empréstimo consignado" />}
-                </Field>
-                <Field label="Área" requirement="required" error={errors.area}>
-                  {(p) => (
-                    <Select
-                      {...p}
-                      value={values.area}
-                      onChange={(e) => setValues((v) => ({ ...v, area: e.target.value, caseTypeId: "" }))}
-                      options={areas}
-                      placeholder="Selecione a área"
-                    />
-                  )}
                 </Field>
                 <Field label="Canal (como o cliente chegou)" requirement="optional" hint="Em branco: usa o canal do cadastro do cliente.">
                   {(p) => (

@@ -11794,6 +11794,74 @@ await deve('o parceiro não lê o advogado padrão (configuração do escritóri
   igual(r.length, 0, 'sem acesso à linha')
 })
 
+// ═════════════════════════════ 098 ═══════════════════════════════════════
+
+secao('Só Direito Bancário; caso de parceiro começa só com o HISCON; os casos travados vão à Análise Bancária [098]')
+const t098 = {}
+const rodar098 = async () => db.exec(await readFile(new URL('migrations/20261214000098_so_direito_bancario.sql', raiz), 'utf8'))
+const terminar098 = async (caso) => {
+  const run = await um(db, `select id from agent_runs where idempotency_key = md5('caso-novo:' || $1::text)::uuid`, [caso])
+  // Encerrado (o orquestrador respondeu e a sessão concluiu; aqui, direto de QUEUED para FAILED, que a guarda aceita).
+  await db.query(`update agent_runs set status = 'FAILED', completed_at = now() where id = $1`, [run.id])
+}
+await deve('cenário: áreas reativadas; caso de parceiro em Direito Civil que passou pelo orquestrador e ficou sem análise (como na produção)', async () => {
+  await db.query(`update legal_areas set active = true`)
+  // A Análise Bancária com um agente ativo (o seed a deixa sem agente; usa a Clara fictícia da 081).
+  await db.query(`update analysis_templates set active = true, primary_agent_id = $1 where name = 'Análise Bancária'`, [t081.clara])
+  await db.query(`update analysis_template_requirements set required = true where document_category in ('IDENTIFICATION', 'ADDRESS_PROOF')
+                    and analysis_template_id = (select id from analysis_templates where name = 'Análise Bancária')`)
+  await db.query(`update process_task_settings set orchestrator_agent_id = $1, case_orchestration = true where id`, [t081.orq])
+  await salvar097(ids.barbara, ids.almeida, ids.lucas)
+  t098.civil = (await um(db, `select id from legal_areas where code = 'CIVIL'`)).id
+  t098.tipoCivil = (await um(db, `insert into case_types (legal_area_id, code, name) values ($1, 'SO_CIVIL_098', 'Só civil 098') returning id`, [t098.civil])).id
+  t098.cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '99809800001', $1) returning id`, [ids.almeida])).id
+  t098.travado = (await um(db, `insert into legal_cases (client_id, legal_area_id, case_type_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id)
+    values ($1, $2, $3, 'Caso 098 travado em Direito Civil', 'SUBMITTED', $4, $4, $4) returning id`, [t098.cli, t098.civil, t098.tipoCivil, ids.almeida])).id
+  await sessao081(ids.almeidaUsr, (tx) => documento081(tx, t098.travado, 'EVANEIDE ALVES DE SOUZA'))
+  igual((await entrada081(t098.travado)).map((r) => r.requested_by), [ids.lucas], 'foi ao orquestrador em nome do advogado padrão')
+  await terminar098(t098.travado)
+  // Caso do escritório (sem parceiro) em outra área: muda de área, mas não é reenviado.
+  t098.escritorio = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, assigned_lawyer_id, accepted_at)
+    values ($1, $2, 'Caso 098 do escritório', 'IN_PROGRESS', $3, $3, $4, now()) returning id`, [t098.cli, t098.civil, ids.owner, ids.lucas])).id
+  await sessao081(ids.lucas, (tx) => documento081(tx, t098.escritorio, 'Contrato'))
+  await terminar098(t098.escritorio)
+})
+await deve('a 098 roda (duas vezes): só Direito Bancário fica ativa', async () => {
+  await rodar098()
+  await rodar098()
+  const ativas = await linhas(db, `select code from legal_areas where active order by code`)
+  igual(ativas.map((a) => a.code), ['BANKING'], 'áreas ativas')
+  igual((await um(db, `select count(*)::int n from legal_areas`)).n >= 8, true, 'as outras continuam no catálogo')
+})
+await deve('casos de outra área passam para Direito Bancário; o tipo sem equivalente bancário fica vazio; fica na atividade', async () => {
+  for (const c of [t098.travado, t098.escritorio]) {
+    const r = await um(db, `select legal_area_id a, case_type_id t from legal_cases where id = $1`, [c])
+    igual([r.a, r.t], [ids.banking, null], 'área e tipo')
+    igual((await atividade081(c, 'CASE_AREA_MOVED')).map((e) => [e.metadata.from_area, e.metadata.to_area]), [['CIVIL', 'BANKING']], 'atividade (uma vez)')
+  }
+  igual((await um(db, `select count(*)::int n from legal_cases c join legal_areas a on a.id = c.legal_area_id where a.code <> 'BANKING' and c.deleted_at is null`)).n, 0, 'nenhum caso fora do bancário')
+})
+await deve('Análise Bancária: só o HISCON é obrigatório (identidade e comprovante ficam recomendados)', async () => {
+  const r = await linhas(db, `select q.document_category c, q.required r from analysis_template_requirements q
+    join analysis_templates t on t.id = q.analysis_template_id where t.name = 'Análise Bancária' order by q.sort_order`)
+  igual(r.filter((x) => x.r).map((x) => x.c), ['BENEFIT_STATEMENT'], 'obrigatórios')
+  igual(r.some((x) => x.c === 'IDENTIFICATION') && r.some((x) => x.c === 'ADDRESS_PROOF'), true, 'continuam na lista')
+})
+await deve('o caso de parceiro travado vai à Análise Bancária (Clara), em nome de quem pediu o orquestrador, uma vez só', async () => {
+  const a = await linhas(db, `select a.status, a.started_by, r.agent_id, r.requested_by, t.name from legal_analyses a
+    join agent_runs r on r.id = a.agent_run_id join analysis_templates t on t.id = a.analysis_template_id where a.legal_case_id = $1`, [t098.travado])
+  const clara = (await um(db, `select primary_agent_id p from analysis_templates where name = 'Análise Bancária'`)).p
+  igual(a.map((x) => [x.name, x.status, x.agent_id, x.requested_by, x.started_by]), [['Análise Bancária', 'QUEUED', clara, ids.lucas, ids.lucas]], 'análise')
+  igual((await atividade081(t098.travado, 'CASE_ANALYSIS_RESENT')).length, 1, 'na atividade, uma vez')
+  igual((await linhas(db, `select id from legal_analyses where legal_case_id = $1`, [t098.escritorio])).length, 0, 'caso do escritório não é reenviado')
+})
+await deve('CASO NOVO de parceiro diz para não pedir outro documento agora; o do escritório não', async () => {
+  const parceiro = (await um(db, `select private.case_intake_request($1) t`, [t098.travado])).t
+  const escritorio = (await um(db, `select private.case_intake_request($1) t`, [t098.escritorio])).t
+  igual([parceiro.includes('CASO DE PARCEIRO'), parceiro.includes('NÃO peça identidade'), parceiro.includes('Área: Direito Bancário')], [true, true, true], 'parceiro')
+  igual(escritorio.includes('CASO DE PARCEIRO'), false, 'escritório')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

@@ -91,7 +91,7 @@ export const DOCUMENT_CATEGORY_LABEL: Record<DocumentCategory, string> = {
   INCOME_PROOF: "Comprovante de renda",
   BANK_STATEMENT: "Extrato bancário",
   LOAN_CONTRACT: "Contrato bancário",
-  BENEFIT_STATEMENT: "Extrato de benefício",
+  BENEFIT_STATEMENT: "Extrato do INSS (HISCON/HISCREN)",
   POWER_OF_ATTORNEY: "Procuração",
   HARDSHIP_DECLARATION: "Declaração de hipossuficiência",
   CORPORATE_DOCUMENTS: "Documentos societários",

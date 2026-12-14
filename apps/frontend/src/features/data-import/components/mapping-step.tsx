@@ -9,6 +9,7 @@ import { Field, Select } from "@/components/ui/form";
 import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/ui/panel";
 import { TBody, THead, Table, Td, Th, Tr } from "@/components/ui/table";
 import { FIELD_BY_KEY, IMPORT_ENTITY_LABEL, IMPORT_FIELDS, fieldLabel, mapsProcess, type ImportFieldKey } from "@/lib/domain/import-fields";
+import { DEFAULT_LEGAL_AREA } from "@/lib/constants/legal";
 import { formatDateTime, formatNumber } from "@/lib/formatting";
 import type { ColumnsDTO, ImportJobDTO, ImportReferenceDTO } from "@/server/domain/imports/dto";
 import { JOB_STATUS_LABEL } from "../labels";
@@ -30,7 +31,7 @@ export function mappingProblems(mapping: Record<string, ImportFieldKey | "">, op
   if (!targets.includes("client.document") && !mapsProcess(targets)) out.push("Escolha a coluna do CPF/CNPJ: sem ela só dá para importar processos de clientes já cadastrados.");
   if (mapsProcess(targets)) {
     if (!targets.some((t) => t === "process.cnj" || t === "process.title" || t === "process.actionType")) out.push("Para importar processos, escolha a coluna do número CNJ, do nome ou do tipo de ação.");
-    if (!options.legalAreaId) out.push("Escolha a área jurídica dos casos que serão criados.");
+    if (!options.legalAreaId) out.push("Direito Bancário não está ativo no catálogo de áreas.");
     if (!options.lawyerId) out.push("Escolha o advogado responsável padrão.");
   }
   return out;
@@ -58,7 +59,8 @@ export function MappingStep({
     }
     return columns.suggestedMapping;
   });
-  const [areaId, setAreaId] = useState(job.options.legalAreaId ?? reference.areas.find((a) => a.code === "BANKING")?.id ?? "");
+  // Só Direito Bancário (098): a área não é mais escolhida na importação.
+  const areaId = reference.areas.find((a) => a.code === DEFAULT_LEGAL_AREA)?.id ?? "";
   const [lawyerId, setLawyerId] = useState(job.options.lawyerId ?? "");
   const [partnerId, setPartnerId] = useState(job.options.partnerOrganizationId ?? "");
   const options = { legalAreaId: areaId || undefined, lawyerId: lawyerId || undefined, partnerOrganizationId: partnerId || undefined };
@@ -190,12 +192,9 @@ export function MappingStep({
         <Panel>
           <PanelHeader
             title="Casos e processos novos"
-            description="Todo processo no DG Brasil pertence a um caso. Para cada processo novo, a importação cria um caso já em andamento, com a área e o advogado abaixo (o “Responsável” da linha, quando é advogado da equipe, tem prioridade)."
+            description="Todo processo no DG Brasil pertence a um caso. Para cada processo novo, a importação cria um caso de Direito Bancário já em andamento, com o advogado abaixo (o “Responsável” da linha, quando é advogado da equipe, tem prioridade)."
           />
           <PanelBody className="grid grid-cols-2 gap-4">
-            <Field label="Área jurídica dos casos" requirement="required">
-              {(p) => <Select {...p} value={areaId} onChange={(e) => setAreaId(e.target.value)} options={reference.areas.map((a) => ({ value: a.id, label: a.name }))} placeholder="Escolha" disabled={busy} />}
-            </Field>
             <Field label="Advogado responsável padrão" requirement="required" hint="Usado quando a linha não tem responsável da equipe.">
               {(p) => <Select {...p} value={lawyerId} onChange={(e) => setLawyerId(e.target.value)} options={lawyers.map((u) => ({ value: u.id, label: u.name }))} placeholder="Escolha" disabled={busy} />}
             </Field>
