@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -143,7 +143,9 @@ beforeAll(() => dg.start())
 afterAll(() => new Promise<void>((r) => dg.server.close(() => r())))
 
 beforeEach(async () => {
-  pasta = await mkdtemp(join(tmpdir(), 'dg-executor-'))
+  // Caminho real: no Windows do GitHub o temporário vem com nome curto (C:/Users/RUNNER~1/...) e a ponte
+  // mostra o caminho real das pastas (realpath); sem isto, os caminhos esperados não batem.
+  pasta = await realpath(await mkdtemp(join(tmpdir(), 'dg-executor-')))
   dg.enabled = true; dg.corruptDownload = false; dg.analyses = []; dg.proposals = []; dg.finalized = []
   dg.docBody = HISCON; dg.docTitle = 'HISCON'; dg.docSource = 'UPLOAD'
   dg.bridge = { cliente: { id: 'cli-1', nome: 'José da Silva Fictício', profissao: 'aposentado', estado_civil: 'casado(a)', email: null }, pasta_drive: { id: 'pastaFicticia_0001', nome: 'JOSE DA SILVA FICTICIO' } }
