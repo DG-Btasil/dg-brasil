@@ -4,7 +4,7 @@ import { useRefresh } from "@/lib/hooks/use-refresh";
 import { useCallback, useMemo } from "react";
 import { callAction, type ActionResult } from "@/lib/actions/result";
 import { useActionFeedback } from "@/lib/actions/use-action-feedback";
-import { changePartnerShareAction, createPartnerAction, setPartnerStatusAction, updatePartnerAction } from "@/server/domain/organizations/actions";
+import { changePartnerShareAction, createPartnerAction, savePartnerDefaultLawyerAction, setPartnerStatusAction, updatePartnerAction } from "@/server/domain/organizations/actions";
 import { useToast } from "@/store/ui-store";
 import type { ID } from "@/types";
 
@@ -48,7 +48,27 @@ export function usePartnerOfficeActions() {
           { title: "Divisão atualizada", description: "Vale para os casos criados a partir de agora. Os casos já criados mantêm a divisão anterior." },
           "Não foi possível alterar a divisão.",
         ),
+      /** Advogado padrão (097). O aviso diz quantos casos parados foram para a análise automática. */
+      saveDefaultLawyer: async (id: ID, lawyerId: ID | null) => {
+        const result = await callAction(() => savePartnerDefaultLawyerAction({ id, lawyerId }));
+        if (!result.ok) {
+          failed(result, "Não foi possível salvar as configurações do parceiro.");
+          return result;
+        }
+        const { queued } = result.data;
+        toast({
+          tone: "success",
+          title: "Configurações do parceiro salvas",
+          description: !lawyerId
+            ? "Sem advogado padrão: casos novos deste parceiro sem advogado ficam parados e o Administrador é avisado."
+            : queued > 0
+              ? `${queued} ${queued === 1 ? "caso parado foi" : "casos parados foram"} para a análise automática.`
+              : "Os próximos casos deste parceiro vão para a análise automática em nome do advogado escolhido.",
+        });
+        refresh();
+        return result;
+      },
     }),
-    [run],
+    [run, failed, toast, refresh],
   );
 }

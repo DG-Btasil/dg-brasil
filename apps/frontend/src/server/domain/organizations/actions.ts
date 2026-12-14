@@ -9,6 +9,7 @@ import {
   listOrganizationUsersSchema,
   listPartnersSchema,
   organizationIdSchema,
+  savePartnerDefaultLawyerSchema,
   setPartnerStatusSchema,
   updateOwnerOfficeSchema,
   updatePartnerSchema,
@@ -62,6 +63,10 @@ export async function setPartnerStatusAction(input: unknown) {
 
 export async function changePartnerShareAction(input: unknown) {
   return runAction({ name: "partners.change_share", permission: "partners.manage", schema: changePartnerShareSchema, input, handler: service.changePartnerShare });
+}
+
+export async function savePartnerDefaultLawyerAction(input: unknown) {
+  return runAction({ name: "partners.save_default_lawyer", permission: "partners.manage", schema: savePartnerDefaultLawyerSchema, input, handler: service.savePartnerDefaultLawyer });
 }
 
 export async function listOrganizationUsersAction(input: unknown) {

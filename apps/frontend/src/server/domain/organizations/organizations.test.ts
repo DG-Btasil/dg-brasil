@@ -15,7 +15,7 @@ import {
 } from "./mappers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromOrganizationDbError, listPartners, quoteFilter } from "./repository";
-import { changePartnerShareSchema, createPartnerSchema, listOrganizationUsersSchema, listPartnersSchema, setPartnerStatusSchema, updateOwnerOfficeSchema, updatePartnerSchema } from "./schemas";
+import { changePartnerShareSchema, createPartnerSchema, savePartnerDefaultLawyerSchema, listOrganizationUsersSchema, listPartnersSchema, setPartnerStatusSchema, updateOwnerOfficeSchema, updatePartnerSchema } from "./schemas";
 
 const OWNER = "00000000-0000-4000-8000-000000000001";
 const PARTNER = "00000000-0000-4000-8000-00000000000a";
@@ -54,20 +54,30 @@ const settingsRow: PartnerSettingsRow = {
   responsible_oab_state: "SP",
   activated_at: null,
   notes: "nota interna sigilosa",
+  default_lawyer_id: null,
 };
 
-const FORBIDDEN_FOR_PARTNER = ["notes", "partnershipPercentage", "ownerPercentage", "partnershipActive", "responsibleName", "responsibleOab", "oabState", "officeId"];
+const FORBIDDEN_FOR_PARTNER = ["notes", "partnershipPercentage", "ownerPercentage", "partnershipActive", "responsibleName", "responsibleOab", "oabState", "officeId", "defaultLawyerId"];
 
 describe("DTOs de parceiro por superfície", () => {
   it("ADMIN recebe divisão (número), responsável e notas", () => {
     const dto = partnerAdminFromRows(orgRow(), settingsRow, OWNER);
     expect(dto).toMatchObject({ officeId: OWNER, status: "PENDING_INVITE", partnershipPercentage: 40, ownerPercentage: 60, notes: "nota interna sigilosa", responsibleOab: "123456", oabState: "SP" });
     expect(dto.address?.district).toBe("Centro");
+    expect(dto.defaultLawyerId).toBeUndefined();
+    expect(partnerAdminFromRows(orgRow(), { ...settingsRow, default_lawyer_id: OWNER }, OWNER).defaultLawyerId).toBe(OWNER);
+  });
+
+  it("advogado padrão: id do advogado ou nulo para tirar o padrão", () => {
+    expect(savePartnerDefaultLawyerSchema.safeParse({ id: PARTNER, lawyerId: OWNER }).success).toBe(true);
+    expect(savePartnerDefaultLawyerSchema.safeParse({ id: PARTNER, lawyerId: null }).success).toBe(true);
+    expect(savePartnerDefaultLawyerSchema.safeParse({ id: PARTNER, lawyerId: "" }).success).toBe(false);
+    expect(savePartnerDefaultLawyerSchema.safeParse({ id: PARTNER }).success).toBe(false);
   });
 
   it("LAWYER (interno) não recebe divisão nem notas", () => {
     const dto = partnerInternalFromRow(orgRow(), OWNER);
-    for (const field of ["notes", "partnershipPercentage", "ownerPercentage", "responsibleName", "partnershipActive"]) expect(dto).not.toHaveProperty(field);
+    for (const field of ["notes", "partnershipPercentage", "ownerPercentage", "responsibleName", "partnershipActive", "defaultLawyerId"]) expect(dto).not.toHaveProperty(field);
   });
 
   it("o próprio escritório do parceiro: nenhum campo interno", () => {

@@ -171,6 +171,10 @@ export const changePartnerShareSchema = z
   .refine(splitIs100, SPLIT_MESSAGE);
 export type ChangePartnerShareInput = z.infer<typeof changePartnerShareSchema>;
 
+/** Configurações do parceiro: advogado padrão (nulo tira o padrão). */
+export const savePartnerDefaultLawyerSchema = z.object({ id: zUuid(), lawyerId: zUuid().nullable() });
+export type SavePartnerDefaultLawyerInput = z.infer<typeof savePartnerDefaultLawyerSchema>;
+
 /* ------------------------------------------------------------------ */
 /* Usuários (leitura)                                                  */
 /* ------------------------------------------------------------------ */

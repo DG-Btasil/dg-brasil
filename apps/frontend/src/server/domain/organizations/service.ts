@@ -25,6 +25,7 @@ import type {
   CreatePartnerInput,
   ListOrganizationUsersInput,
   ListPartnersInput,
+  SavePartnerDefaultLawyerInput,
   SetPartnerStatusInput,
   UpdateOwnerOfficeInput,
   UpdatePartnerInput,
@@ -227,6 +228,19 @@ export async function changePartnerShare(ctx: ServiceContext, input: ChangePartn
     throw notFound("Parceiro não encontrado.");
   }
   ctx.log.info("partner.share_changed", { partnerOrganizationId: input.id });
+}
+
+/**
+ * Advogado padrão do parceiro (ADMIN). Caso do parceiro sem advogado vai ao
+ * orquestrador em nome dele; os casos que estavam parados por falta de
+ * advogado vão para a fila na hora. Devolve quantos foram.
+ */
+export async function savePartnerDefaultLawyer(ctx: ServiceContext, input: SavePartnerDefaultLawyerInput): Promise<{ queued: number }> {
+  requireInternal(ctx);
+  requirePermission(ctx, "partners.manage");
+  const queued = await repo.savePartnerDefaultLawyer(ctx.db, input.id, input.lawyerId);
+  ctx.log.info("partner.default_lawyer_saved", { partnerOrganizationId: input.id, hasLawyer: input.lawyerId !== null, queued });
+  return { queued };
 }
 
 /* ------------------------------------------------------------------ */

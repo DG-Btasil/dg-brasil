@@ -17,7 +17,7 @@ const ORG_COLUMNS = `id, type, name, legal_name, trade_name, cnpj, email, phone,
   address_city, address_state, address_country, status, created_at, updated_at`;
 
 const PARTNER_SETTINGS_COLUMNS =
-  "organization_id, default_partner_percentage, default_owner_percentage, partnership_active, responsible_name, responsible_oab_number, responsible_oab_state, activated_at, notes";
+  "organization_id, default_partner_percentage, default_owner_percentage, partnership_active, responsible_name, responsible_oab_number, responsible_oab_state, activated_at, notes, default_lawyer_id";
 
 const OWNER_SETTINGS_COLUMNS = "organization_id, principal_lawyer_name, principal_oab_number, principal_oab_state, states_of_practice, units";
 
@@ -155,6 +155,15 @@ export async function getPartnerSettings(db: SupabaseClient, organizationIds: st
  */
 export async function createPartnerOffice(db: SupabaseClient, org: Record<string, unknown>, settings: Record<string, unknown>): Promise<string> {
   return check(await db.rpc("create_partner_office", { p_org: org, p_settings: settings })) as string;
+}
+
+/**
+ * Advogado padrão do parceiro (migration 097). O banco recusa quem não é ADMIN
+ * e advogado que não seja ADMIN/LAWYER ativo do escritório, e devolve quantos
+ * casos parados do parceiro foram para a fila do orquestrador.
+ */
+export async function savePartnerDefaultLawyer(db: SupabaseClient, partnerId: string, lawyerId: string | null): Promise<number> {
+  return Number(check(await db.rpc("save_partner_default_lawyer", { p_partner_id: partnerId, p_lawyer_id: lawyerId })) ?? 0);
 }
 
 export async function updatePartnerSettings(db: SupabaseClient, organizationId: string, payload: Record<string, unknown>): Promise<number> {

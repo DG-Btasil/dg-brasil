@@ -56,6 +56,8 @@ export interface PartnerSettingsRow {
   responsible_oab_state: string | null;
   activated_at: string | null;
   notes: string | null;
+  /** Advogado em nome de quem os casos do parceiro vão ao orquestrador (097). */
+  default_lawyer_id: string | null;
 }
 
 export interface OwnerSettingsRow {
@@ -149,6 +151,7 @@ export function partnerAdminFromRows(org: OrganizationRow, settings: PartnerSett
     partnershipActive: settings?.partnership_active ?? false,
     activatedAt: opt(settings?.activated_at),
     notes: opt(settings?.notes),
+    defaultLawyerId: opt(settings?.default_lawyer_id),
   };
 }
 
