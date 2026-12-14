@@ -116,7 +116,7 @@ describe("resumo do que vai ser aplicado", () => {
 
   it("valores de cada tipo de campo", () => {
     expect(proposalFieldText("required", false, names)).toBe("Não");
-    expect(proposalFieldText("category", "BENEFIT_STATEMENT", names)).toBe("Extrato de benefício");
+    expect(proposalFieldText("category", "BENEFIT_STATEMENT", names)).toBe("Extrato do INSS (HISCON/HISCREN)");
     expect(proposalFieldText("status", "READY_FOR_ANALYSIS", names)).toBe("Pronto para análise");
     expect(proposalFieldText("client_side", "ACTIVE", names)).toBe("Polo ativo (autor)");
     expect(proposalFieldText("case_value", 1500, names)).toMatch(/1\.500,00/);

@@ -374,24 +374,21 @@ export function useCatalogOptions(catalog: CaseCatalogDTO, areaCode: string) {
 }
 
 /** Edição dos dados do caso. */
-export function EditCaseDialog({ legalCase, open, onOpenChange, catalog }: DialogBase & { catalog: CaseCatalogDTO }) {
+export function EditCaseDialog({ legalCase, open, onOpenChange }: DialogBase & { catalog: CaseCatalogDTO }) {
   const actions = useCaseActions();
   const [title, setTitle] = useState(legalCase.title);
-  const [area, setArea] = useState<string>(legalCase.area);
   const [opposingParty, setOpposingParty] = useState(legalCase.opposingParty ?? "");
   const [channel, setChannel] = useState<string>(legalCase.acquisitionChannel ?? "");
   const [summary, setSummary] = useState(legalCase.summary);
   const [errors, setErrors] = useState<Record<string, string[]>>();
   const [saving, setSaving] = useState(false);
-  const { areas } = useCatalogOptions(catalog, area);
-  const invalid = !title.trim() || !area || !summary.trim();
+  const invalid = !title.trim() || !summary.trim();
 
   async function confirm() {
     if (invalid) return;
     setSaving(true);
     const result = await actions.update(legalCase.id, {
       title: title.trim(),
-      ...(area !== legalCase.area ? { area, caseTypeId: null } : {}),
       opposingParty: opposingParty.trim(),
       ...(channel !== (legalCase.acquisitionChannel ?? "") ? { acquisitionChannel: channel || null } : {}),
       summary: summary.trim(),
@@ -421,16 +418,6 @@ export function EditCaseDialog({ legalCase, open, onOpenChange, catalog }: Dialo
       <div className="grid grid-cols-2 gap-4">
         <Field label="Título" requirement="required" className="col-span-2" error={errors?.title?.[0]}>
           {(p) => <Input {...p} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />}
-        </Field>
-        <Field label="Área" requirement="required" error={errors?.area?.[0]}>
-          {(p) => (
-            <Select
-              {...p}
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-              options={areas}
-            />
-          )}
         </Field>
         <Field label="Canal (como o cliente chegou)" requirement="optional" className="col-span-2" error={errors?.acquisitionChannel?.[0]}>
           {(p) => <Select {...p} value={channel} onChange={(e) => setChannel(e.target.value)} options={ACQUISITION_CHANNEL_OPTIONS} placeholder="Não informado" />}

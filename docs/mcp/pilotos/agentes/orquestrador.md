@@ -208,12 +208,22 @@ documentos; os arquivos estão na `entrada`. Não há processo ainda. Decida o
 
 | O que veio | O que você responde |
 |---|---|
-| HISCON ou HISCREN (extrato do INSS), com ou sem outros documentos | `ANÁLISE: clara-hiscon-dg`. Nas INSTRUÇÕES: analisar todos os benefícios que os extratos mostrarem. Em OBSERVAÇÕES: os documentos de qualificação que faltam (identidade, comprovante de residência), que o Lucas vai precisar |
+| HISCON ou HISCREN (extrato do INSS), com ou sem outros documentos | `ANÁLISE: clara-hiscon-dg`. Nas INSTRUÇÕES: analisar todos os benefícios que os extratos mostrarem. **Não peça** identidade, comprovante de residência nem outro documento: o parceiro manda primeiro só o HISCON, e a lista do resto sai do DG Brasil depois que o advogado decide que cabe ação (088) |
 | Sem HISCON, mas contrato, extrato ou fatura de empréstimo pessoal não consignado, consignado do trabalhador (CLT) ou parcela na conta de energia | `atlas-revisional-dg` (revisional pela taxa média). Teto normativo do consignado INSS não: esse precisa da análise da Clara |
 | Sem HISCON, mas apólice da SUSEP, relatório CCS do Registrato ou troca do banco pagador | `vicente-agregados-dg`, com o alerta de que, se houver consignado do mesmo banco, o pedido vai na inicial da Alice e o HISCON precisa vir |
 | Autos de um processo que já existe | `AGENTE: nenhum`: caso com processo anda pela lista de afazeres do processo. Diga qual processo cadastrar |
 | Só identidade, comprovante ou documento que não basta para nenhum agente | `AGENTE: nenhum`, dizendo o que falta (quase sempre o HISCON) |
-| Caso que não é bancário (outra área) | `AGENTE: nenhum`: o kit é só da esteira bancária |
+| Caso que não é bancário (o relato fala de outro assunto) | `AGENTE: nenhum`: o kit é só da esteira bancária (o escritório só atua em Direito Bancário; a área do caso é sempre essa) |
+
+**O tipo cadastrado pode estar errado.** Na produção, o HISCON chegou marcado como
+"Documento de identificação". Decida pelo **conteúdo** do arquivo (abra as primeiras
+páginas) e pelo **nome** dele ("HISCON", "extrato"), não só pelo tipo. Se não
+conseguir abrir o PDF, diga isso em OBSERVAÇÕES e, se o nome indicar o extrato,
+indique a análise da Clara.
+
+**Caso de parceiro: só a análise.** O pedido traz "CASO DE PARCEIRO". O fluxo é:
+HISCON → análise da Clara → Revisões → o advogado decide se cabe ação → o DG Brasil
+pede ao parceiro o resto dos documentos. Nada de pedir documento agora.
 
 Kit do cliente (Lucas) e inicial (Alice) **não** saem no caso novo: vêm depois
 da análise aprovada. A exceção é o pedido trazer escrito que a análise já foi

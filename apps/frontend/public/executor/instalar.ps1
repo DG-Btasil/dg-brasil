@@ -4,7 +4,8 @@
 #   irm https://app.dgbrasil.adv.br/executor/instalar.ps1 | iex
 #
 # O que faz, nesta ordem:
-#   1. confere o Node.js (22 ou mais novo) e o Claude Code;
+#   1. confere o Node.js (22 ou mais novo) e o Claude Code, e instala o leitor de
+#      PDF (Poppler, pelo winget) se faltar;
 #   2. baixa o conector do DG Brasil para C:\DGBrasil\executor;
 #   3. pede o TOKEN gerado no DG Brasil (DG Brasil → Computador do escritório)
 #      e grava em %APPDATA%\DGBrasil\executor.json (só esta conta do Windows lê);
@@ -94,6 +95,19 @@ $versao = (& node --version).TrimStart('v')
 if ([int]($versao.Split('.')[0]) -lt 22) { Falha "Node.js $versao é antigo. Instale a versão 22 ou mais nova (https://nodejs.org)." }
 Ok "Node.js $versao"
 if (Get-Command claude -ErrorAction SilentlyContinue) { Ok 'Claude Code instalado' } else { Aviso 'Claude Code não encontrado neste terminal. Instale e faça login antes de processar os trabalhos.' }
+
+# Leitor de PDF (Poppler): o Claude Code usa o pdftoppm para abrir PDF. Sem ele, os
+# agentes não leem o HISCON (rodada de 14/12/2026). Instala pelo winget, só para esta conta.
+Passo 'Leitor de PDF (Poppler)'
+function RecarregarPath { $env:Path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) -join ';' }
+if (Get-Command pdftoppm -ErrorAction SilentlyContinue) { Ok 'pdftoppm encontrado' }
+elseif (Get-Command winget -ErrorAction SilentlyContinue) {
+  & winget install --id oschwartz10612.Poppler --exact --silent --accept-package-agreements --accept-source-agreements | Out-Null
+  RecarregarPath
+  if (Get-Command pdftoppm -ErrorAction SilentlyContinue) { Ok 'Poppler instalado (feche e abra as janelas do DG Brasil para elas enxergarem)' }
+  else { Aviso 'Não consegui instalar o Poppler pelo winget. Rode: winget install oschwartz10612.Poppler. Sem ele, os agentes não abrem PDF.' }
+}
+else { Aviso 'Sem o winget para instalar o Poppler. Instale o "App Installer" da Microsoft Store e rode este comando de novo. Sem ele, os agentes não abrem PDF.' }
 
 Passo 'Procurando o Drive compartilhado DG BRASIL no Google Drive'
 $PastaDG = $null

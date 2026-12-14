@@ -118,6 +118,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   CASE_INTAKE_QUEUED: "Caso novo enviado ao orquestrador",
   CASE_INTAKE_SKIPPED: "Caso novo não foi ao orquestrador",
   CASE_INTAKE_FAILED: "Caso novo: falha ao enviar ao orquestrador",
+  CASE_AREA_MOVED: "Área do caso passou para Direito Bancário",
+  CASE_ANALYSIS_RESENT: "Análise do HISCON reenviada",
   AI_EXECUTION_ENABLED: "Execução dos agentes ligada",
   AI_EXECUTION_DISABLED: "Execução dos agentes desligada",
   EXECUTOR_CREATED: "Computador do escritório autorizado",

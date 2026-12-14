@@ -2,10 +2,10 @@
 
 import { OWNER_OFFICE_NAME } from "@/lib/constants/office";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { AlertTriangle, Building2, CheckCircle2, FileUp, Loader2, Plus, Search, Trash2, UserRound } from "lucide-react";
-import { ACQUISITION_CHANNEL_OPTIONS, BRAZILIAN_STATES, MARITAL_STATUS_LABEL, MARITAL_STATUSES } from "@/lib/constants/legal";
+import { ACQUISITION_CHANNEL_OPTIONS, BRAZILIAN_STATES, DEFAULT_LEGAL_AREA, MARITAL_STATUS_LABEL, MARITAL_STATUSES } from "@/lib/constants/legal";
 import { CLIENT_KIND_LABEL, DOCUMENT_CATEGORIES, DOCUMENT_CATEGORY_LABEL, type ClientKind, type DocumentCategory } from "@/lib/constants/status";
 import { formatPhone, maskCNPJ, maskCPF } from "@/lib/formatting";
 import { callAction, mapFieldErrors, referenceCode } from "@/lib/actions/result";
@@ -22,8 +22,8 @@ import type { CaseCatalogDTO, PartnerCaseSubmittedDTO } from "@/server/domain/ca
 import { lookupClientDocumentAction } from "@/server/domain/clients/actions";
 import type { ClientLookupDTO } from "@/server/domain/clients/dto";
 import { useDefaultOrigin, useOrgDirectory, useOriginOptions } from "@/features/directory/directory-context";
-import { useCatalogOptions } from "@/features/cases/components/case-dialogs";
 import { FILE_ACCEPT } from "@/features/documents/constants";
+import { guessDocumentCategory } from "@/features/documents/guess-category";
 import { checkFile, createAndUpload, uploadVersion, type UploadResume } from "@/features/documents/upload";
 import { partnerSubmitInput, type PartnerCaseValues as Values } from "../server-input";
 import { autofillHint, useCepAutofill, useCnpjAutofill, useCpfAutofill } from "@/features/lookup/use-autofill";
@@ -43,6 +43,8 @@ interface DraftDocument {
   key: number;
   title: string;
   category: DocumentCategory;
+  /** A pessoa escolheu o tipo à mão: o nome do arquivo não troca mais. */
+  categoryTouched?: boolean;
   file?: File;
   problem?: string;
 }
@@ -102,7 +104,7 @@ const MARITAL_OPTIONS = MARITAL_STATUSES.map((m) => ({ value: m, label: MARITAL_
  * intenção de envio). Os arquivos sobem DEPOIS, para o caso criado, pelo
  * fluxo de upload assinado — falha num arquivo não desfaz o caso.
  */
-export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { catalog: CaseCatalogDTO; presetClient?: PresetClient; mode?: "client" | "case" }) {
+export function NewCaseWizard({ presetClient, mode = "client" }: { catalog: CaseCatalogDTO; presetClient?: PresetClient; mode?: "client" | "case" }) {
   const router = useRouter();
   const failed = useActionFeedback();
   const idempotency = useIdempotencyKey();
@@ -146,7 +148,7 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
       city: "",
       state: "",
       title: "",
-      area: "",
+      area: DEFAULT_LEGAL_AREA,
       caseTypeId: "",
       caseOriginId: defaultOrigin,
       opposingParty: "",
@@ -165,7 +167,6 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
     formState: { errors },
   } = form;
   const kind = useWatch({ control, name: "kind" });
-  const area = useWatch({ control, name: "area" });
 
   // QA R2-15: com mode "onTouched", um campo só revalidava depois de perder o
   // foco. Escolher o estado civil deixava o aviso de erro na tela; no clique em
@@ -220,8 +221,6 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
     // Como no escritório: depois do CEP, o foco vai para o número (QA R2-13).
     setTimeout(() => setFocus("number"), 0);
   });
-  const { areas } = useCatalogOptions(catalog, area);
-  const areaName = useMemo(() => new Map(areas.map((a) => [a.value, a.label])), [areas]);
 
   const flow: StepKey[] = target?.mode === "EXISTING" ? ["identify", "case", "documents", "review"] : ["identify", "basic", "case", "documents", "review"];
   const steps = flow.map((key, i) => {
@@ -601,7 +600,7 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
                     {(p) => <Input {...p} maxLength={200} value={d.title} onChange={(e) => patch({ title: e.target.value })} />}
                   </Field>
                   <Field label="Tipo" requirement="required">
-                    {(p) => <Select {...p} options={CATEGORY_OPTIONS} value={d.category} onChange={(e) => patch({ category: e.target.value as DocumentCategory })} />}
+                    {(p) => <Select {...p} options={CATEGORY_OPTIONS} value={d.category} onChange={(e) => patch({ category: e.target.value as DocumentCategory, categoryTouched: true })} />}
                   </Field>
                   <Field label="Arquivo" requirement="required" error={d.problem} hint={d.problem ? undefined : (d.file?.name ?? "Nenhum arquivo selecionado")}>
                     {(p) => (
@@ -614,7 +613,9 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
                           const file = e.target.files?.[0];
                           if (!file) return;
                           const problem = checkFile(file);
-                          patch({ file: problem ? undefined : file, problem, title: d.title || file.name.replace(/\.[^.]+$/, "") });
+                          // Tipo pelo nome do arquivo ("HISCON.pdf" → extrato do INSS), se a pessoa ainda não escolheu.
+                          const guess = d.categoryTouched ? null : guessDocumentCategory(file.name);
+                          patch({ file: problem ? undefined : file, problem, title: d.title || file.name.replace(/\.[^.]+$/, ""), ...(guess ? { category: guess } : {}) });
                         }}
                       />
                     )}
@@ -629,7 +630,7 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
               variant="secondary"
               size="sm"
               icon={<Plus className="size-3.5" aria-hidden />}
-              onClick={() => setDocuments((list) => [...list, { key: nextKey.current++, title: "", category: "IDENTIFICATION" }])}
+              onClick={() => setDocuments((list) => [...list, { key: nextKey.current++, title: "", category: "BENEFIT_STATEMENT" }])}
             >
               Adicionar documento
             </Button>
@@ -667,16 +668,6 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
             <Field label="Nome resumido do caso" requirement="required" error={errors.title?.message} className="col-span-2">
               {(p) => <Input {...p} maxLength={200} placeholder="Ex.: Descontos de consignado não reconhecidos" {...register("title", { validate: (x) => !!x.trim() || "Informe um nome resumido." })} />}
             </Field>
-            <Field label="Área" requirement="required" error={errors.area?.message}>
-              {(p) => (
-                <Select
-                  {...p}
-                  placeholder="Selecione"
-                  options={areas}
-                  {...register("area", { validate: (x) => !!x || "Selecione a área.", onChange: () => setValue("caseTypeId", "") })}
-                />
-              )}
-            </Field>
             <Field label="Parte contrária" requirement="recommended" className="col-span-2">
               {(p) => <Input {...p} maxLength={300} {...register("opposingParty")} />}
             </Field>
@@ -691,7 +682,7 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
             <Button variant="ghost" onClick={back}>
               Voltar
             </Button>
-            <Button onClick={() => validateAndNext(["caseOriginId", "title", "area", "summary"])}>Continuar</Button>
+            <Button onClick={() => validateAndNext(["caseOriginId", "title", "summary"])}>Continuar</Button>
           </PanelFooter>
         </Panel>
       )}
@@ -747,7 +738,6 @@ export function NewCaseWizard({ catalog, presetClient, mode = "client" }: { cata
                 columns={3}
                 items={[
                   { label: "Nome", value: v.title },
-                  { label: "Área", value: areaName.get(v.area) },
                   { label: "Origem do caso", value: originLabel(v.caseOriginId) },
                   { label: "Parte contrária", value: blank(v.opposingParty) },
                   { label: "Relato", value: v.summary, wide: true },

@@ -12,6 +12,7 @@ import { Steps, type StepState } from "@/components/ui/display";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { useToast } from "@/store/ui-store";
 import { FILE_ACCEPT, formatBytes } from "../constants";
+import { guessDocumentCategory } from "../guess-category";
 import { checkFile, createAndUpload, uploadVersion, type UploadOutcome, type UploadResume, type UploadStep } from "../upload";
 
 const CATEGORY_OPTIONS = DOCUMENT_CATEGORIES.map((c) => ({ value: c, label: DOCUMENT_CATEGORY_LABEL[c] }));
@@ -50,7 +51,14 @@ export function UploadDialog({
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | undefined>(initialFile);
-  const [category, setCategory] = useState<string>(target.kind === "new" ? (target.defaultCategory ?? "") : "");
+  // Tipo sugerido pelo nome do arquivo, enquanto a pessoa não escolhe à mão
+  // (e nunca por cima do tipo que a tela já trouxe, ex.: a pendência de um documento).
+  const fixedCategory = target.kind === "new" && !!target.defaultCategory;
+  const [category, setCategory] = useState<string>(
+    target.kind === "new" ? (target.defaultCategory ?? (initialFile ? (guessDocumentCategory(initialFile.name) ?? "") : "")) : "",
+  );
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [suggested, setSuggested] = useState(target.kind === "new" && !fixedCategory && !!initialFile && !!guessDocumentCategory(initialFile.name));
   const [title, setTitle] = useState(target.kind === "new" ? (target.defaultTitle ?? (initialFile ? nameFromFile(initialFile.name) : "")) : "");
   const [description, setDescription] = useState("");
   const [step, setStep] = useState<UploadStep | null>(null);
@@ -65,6 +73,11 @@ export function UploadDialog({
     setFile(f);
     setErrors((e) => ({ ...e, file: checkFile(f) }));
     if (target.kind === "new" && !title.trim()) setTitle(nameFromFile(f.name));
+    if (target.kind === "new" && !fixedCategory && !categoryTouched) {
+      const guess = guessDocumentCategory(f.name);
+      if (guess) setCategory(guess);
+      setSuggested(!!guess);
+    }
   }
 
   function stateOf(s: Exclude<UploadStep, "done">): StepState {
@@ -151,8 +164,21 @@ export function UploadDialog({
         </Field>
         {target.kind === "new" && (
           <>
-            <Field label="Categoria" requirement="required" error={errors.category}>
-              {(p) => <Select {...p} value={category} onChange={(e) => setCategory(e.target.value)} options={CATEGORY_OPTIONS} placeholder="Selecione" disabled={lockedFields} />}
+            <Field label="Categoria" requirement="required" error={errors.category} hint={suggested ? "Sugerida pelo nome do arquivo. Confira." : undefined}>
+              {(p) => (
+                <Select
+                  {...p}
+                  value={category}
+                  onChange={(e) => {
+                    setCategory(e.target.value);
+                    setCategoryTouched(true);
+                    setSuggested(false);
+                  }}
+                  options={CATEGORY_OPTIONS}
+                  placeholder="Selecione"
+                  disabled={lockedFields}
+                />
+              )}
             </Field>
             <Field label="Título" requirement="required" error={errors.title}>
               {(p) => <Input {...p} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} disabled={lockedFields} />}
