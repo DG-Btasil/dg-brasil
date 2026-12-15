@@ -1,5 +1,6 @@
 "use client";
 
+import { AutosSettingsPanel } from "@/features/autos/components/autos-settings-panel";
 import { DataImportSection } from "@/features/data-import/components/data-import-section";
 import { DriveSettingsPanel } from "@/features/drive/components/drive-settings-panel";
 import { usePermission } from "@/features/auth/hooks";
@@ -18,6 +19,7 @@ export function IntegrationsSection() {
       <div className="space-y-8">
         {canSeeJudicial && <JudicialSettingsPanel />}
         {canSeeJudicial && <DecisionSettingsPanel />}
+        {canSeeJudicial && <AutosSettingsPanel />}
         <DriveSettingsPanel />
         <DataImportSection />
       </div>

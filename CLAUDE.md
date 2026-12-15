@@ -33,7 +33,7 @@ Este arquivo só diz **onde as coisas ficam**; não repita aqui o que os docs j�
 | `apps/executor/src/` | Servidor MCP `dg-brasil` do computador do escritório: `index.ts` (entrada), `ferramentas.ts` (catálogo fechado), `ponte.ts`, `trabalhos.ts`, `doctor.ts` |
 | `supabase/migrations/` | Schema, numerado `NNN` no fim do timestamp (`..._000040_office_executor.sql` = migration 040). Aplicada nunca é reescrita |
 | `supabase/tests/` | `verificar.mjs` (PGlite local, enorme: nunca leia inteiro) e `real/validar-real.mjs` |
-| `docs/` | Um doc por assunto: `backend.md`, `auth.md`, `judicial.md`, `importacao.md`, `ponte.md`, `mcp/`, `deploy/` |
+| `docs/` | Um doc por assunto: `backend.md`, `auth.md`, `judicial.md`, `autos.md`, `importacao.md`, `ponte.md`, `mcp/`, `deploy/` |
 | `docs/qa/` | Evidências de QA (relatórios e capturas). Só abra se a tarefa for sobre QA |
 
 ## Rota → feature → domínio
@@ -47,6 +47,7 @@ Este arquivo só diz **onde as coisas ficam**; não repita aqui o que os docs j�
 | `financeiro` | `finance` | `finance` |
 | `parceiros` | `partners`, `metrics` | `organizations`, `metrics` |
 | `publicacoes` | `judicial`, `process-tasks` (aba Tarefas) | `judicial` + `server/integrations/judicial`, `process-tasks` |
+| `dg-brasil/integracoes` e ficha do processo (autos baixados sozinhos, 103) | `autos` | `autos` + `apps/executor/src/autos/` |
 | `pendencias`, `minha-conta`, `home` do parceiro | `partner-portal`, `partner-requests` | `partner-requests`, `account` |
 | `dg-brasil` | `dg-brasil`, `agent-runs` | `dg`, `agents` |
 | `configuracoes` | `settings`, `data-import`, `integrations` | `organizations`, `imports` |

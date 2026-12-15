@@ -15,6 +15,7 @@ export const EXECUTOR_FUNCTIONS = [
   "executor_prepare_output", "executor_finalize_output", "executor_record_config", "executor_complete",
   "executor_fail", "executor_release", "executor_bridge_data", "executor_wake_poll",
   "executor_setup_prepare", "executor_setup_publish", "executor_start_case_analysis",
+  "executor_autos_sync", "executor_autos_heartbeat", "executor_autos_prepare", "executor_autos_finish",
 ] as const;
 export type ExecutorFunction = (typeof EXECUTOR_FUNCTIONS)[number];
 
