@@ -206,6 +206,44 @@ export function extensionOf(name: string): string {
   return i < 0 ? "" : name.slice(i).toLowerCase();
 }
 
+// ── autos automáticos (103) ────────────────────────────────────────────────
+
+/** Uma vez por minuto. `info` é só para a tela: situação por tribunal, saldo, certificados. Nunca senha. */
+export const autosSyncSchema = z.object({
+  public_key: z.string().regex(/^[A-Za-z0-9+/=]{100,2000}$/),
+  segments: z.array(z.string().regex(/^[0-9]\.[0-9]{2}$/)).max(100),
+  legalmail: z.boolean(),
+  received: z.array(uuid).max(100).default([]),
+  info: z.record(z.string(), z.unknown()).default({}),
+  claim: z.boolean().default(false),
+}).strict();
+
+const autosFilename = filename.refine((n) => /\.pdf$/i.test(n), "os autos vão em PDF");
+const autosFiles = <T extends z.ZodRawShape>(shape: T) => z.array(z.object({
+  filename: autosFilename, size: z.number().int().positive().max(OUTPUT_MAX_BYTES), ...shape,
+}).strict()).min(1).max(40);
+
+export const autosPrepareSchema = z.object({ files: autosFiles({}) }).strict();
+
+export const autosFinishSchema = z.discriminatedUnion("ok", [
+  z.object({
+    ok: z.literal(true),
+    source: texto(60),
+    content_until: isoDate.nullish(),
+    pieces: z.number().int().nonnegative(),
+    pages: z.number().int().nonnegative(),
+    cost: z.number().nonnegative().max(1000).default(0),
+    files: autosFiles({ document_id: uuid, document_version_id: uuid, storage_object_name: texto(500), checksum_sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
+  }).strict(),
+  z.object({
+    ok: z.literal(false),
+    code: z.string().regex(/^[A-Z_]{2,60}$/),
+    message: texto(500),
+    retry: z.boolean().default(false),
+    pieces: z.number().int().nonnegative().optional(),
+  }).strict(),
+]);
+
 // ── ciclo do trabalho ──────────────────────────────────────────────────────
 
 export const heartbeatSchema = z.object({ progress: z.string().trim().min(1).max(200).optional() }).strict();

@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Bot, Cloud, Cpu, FileSearch, HardDrive, Newspaper, Scale, Workflow } from "lucide-react";
+import { Bot, Cloud, Cpu, DownloadCloud, FileSearch, HardDrive, Landmark, Newspaper, Scale, Workflow } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox, Select } from "@/components/ui/form";
 import { Panel } from "@/components/ui/panel";
 import { callAction, type ActionResult } from "@/lib/actions/result";
 import { useActionFeedback } from "@/lib/actions/use-action-feedback";
 import { cn } from "@/lib/cn";
-import { formatEventTime, formatNumber } from "@/lib/formatting";
+import { formatCurrency, formatEventTime, formatNumber, pluralize } from "@/lib/formatting";
 import type { Tone } from "@/lib/constants/status";
 import { usePermission } from "@/features/auth/hooks";
+import type { AutosOverviewDTO } from "@/server/domain/autos/dto";
 import type { DgOverviewDTO, OfficeStatusDTO } from "@/server/domain/dg/dto";
 import type { DriveStatusDTO } from "@/server/domain/drive/dto";
 import type { JudicialOverviewDTO } from "@/server/domain/judicial/dto";
@@ -32,12 +33,14 @@ export interface ConnectionsData {
   agents: ActionResult<TaskAgentDTO[]>;
   /** Caso novo e análise aprovada vão ao orquestrador (081). */
   caseOrchestration: ActionResult<{ enabled: boolean }>;
+  /** MNI e Legalmail (103). */
+  autos: ActionResult<AutosOverviewDTO>;
 }
 
 /**
  * Central DG Brasil → Conexões (Roadmap 2.0): num lugar só, se a integração
  * do escritório está de pé — computador do escritório, esteira de agentes,
- * orquestrador das tarefas, DJEN, DataJud e Google Drive. Cada cartão leva à
+ * orquestrador das tarefas, DJEN, DataJud, autos (MNI e Legalmail) e Google Drive. Cada cartão leva à
  * tela onde se resolve o problema.
  */
 export function ConnectionsBoard({ data }: { data: ConnectionsData }) {
@@ -63,7 +66,13 @@ export function ConnectionsBoard({ data }: { data: ConnectionsData }) {
   const datajudHealth: Health = !judicial ? "unknown" : !judicial.settings.datajudEnabled ? "off" : judicial.processes.withError > 0 ? "warn" : "ok";
   const driveHealth: Health = !drive ? "unknown" : !drive.configured ? "off" : drive.syncErrors > 0 || drive.exportsFailed > 0 ? "warn" : "ok";
 
-  const cards = [officeHealth, pipelineHealth, djenHealth, datajudHealth, driveHealth];
+  const autos = data.autos.ok ? data.autos.data : undefined;
+  const refused = autos?.connections.flatMap((c) => c.courts).filter((c) => c.state === "RECUSADA").length ?? 0;
+  const legalmail = autos?.connections.find((c) => c.legalmail.state !== "SEM_CHAVE")?.legalmail;
+  const mniHealth: Health = !autos ? "unknown" : !autos.settings.enabled ? "off" : autos.mniCourts === 0 || refused > 0 ? "warn" : "ok";
+  const legalmailHealth: Health = !autos ? "unknown" : !autos.settings.enabled || !autos.settings.legalmailEnabled ? "off" : !autos.legalmailReady || legalmail?.state === "INDISPONIVEL" ? "warn" : "ok";
+
+  const cards = [officeHealth, pipelineHealth, djenHealth, datajudHealth, driveHealth, mniHealth, legalmailHealth];
   const problems = cards.filter((h) => h === "off" || h === "warn").length;
 
   return (
@@ -124,6 +133,34 @@ export function ConnectionsBoard({ data }: { data: ConnectionsData }) {
               <Line label="Processos acompanhados">{formatNumber(judicial.processes.tracked)}</Line>
               <Line label="Nunca sincronizados">{formatNumber(judicial.processes.neverSynced)}</Line>
               <Line label="Com erro">{formatNumber(judicial.processes.withError)}</Line>
+            </>
+          ) : (
+            <Unavailable />
+          )}
+        </Card>
+        <Card icon={Landmark} title="MNI — autos do tribunal" health={mniHealth} href="/dg-brasil/integracoes#autos-title" action={autos?.canManage ? "Cadastrar senhas dos tribunais" : "Ver autos"}>
+          {autos ? (
+            <>
+              <Line label="Busca automática">{autos.settings.enabled ? "Ligada" : "Desligada"}</Line>
+              <Line label="Tribunais com senha">{formatNumber(autos.mniCourts)}</Line>
+              <Line label="Na fila">{formatNumber(autos.counts.queued)}</Line>
+              <Line label="Baixados em 30 dias">{formatNumber(autos.counts.done30Days)}</Line>
+              {refused > 0 && <p className="text-[12px] text-warning">{pluralize(refused, "tribunal recusou", "tribunais recusaram")} a senha. Cadastre de novo.</p>}
+              {autos.settings.enabled && autos.mniCourts === 0 && <p className="text-[12px] text-warning">Falta cadastrar a senha de algum tribunal.</p>}
+            </>
+          ) : (
+            <Unavailable />
+          )}
+        </Card>
+        <Card icon={DownloadCloud} title="Legalmail — autos" health={legalmailHealth} href="/dg-brasil/integracoes#autos-title" action={autos?.canManage ? "Cadastrar o token" : "Ver autos"}>
+          {autos ? (
+            <>
+              <Line label="Uso">{autos.settings.enabled && autos.settings.legalmailEnabled ? "Quando o MNI não der" : "Desligado"}</Line>
+              {legalmail?.balance !== undefined && <Line label="Saldo">{formatCurrency(legalmail.balance)}</Line>}
+              <Line label="Limite por processo">{formatCurrency(autos.settings.legalmailLimit)}</Line>
+              {autos.settings.enabled && autos.settings.legalmailEnabled && !autos.legalmailReady && (
+                <p className="text-[12px] text-warning">Falta cadastrar o token do Legalmail.</p>
+              )}
             </>
           ) : (
             <Unavailable />

@@ -7,7 +7,7 @@ import { SlidingWindowLimiter } from "@/server/core/rate-limit";
 import {
   ANALYSIS_SCHEMA_VERSION, EXECUTOR_TOKEN, LEASE_TOKEN, MIN_EXECUTOR_VERSION, PROPOSAL_DATA, analysisForStorage, completeSchema,
   configSchema, createProposalSchema, startCaseAnalysisSchema, executorVersionAccepted, failSchema, finalizeOutputSchema, heartbeatSchema, parseExecutorVersion,
-  prepareOutputSchema, proposalKey, setupPrepareSchema, sha256Hex, submitAnalysisSchema,
+  prepareOutputSchema, proposalKey, autosFinishSchema, autosPrepareSchema, autosSyncSchema, setupPrepareSchema, sha256Hex, submitAnalysisSchema,
 } from "./contract";
 import type { ExecutorDb, ExecutorFunction } from "./db";
 import type { ExecutorStorage } from "./storage";
@@ -186,6 +186,20 @@ async function route_(req: ExecutorRequest, tokenHash: string, deps: ExecutorDep
   }
   if (s.length === 3 && s[0] === "setup" && UUID.test(s[1]) && s[2] === "publish" && m === "POST") {
     return ok(await call("executor_setup_publish", s[1]));
+  }
+  // Autos automáticos (103): busca que o conector faz sozinho, sem agente nem reserva de trabalho.
+  if (s.length === 2 && s[0] === "autos" && s[1] === "sync" && m === "POST") {
+    const { claim, ...state } = parse(autosSyncSchema, req.body);
+    return ok(await call("executor_autos_sync", state, claim));
+  }
+  if (s.length === 3 && s[0] === "autos" && UUID.test(s[1]) && m === "POST") {
+    if (s[2] === "heartbeat") return ok(await call("executor_autos_heartbeat", s[1]));
+    if (s[2] === "prepare") {
+      const files = await call<Array<{ document_id: string; document_version_id: string; storage_object_name: string }>>(
+        "executor_autos_prepare", s[1], parse(autosPrepareSchema, req.body).files);
+      return ok({ files: await Promise.all(files.map(async (f) => ({ ...f, upload_url: await deps.storage.signUpload(f.storage_object_name) }))) });
+    }
+    if (s[2] === "finish") return ok(await call("executor_autos_finish", s[1], parse(autosFinishSchema, req.body)));
   }
   if (s[0] !== "jobs" || s.length < 3 || !UUID.test(s[1])) throw new HttpError(404, "NOT_FOUND", "Rota inexistente.");
 

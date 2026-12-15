@@ -37,6 +37,7 @@ import { ProcessOriginBadge } from "./process-origin-badge";
 import { DeadlinesTab } from "./tabs/deadlines-tab";
 import { EventsTab } from "./tabs/events-tab";
 import { OverviewTab } from "./tabs/overview-tab";
+import { ProcessAutosStrip } from "@/features/autos/components/process-autos-strip";
 import { ProcessTasksPanel } from "@/features/process-tasks/components/process-tasks-panel";
 import type { ProcessTaskDTO } from "@/server/domain/process-tasks/dto";
 
@@ -156,6 +157,7 @@ export function ProcessDetail({
       <Tabs items={tabs} value={active} onChange={setTab} label="Seções do processo" className="mb-5" />
 
       <TabPanel tabKey={active}>
+        {(active === "tarefas" || active === "documentos") && <ProcessAutosStrip processId={process.id} />}
         {active === "visao-geral" && <OverviewTab process={process} parties={parties} responsibleName={responsible?.name} lastMovementAt={lastMovementAt} />}
         {active === "tarefas" && tasks && (
           <ProcessTasksPanel

@@ -9,6 +9,7 @@ import { getDgCatalogAction, getDgOverviewAction, getOfficeStatusAction, listDgA
 import type { DgCatalogDTO, DgOverviewDTO } from "@/server/domain/dg/dto";
 import { canUseOfficeSetupAction } from "@/server/domain/account/actions";
 import { getDriveStatusAction } from "@/server/domain/drive/actions";
+import { getAutosOverviewAction } from "@/server/domain/autos/actions";
 import { getJudicialOverviewAction } from "@/server/domain/judicial/actions";
 import { getCaseOrchestrationAction, listTaskAgentsAction } from "@/server/domain/process-tasks/actions";
 import type { ActionResult } from "@/lib/actions/result";
@@ -38,10 +39,10 @@ export default async function DgBrasilPage({ searchParams }: PageProps<"/dg-bras
 
 async function Section({ section, overview }: { section: Section; overview: ActionResult<DgOverviewDTO> }) {
   if (section === "conexoes") {
-    const [office, judicial, drive, agents, caseOrchestration] = await Promise.all([
-      getOfficeStatusAction(), getJudicialOverviewAction(), getDriveStatusAction(), listTaskAgentsAction(), getCaseOrchestrationAction(),
+    const [office, judicial, drive, agents, caseOrchestration, autos] = await Promise.all([
+      getOfficeStatusAction(), getJudicialOverviewAction(), getDriveStatusAction(), listTaskAgentsAction(), getCaseOrchestrationAction(), getAutosOverviewAction(),
     ]);
-    return <ConnectionsBoard data={{ office, judicial, drive, overview, agents, caseOrchestration }} />;
+    return <ConnectionsBoard data={{ office, judicial, drive, overview, agents, caseOrchestration, autos }} />;
   }
   const catalog = await getDgCatalogAction();
   if (!catalog.ok) return <ActionErrorState error={catalog} title="Não foi possível abrir o DG Brasil." />;

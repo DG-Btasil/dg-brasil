@@ -46,6 +46,21 @@ export interface DocumentoDoCaso {
   source?: string | null
 }
 
+/** Uma busca de autos (103), como o DG Brasil a entrega. */
+export interface BuscaDeAutos {
+  process_id: string
+  cnj: string
+  mode: 'MNI' | 'LEGALMAIL'
+  /** Peças que o Legalmail tinha na última olhada; null = ainda não pedimos nada a ele. */
+  last_pieces: number | null
+  limit: number | string
+  certificate_id: number | null
+}
+export interface ArquivoDosAutos { document_id: string; document_version_id: string; storage_object_name: string }
+export type FimDosAutos =
+  | { ok: true; source: string; pieces: number; pages: number; cost: number; files: Array<ArquivoDosAutos & { filename: string; size: number; checksum_sha256: string }> }
+  | { ok: false; code: string; message: string; retry: boolean; pieces?: number }
+
 type Metodo = 'GET' | 'POST'
 
 export class DgApi {
@@ -109,6 +124,17 @@ export class DgApi {
     return this.pedir<{ claimed: true; lease_token: string; attempt: number; context: Contexto } | { claimed: false; reason: string; status: string | null }>(
       'POST', `jobs/${id}/claim`)
   }
+  // ── autos automáticos (103) ──
+  autosSync(corpo: { public_key: string; segments: string[]; legalmail: boolean; received: string[]; info: Record<string, unknown>; claim: boolean }) {
+    return this.pedir<{ enabled: boolean; certificate_id: number | null; credentials: Array<{ id: string; target: string; ciphertext: string }>; fetch: BuscaDeAutos | null }>(
+      'POST', 'autos/sync', { corpo })
+  }
+  autosBatimento(processo: string) { return this.pedir<{ ok: boolean }>('POST', `autos/${processo}/heartbeat`, { corpo: {} }) }
+  autosPreparar(processo: string, files: Array<{ filename: string; size: number }>) {
+    return this.pedir<{ files: Array<ArquivoDosAutos & { upload_url: string }> }>('POST', `autos/${processo}/prepare`, { corpo: { files } })
+  }
+  autosTerminar(processo: string, fim: FimDosAutos) { return this.pedir<{ status: string }>('POST', `autos/${processo}/finish`, { corpo: fim, tentativas: 3 }) }
+
   contexto(id: string, reserva: string) { return this.pedir<Contexto>('GET', `jobs/${id}/context`, { reserva }) }
   batimento(id: string, reserva: string, progresso?: string) {
     return this.pedir<{ ok: boolean; status: string | null; cancel_requested: boolean }>('POST', `jobs/${id}/heartbeat`,

@@ -12,6 +12,7 @@ papéis (ADMIN, LAWYER, ASSISTANT, PARTNER_ADMIN, PARTNER_USER). Domínio centra
 - **[ROADMAP.md](ROADMAP.md)** — as etapas até a operação completa
 - **[supabase/README.md](supabase/README.md)** — o contrato do banco (RLS, gate humano, ledger, fila, auditoria)
 - **[docs/adicionar-agente.md](docs/adicionar-agente.md)** — como pôr um agente do Claude Code para trabalhar no DG Brasil
+- **[docs/autos.md](docs/autos.md)** — como os autos dos processos são baixados sozinhos (MNI do tribunal e Legalmail)
 - **[docs/mcp/](docs/mcp/)** — a arquitetura com Claude Code + MCP: diagnóstico, instalação no computador do escritório, Google Drive, validação
 - **[docs/deploy/](docs/deploy/)** — publicação: o [checklist do dia da virada](docs/deploy/checklist-da-virada.md), a lista do que mudar quando o DG Brasil entrar em produção (planos pagos, e-mail, domínios, variáveis, cópia de segurança, monitoramento) e o passo a passo do deploy de teste
 
