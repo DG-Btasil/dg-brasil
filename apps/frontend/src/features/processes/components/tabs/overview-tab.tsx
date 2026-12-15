@@ -17,6 +17,7 @@ import { PARTY_TYPE_LABEL } from "../../party-input";
 import { CaseValueField } from "../case-value-field";
 import { CnjText } from "../cnj-text";
 import { PartyDialog } from "../party-dialog";
+import { DEFAULT_FEE_PERCENTAGE } from "../../server-input";
 
 function OriginPanel({ process }: { process: ProcessInternalDTO }) {
   if (process.origin === "AGENT") {
@@ -192,7 +193,17 @@ export function OverviewTab({
               <DefinitionGrid
                 columns={2}
                 items={[
-                  { label: "Contratual esperado (fixado)", value: p.feeAmount !== undefined ? <span className="tabular">{formatCurrency(p.feeAmount)}</span> : undefined },
+                  p.feeAmount !== undefined
+                    ? { label: "Contratual esperado (fixado)", value: <span className="tabular">{formatCurrency(p.feeAmount)}</span> }
+                    : {
+                        label: "Contratual esperado (calculado)",
+                        value:
+                          p.caseValue !== undefined ? (
+                            <span className="tabular" title="Percentual (em branco, 30%) sobre o valor da causa; com o valor final da condenação, passa a ser sobre ele.">
+                              {formatCurrency(Math.round(p.caseValue * (p.feePercentage ?? DEFAULT_FEE_PERCENTAGE)) / 100)}
+                            </span>
+                          ) : undefined,
+                      },
                   {
                     label: "Honorários contratuais",
                     value: p.feePercentage !== undefined ? <span className="tabular">{formatPercent(p.feePercentage)}</span> : undefined,

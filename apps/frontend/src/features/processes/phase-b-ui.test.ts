@@ -7,7 +7,7 @@ import { listItemFromRow, localDate, type ProcessRow } from "@/server/domain/pro
 import { createProcessSchema, listProcessesSchema, updateProcessSchema } from "@/server/domain/processes/schemas";
 import { caseQueryFromSearchParams, caseQueryToInput, caseQueryToSearchParams, DEFAULT_CASE_QUERY, type CaseListQuery } from "@/features/cases/list-query";
 import { DEFAULT_PROCESS_QUERY, processQueryFromSearchParams, processQueryToInput, processQueryToSearchParams, type ProcessListQuery } from "./list-query";
-import { processCreateInput, processEditPatch } from "./server-input";
+import { expectedFeeFromForm, processCreateInput, processEditPatch } from "./server-input";
 import { parsePercentInput, processFormSchema, type ProcessFormValues } from "./schemas";
 
 const UUID_A = "8f6c1f0e-3b7a-4d2c-9a51-2f4e5d6c7b8a";
@@ -144,6 +144,21 @@ describe("processo — formulário → schema real", () => {
   it("edição: honorários gravados nos dados internos", () => {
     const { patch } = updateProcessSchema.parse({ id: UUID_A, patch: processEditPatch(formValues({ feeAmount: "1.500,00", feePercentage: "20" })) });
     expect(patch).toMatchObject({ feeAmount: 1500, feePercentage: 20 });
+  });
+  it("esperado calculado sozinho: percentual sobre o valor da causa (em branco, 30%), em centavos", () => {
+    expect(expectedFeeFromForm("10.000,00", "20")).toBe(2000);
+    expect(expectedFeeFromForm("10.000,00", "")).toBe(3000);
+    expect(expectedFeeFromForm("1.234,57", "33,3")).toBe(411.11);
+    expect(expectedFeeFromForm("", "20")).toBeUndefined();
+    expect(expectedFeeFromForm("abc", "20")).toBeUndefined();
+    expect(expectedFeeFromForm("10.000,00", "150")).toBeUndefined();
+  });
+  it("esperado calculado não é gravado como fixo (o banco calcula e segue o valor final); digitado à mão, é", () => {
+    const v = formValues({ caseValue: "10.000,00", feeAmount: "3.000,00", feePercentage: "30" });
+    expect(createProcessSchema.parse({ ...processCreateInput(v, { feeIsAuto: true }), idempotencyKey: UUID_B }).feeAmount).toBeUndefined();
+    expect(createProcessSchema.parse({ ...processCreateInput(v), idempotencyKey: UUID_B }).feeAmount).toBe(3000);
+    expect(updateProcessSchema.parse({ id: UUID_A, patch: processEditPatch(v, { feeIsAuto: true }) }).patch.feeAmount).toBeNull();
+    expect(updateProcessSchema.parse({ id: UUID_A, patch: processEditPatch(v) }).patch.feeAmount).toBe(3000);
   });
 });
 

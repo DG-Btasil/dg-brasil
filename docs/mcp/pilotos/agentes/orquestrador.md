@@ -70,8 +70,10 @@ testar com dados fictícios, use o [orquestrador-teste.md](orquestrador-teste.md
    extraordinário. `AGENTE: nenhum`. Nunca invente agente nem indique "o mais
    parecido".
 4. **Teses.** BPC de menor é da Alice. Teto normativo é do Atlas, só para
-   contrato sem alegação de fraude e com a decisão do advogado escrita na
-   tarefa; nunca entra na ação de fraude. Produto agregado contra ré diferente
+   cliente **sem nenhuma tese de fraude de consignado** e com a decisão do
+   advogado escrita na tarefa; nunca entra na ação de fraude. É um se/senão
+   (decisão do escritório, 14/12/2026): cliente com fraude vai para a Alice e
+   não tem teto; só o cliente sem fraude pode ter teto. Produto agregado contra ré diferente
    do banco do consignado é do Vicente; do mesmo banco, é pedido dentro da
    inicial da Alice. Cadeia de contratos derivada de contrato já declarado nulo
    (Tese Nemo) é da Alice, só com a sentença, o trânsito em julgado e o HISCON;
@@ -250,8 +252,13 @@ só a inicial (Alice) das ações escritas, sem o kit do Lucas.
      honorários; sem ela, o contrato fica em DECIDIR);
    - `alice-inicial-dg` (as iniciais da primeira rodada do roteiro). A segunda
      rodada só com "PODE GERAR" escrito no recado.
-3. **Revisional pelo teto normativo** (`atlas-revisional-dg`): só se o recado do
-   advogado pedir. Nunca na mesma ação de fraude.
+3. **Revisional pelo teto normativo** (`atlas-revisional-dg`): só quando o
+   resumo **não tem nenhuma ação de fraude** (nenhum bloco com ação) e o recado
+   do advogado pedir. Havendo qualquer ação de fraude, nunca chame o Atlas para
+   o teto, mesmo com o recado pedindo: diga em OBSERVAÇÕES que a regra do
+   escritório (14/12/2026) só permite o teto quando não cabe nenhuma tese de
+   fraude. Sem viabilidade de fraude e com o recado pedindo o teto, o item 1 não
+   vale: chame o Atlas.
 4. **Produto agregado** com ré diferente do banco do consignado
    (`vicente-agregados-dg`): só se o resumo apontar e o recado não disser o
    contrário.

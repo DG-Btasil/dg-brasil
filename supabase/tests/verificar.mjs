@@ -12037,6 +12037,113 @@ await deve('catálogo [101]: funções privadas com search_path fixo, sem acesso
   igual((await um(db, `select count(*)::int n from pg_trigger where tgname = 'legal_analysis_results_supersede' and not tgisinternal`)).n, 1, 'gatilho')
 })
 
+secao('Documentos informativos: material de apoio da análise sai de Revisões; teto rejeitado em caso com fraude [102]')
+const s102 = {}
+const rodar102 = async () => db.exec(await readFile(new URL('migrations/20261214000102_documentos_informativos.sql', raiz), 'utf8'))
+const caso102 = async (titulo) => (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, assigned_lawyer_id)
+  values ($1, $2, $3, 'IN_PROGRESS', $4, $4, $5) returning id`, [t098.cli, ids.banking, titulo, ids.owner, ids.lucas])).id
+// Análise Bancária reservada pelo computador do escritório.
+const analise102 = async (titulo) => {
+  const a = await analise101(await caso102(titulo))
+  a.reserva = lease()
+  igual((await reservar040(hA, a.run, a.reserva)).claimed, true, 'análise reservada')
+  return a
+}
+const entregar102 = async (t, nome) => {
+  const prep = await ex(`select private.executor_prepare_output($1, $2, $3, $4, 'application/pdf', 1200) r`, [hA, t.run, t.reserva, nome])
+  await db.query(`insert into storage.objects (bucket_id, name) values ('legal-documents', $1)`, [prep.storage_object_name])
+  const fim = await ex(`select private.executor_finalize_output($1, $2, $3, $4, $5, $6, $7, 'application/pdf', 1200, $8, $9, 'OTHER') r`,
+    [hA, t.run, t.reserva, prep.document_id, prep.document_version_id, prep.storage_object_name, nome, sha64, `Arquivo ${nome}`])
+  return { doc: prep.document_id, versao: prep.document_version_id, fim }
+}
+const situacao102 = async (versao) => (await um(db, `select v.approval_status s, d.is_informative i,
+    (select count(*)::int from reviews r where r.document_version_id = $1) revs
+  from document_version_approvals v join documents d on d.id = v.document_id where v.document_version_id = $1`, [versao]))
+// Como era antes da 102: o documento entrava em Revisões (revisão pendente ligada à execução).
+const comoAntes102 = async (run, e) => db.transaction(async (tx) => {
+  await tx.query(`update documents set is_informative = false where id = $1`, [e.doc])
+  await tx.query(`select set_config('dg.agent_run_id', $1, true)`, [run])
+  return (await um(tx, `insert into reviews (legal_case_id, document_version_id)
+    select cd.legal_case_id, $1 from case_documents cd where cd.document_id = $2 returning id, agent_run_id`, [e.versao, e.doc]))
+})
+const resultado102 = async (a, achados) => (await um(db, `insert into legal_analysis_results (legal_analysis_id, legal_case_id, agent_run_id, summary, result)
+  values ($1, $2, $3, 'Resultado 102', $4) returning id`, [a.analise, a.caso, a.run, JSON.stringify({ findings: achados.map((title) => ({ title })) })])).id
+
+await deve('trabalho de ANÁLISE: roteiro, teto e ficha entram no caso como INFORMATIVOS, sem revisão; o conector fica sabendo', async () => {
+  const a = await analise102('Caso 102 análise')
+  const rot = await entregar102(a, 'ROTEIRO_CONSIGNADO_FULANA_102.pdf')
+  const teto = await entregar102(a, 'TETO_NORMATIVO_FULANA_102.pdf')
+  const outro = await entregar102(a, 'anexo-qualquer-102.pdf')
+  for (const e of [rot, teto, outro]) igual(await situacao102(e.versao), { s: 'INFORMATIVE', i: true, revs: 0 }, 'informativo, fora de Revisões')
+  igual([rot.fim.informative, rot.fim.created], [true, true], 'a resposta diz que é informativo')
+  const repetida = await ex(`select private.executor_finalize_output($1, $2, $3, $4, $5, 'x', 'ROTEIRO_CONSIGNADO_FULANA_102.pdf', 'application/pdf', 1200, $6, 'Roteiro', 'OTHER') r`,
+    [hA, a.run, a.reserva, rot.doc, rot.versao, sha64])
+  igual([repetida.created, repetida.informative], [false, true], 'repetir a entrega não duplica e continua informativo')
+  igual((await um(db, `select visibility from documents where id = $1`, [rot.doc])).visibility, 'INTERNAL', 'só o escritório vê')
+})
+await deve('trabalho comum: a minuta continua em Revisões; a ficha de revisão (FICHA_REVISAO_*) vira informativa', async () => {
+  const t = await trabalho060(await caso102('Caso 102 tarefa'), 'Tarefa 102: réplica')
+  const minuta = await entregar102(t, 'MINUTA_REPLICA_102.pdf')
+  const ficha = await entregar102(t, 'FICHA_REVISAO_REPLICA_102.pdf')
+  igual(await situacao102(minuta.versao), { s: 'PENDING', i: false, revs: 1 }, 'minuta em Revisões, como sempre')
+  igual(minuta.fim.informative, false, 'o conector sabe que foi para Revisões')
+  igual(await situacao102(ficha.versao), { s: 'INFORMATIVE', i: true, revs: 0 }, 'ficha só no caso')
+})
+await deve('passada única: em caso com tese de fraude o teto pendente é REJEITADO (sem decisão de pessoa, sem aviso); roteiro e ficha saem de Revisões; o trabalho sem pendência é concluído', async () => {
+  const a = await analise102('Caso 102 com fraude')
+  const res = await resultado102(a, ['Bloco D · cartões RMC e RCC não contratados', 'Teto normativo · 2 contratos acima'])
+  const teto = await entregar102(a, 'TETO_NORMATIVO_FRAUDE_102.pdf')
+  const rot = await entregar102(a, 'ROTEIRO_CONSIGNADO_FRAUDE_102.pdf')
+  const rvTeto = await comoAntes102(a.run, teto)
+  const rvRot = await comoAntes102(a.run, rot)
+  igual([rvTeto.agent_run_id, rvRot.agent_run_id], [a.run, a.run], 'cenário: as duas pendentes, ligadas à análise')
+  // A análise em si também espera o advogado; o aviso de atribuição apontava para o roteiro.
+  const rvAnalise = (await um(db, `insert into reviews (legal_case_id, legal_analysis_id, legal_analysis_result_id) values ($1, $2, $3) returning id`, [a.caso, a.analise, res])).id
+  await db.query(`insert into notifications (user_id, type, title, severity, legal_case_id, event_key, related_type, related_id)
+    values ($1, 'REVIEW_ASSIGNED', 'Revisões atribuídas a você', 'INFO', $2, $3, 'review', $4)`, [ids.lucas, a.caso, `k-102-${a.run}`, rvRot.id])
+  await db.query(`update agent_runs set status = 'WAITING_HUMAN' where id = $1`, [a.run])
+  s102.a = a
+  await rodar102()
+  await rodar102()
+  igual((await um(db, `select status, decided_at is not null d, (select count(*)::int from review_decisions x where x.review_id = $1) n from reviews where id = $1`, [rvTeto.id])),
+    { status: 'REJECTED', d: true, n: 0 }, 'teto rejeitado, sem decisão em nome de pessoa')
+  igual((await situacao102(teto.versao)).s, 'REJECTED', 'a versão do teto aparece rejeitada')
+  igual((await um(db, `select count(*)::int n from audit_events where entity_type = 'reviews' and entity_id = $1 and action = 'REVIEW_TETO_EXCLUDED'`, [rvTeto.id])).n, 1, 'motivo na auditoria (uma vez)')
+  igual(await situacao102(rot.versao), { s: 'INFORMATIVE', i: true, revs: 0 }, 'roteiro saiu de Revisões e ficou informativo')
+  igual((await um(db, `select count(*)::int n from audit_events where entity_type = 'documents' and entity_id = $1 and action = 'DOCUMENT_MADE_INFORMATIVE'`, [rot.doc])).n, 1, 'auditoria do roteiro')
+  igual((await um(db, `select related_id from notifications where event_key = $1`, [`k-102-${a.run}`])).related_id, rvAnalise, 'o aviso passou a apontar para a análise')
+  igual(await avisos101(a.caso), 0, 'ninguém recebe "revisão rejeitada"')
+  igual(await statusRun101(a.run), 'WAITING_HUMAN', 'a análise ainda espera o advogado')
+  await decidir(ids.lucas, rvAnalise, 'APPROVE', 'Aprovada 102')
+  igual((await um(db, `select private.agent_run_has_pending_outputs($1) p`, [a.run])).p, false, 'decidida a análise, nada mais segura o trabalho (os informativos não contam)')
+  igual((await um(db, `select private.worker_close_run_if_decided($1) c`, [a.run])).c, true, 'e ele é concluído')
+})
+await deve('passada única: sem tese de fraude (só teto, bloco "não se aplica") o teto vira informativo; aviso sem outro item é marcado como lido; minuta de peça não é tocada', async () => {
+  const a = await analise102('Caso 102 sem fraude')
+  await resultado102(a, ['Teto normativo · contrato acima do teto', 'Bloco F · troco mínimo (não se aplica)'])
+  const teto = await entregar102(a, 'TETO_NORMATIVO_SEMFRAUDE_102.pdf')
+  const rvTeto = await comoAntes102(a.run, teto)
+  await db.query(`insert into notifications (user_id, type, title, severity, legal_case_id, event_key, related_type, related_id)
+    values ($1, 'REVIEW_ASSIGNED', 'Revisões atribuídas a você', 'INFO', $2, $3, 'review', $4)`, [ids.lucas, a.caso, `k-102-${a.run}`, rvTeto.id])
+  await db.query(`update agent_runs set status = 'WAITING_HUMAN' where id = $1`, [a.run])
+  const t = await trabalho060(await caso102('Caso 102 minuta intacta'), 'Tarefa 102: inicial')
+  const minuta = await entregar102(t, 'MINUTA_INICIAL_102.pdf')
+  await rodar102()
+  igual(await situacao102(teto.versao), { s: 'INFORMATIVE', i: true, revs: 0 }, 'teto sem fraude: informativo')
+  igual((await um(db, `select read_at is not null lido from notifications where event_key = $1`, [`k-102-${a.run}`])).lido, true, 'aviso sem destino: lido')
+  igual(await statusRun101(a.run), 'COMPLETED', 'nada mais pendente: concluído')
+  igual(await situacao102(minuta.versao), { s: 'PENDING', i: false, revs: 1 }, 'a minuta continua em Revisões')
+})
+await deve('catálogo [102]: funções privadas fechadas; o conector continua podendo entregar', async () => {
+  const r = await linhas(db, `select p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg,
+      has_function_privilege('authenticated', p.oid, 'execute') usr, has_function_privilege('anon', p.oid, 'execute') anon,
+      has_function_privilege('dg_worker', p.oid, 'execute') w
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname = any ($1) order by 1`, [['agent_output_is_informative', 'executor_finalize_output', 'worker_deliver_document']])
+  igual(r.map((x) => [x.f, x.w]), [['agent_output_is_informative', false], ['executor_finalize_output', true], ['worker_deliver_document', true]], 'uma versão de cada; o conector entrega')
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.usr || x.anon).map((x) => x.f), [], 'fechadas')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

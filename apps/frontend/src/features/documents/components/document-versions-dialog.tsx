@@ -20,6 +20,7 @@ const APPROVAL_LABEL: Record<DocumentApprovalStatus, { label: string; tone: "suc
   APPROVED: { label: "Aprovada em revisão", tone: "success" },
   REJECTED: { label: "Rejeitada em revisão", tone: "danger" },
   SUPERSEDED: { label: "Substituída", tone: "neutral" },
+  INFORMATIVE: { label: "Informativo (sem revisão)", tone: "neutral" },
   PENDING: { label: "Sem decisão", tone: "info" },
 };
 

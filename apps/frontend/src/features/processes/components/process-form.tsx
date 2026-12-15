@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FormProvider, useForm, useFormContext, useWatch, type Path } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CLIENT_POLE_LABEL, CLIENT_POLES, PROCESS_PHASE_LABEL, PROCESS_PHASES, PROCESS_STATUS_LABEL, PROCESS_STATUSES } from "@/lib/constants/status";
 import { courtName, searchCourts } from "@/lib/constants/courts";
 import { BRAZILIAN_STATES } from "@/lib/constants/legal";
-import { onlyDigits } from "@/lib/formatting";
+import { formatCurrency, formatPercent, onlyDigits } from "@/lib/formatting";
 import { CASE_STATUSES_FOR_PROCESS } from "@/lib/domain/legal-case";
 import { callAction, mapFieldErrors, type ActionResult } from "@/lib/actions/result";
 import { AsyncPicker, type PickerOption } from "@/components/ui/async-picker";
@@ -17,8 +17,9 @@ import { listCasesAction } from "@/server/domain/cases/actions";
 import type { ProcessInternalDTO } from "@/server/domain/processes/dto";
 import { useLawyerOptions } from "@/features/directory/directory-context";
 import { CASE_PICKER_HINT, CASE_PICKER_PLACEHOLDER, caseOptionDescription } from "@/features/cases/case-option";
-import { processEditSchema, processFormSchema, type ProcessEditValues, type ProcessFormInput, type ProcessFormValues } from "../schemas";
-import { processCreateInput, processEditPatch } from "../server-input";
+import { parsePercentInput, processEditSchema, processFormSchema, type ProcessEditValues, type ProcessFormInput, type ProcessFormValues } from "../schemas";
+import { DEFAULT_FEE_PERCENTAGE, expectedFeeFromForm, processCreateInput, processEditPatch } from "../server-input";
+import { parseCurrencyInput } from "@/lib/validation";
 
 const opts = <T extends string>(values: readonly T[], labels?: Record<T, string>) => values.map((v) => ({ value: v, label: labels ? labels[v] : v }));
 /** Processo só entra em caso enviado, em análise, aceito, em andamento ou encerrado. */
@@ -71,7 +72,38 @@ function CourtField() {
 /** Valor em reais para o campo de texto ("1234.5" → "1234,50"). */
 const currencyField = (v: number | undefined) => (v === undefined ? "" : v.toFixed(2).replace(".", ","));
 
-function ProcessFieldSections({ cnjHint }: { cnjHint: boolean }) {
+/**
+ * Honorário contratual esperado: enquanto a pessoa não digita outro valor, o
+ * campo mostra o calculado (percentual, em branco 30%, sobre o valor da causa)
+ * e acompanha as mudanças. Digitar fixa o valor; apagar volta ao cálculo.
+ */
+function ExpectedFeeField({ feeAuto, onFeeAutoChange }: { feeAuto: boolean; onFeeAutoChange: (auto: boolean) => void }) {
+  const {
+    register,
+    setValue,
+    control,
+    formState: { errors },
+  } = useFormContext<ProcessFormInput>();
+  const [caseValue, feePercentage] = useWatch({ control, name: ["caseValue", "feePercentage"] });
+  const calculated = expectedFeeFromForm(caseValue, feePercentage);
+  useEffect(() => {
+    if (feeAuto) setValue("feeAmount", currencyField(calculated));
+  }, [feeAuto, calculated, setValue]);
+  const field = register("feeAmount", { onChange: (e: React.ChangeEvent<HTMLInputElement>) => onFeeAutoChange(e.target.value.trim() === "") });
+  const typedPct = parsePercentInput(feePercentage);
+  const hint = !feeAuto
+    ? "Valor fixado à mão. Apague para voltar ao cálculo automático. Interno: o parceiro não vê."
+    : calculated !== undefined
+      ? `Calculado sozinho: ${formatPercent(typedPct ?? DEFAULT_FEE_PERCENTAGE)}${typedPct === undefined ? " (padrão)" : ""} de ${formatCurrency(parseCurrencyInput(caseValue))}. Com o valor final da condenação, passa a ser sobre ele. Digite outro valor para fixar.`
+      : "Preencha o valor da causa e o percentual: o esperado é calculado sozinho. Interno: o parceiro não vê.";
+  return (
+    <Field label="Honorário contratual esperado (R$)" requirement="optional" hint={hint} error={errors.feeAmount?.message}>
+      {(a) => <Input {...a} {...field} inputMode="decimal" placeholder="R$ 0,00" className="tabular" />}
+    </Field>
+  );
+}
+
+function ProcessFieldSections({ cnjHint, feeAuto, onFeeAutoChange }: { cnjHint: boolean; feeAuto: boolean; onFeeAutoChange: (auto: boolean) => void }) {
   const lawyers = useLawyerOptions();
   const {
     register,
@@ -123,12 +155,10 @@ function ProcessFieldSections({ cnjHint }: { cnjHint: boolean }) {
         <Field label="Valor da causa" requirement="optional" hint="Dado jurídico da demanda — não se confunde com honorários." error={errors.caseValue?.message}>
           {(a) => <Input {...a} {...register("caseValue")} inputMode="decimal" placeholder="R$ 0,00" className="tabular" />}
         </Field>
-        <Field label="Honorário contratual esperado (R$)" requirement="optional" hint="Em branco, é calculado pelo percentual sobre o valor final (ou da causa). Interno: o parceiro não vê." error={errors.feeAmount?.message}>
-          {(a) => <Input {...a} {...register("feeAmount")} inputMode="decimal" placeholder="R$ 0,00" className="tabular" />}
-        </Field>
         <Field label="Honorários contratuais (%)" requirement="optional" hint="Em branco, vale o padrão de 30%. A sucumbência é sempre 10%. Interno." error={errors.feePercentage?.message}>
           {(a) => <Input {...a} {...register("feePercentage")} inputMode="decimal" placeholder="Ex.: 30" className="tabular" />}
         </Field>
+        <ExpectedFeeField feeAuto={feeAuto} onFeeAutoChange={onFeeAutoChange} />
       </FormSection>
 
       <FormSection title="Observações" description="Notas internas da equipe sobre o processo.">
@@ -161,6 +191,7 @@ export function ProcessForm({
   const lawyerOf = useRef(new Map<string, string | undefined>(initialCase ? [[initialCase.id, initialCase.lawyerId]] : []));
   const searchCases = useCaseSearch(lawyerOf);
   const [caseOption, setCaseOption] = useState<PickerOption | null>(initialCase ?? null);
+  const [feeAuto, setFeeAuto] = useState(true);
   const methods = useForm<ProcessFormInput, unknown, ProcessFormValues>({
     resolver: zodResolver(processFormSchema),
     defaultValues: {
@@ -195,7 +226,7 @@ export function ProcessForm({
   });
 
   const submit = handleSubmit(async (values) => {
-    const result = await onSubmit(processCreateInput(values), { caseTitle: caseOption?.label });
+    const result = await onSubmit(processCreateInput(values, { feeIsAuto: feeAuto }), { caseTitle: caseOption?.label });
     if (result.ok) return;
     const fields = mapFieldErrors(result.error.fieldErrors, SERVER_FIELD_MAP);
     Object.entries(fields).forEach(([name, message], i) => setError(name as Path<ProcessFormInput>, { message }, { shouldFocus: i === 0 }));
@@ -229,7 +260,7 @@ export function ProcessForm({
               {(a) => <MaskedInput {...a} {...cnjField} mask="cnj" placeholder="0000000-00.0000.0.00.0000" />}
             </Field>
           </FormSection>
-          <ProcessFieldSections cnjHint />
+          <ProcessFieldSections cnjHint feeAuto={feeAuto} onFeeAutoChange={setFeeAuto} />
           <PanelFooter className="-mx-7">
             <Button variant="ghost" onClick={onCancel} disabled={isSubmitting}>
               Cancelar
@@ -278,6 +309,8 @@ export function ProcessEditForm({
   onSubmit: (patch: Record<string, unknown>) => Promise<ActionResult<unknown>>;
   onCancel: () => void;
 }) {
+  // Esperado gravado = fixado à mão; sem ele, o formulário mostra o calculado.
+  const [feeAuto, setFeeAuto] = useState(process.feeAmount === undefined);
   const methods = useForm<ProcessFormInput, unknown, ProcessEditValues>({
     resolver: zodResolver(processEditSchema) as never,
     defaultValues: editDefaults(process),
@@ -291,7 +324,7 @@ export function ProcessEditForm({
   } = methods;
 
   const submit = handleSubmit(async (values) => {
-    const result = await onSubmit(processEditPatch(values));
+    const result = await onSubmit(processEditPatch(values, { feeIsAuto: feeAuto }));
     if (result.ok) return;
     const fields = mapFieldErrors(result.error.fieldErrors, {}, "patch.");
     Object.entries(fields).forEach(([name, message], i) => setError(name as Path<ProcessFormInput>, { message }, { shouldFocus: i === 0 }));
@@ -306,7 +339,7 @@ export function ProcessEditForm({
               {(a) => <MaskedInput {...a} {...register("cnj")} mask="cnj" placeholder="0000000-00.0000.0.00.0000" />}
             </Field>
           </FormSection>
-          <ProcessFieldSections cnjHint={false} />
+          <ProcessFieldSections cnjHint={false} feeAuto={feeAuto} onFeeAutoChange={setFeeAuto} />
           <PanelFooter className="-mx-7">
             <Button variant="ghost" onClick={onCancel} disabled={isSubmitting}>
               Cancelar
