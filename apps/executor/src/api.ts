@@ -145,7 +145,7 @@ export class DgApi {
       'POST', `jobs/${id}/outputs`, { reserva, corpo })
   }
   finalizarMinuta(id: string, reserva: string, versaoId: string, corpo: unknown) {
-    return this.pedir<{ document_version_id: string; version_number: number; created: boolean }>(
+    return this.pedir<{ document_version_id: string; version_number: number; created: boolean; informative?: boolean }>(
       'POST', `jobs/${id}/outputs/${versaoId}/finalize`, { reserva, corpo, tentativas: 2 })
   }
   registrarConfig(id: string, reserva: string, snapshot: unknown) {

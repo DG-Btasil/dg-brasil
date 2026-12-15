@@ -11,7 +11,7 @@ import type { ID, ISODateTime } from "@/types";
  */
 
 /** Aprovação da versão (revisão com alvo document_version_id) — view document_version_approvals. */
-export type DocumentApprovalStatus = "APPROVED" | "REJECTED" | "SUPERSEDED" | "PENDING";
+export type DocumentApprovalStatus = "APPROVED" | "REJECTED" | "SUPERSEDED" | "INFORMATIVE" | "PENDING";
 
 export type DocumentStatusDb = "ACTIVE" | "ARCHIVED";
 

@@ -342,7 +342,8 @@ export function registrarFerramentas(servidor: McpServer, o: OpcoesFerramentas) 
   servidor.registerTool('entregar_minuta', {
     title: 'Entregar uma minuta',
     description: 'Entrega um arquivo que o agente gerou na pasta saida (PDF, DOCX, XLSX, TXT ou CSV, até 50 MB). Vira ' +
-      'documento INTERNO do caso com revisão pendente: parceiros não veem e nada vai ao cliente.',
+      'documento INTERNO do caso: parceiros não veem e nada vai ao cliente. Minuta de peça vai para Revisões; material de apoio ' +
+      '(ficha de revisão, roteiro, teto normativo e tudo o que um trabalho de ANÁLISE entrega) fica no caso como INFORMATIVO, sem revisão.',
     inputSchema: {
       trabalho_id: idTrabalho,
       arquivo: z.string().min(1).max(260).describe('Nome ou caminho do arquivo DENTRO da pasta saida.'),
@@ -363,7 +364,9 @@ export function registrarFerramentas(servidor: McpServer, o: OpcoesFerramentas) 
       size: bytes.length, checksum_sha256: sha256, title: a.titulo, category: a.categoria, description: a.descricao,
     })
     if (fim.created) t.entregas++
-    return texto(`Minuta "${a.titulo}" entregue (versão ${fim.version_number}). Está em Revisões, aguardando um advogado.`)
+    return texto(fim.informative
+      ? `"${a.titulo}" entregue (versão ${fim.version_number}) como INFORMATIVO: fica no caso, só para consulta, e não vai para Revisões.`
+      : `Minuta "${a.titulo}" entregue (versão ${fim.version_number}). Está em Revisões, aguardando um advogado.`)
   }))
 
   servidor.registerTool('propor', {
