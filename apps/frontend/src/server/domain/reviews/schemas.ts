@@ -67,10 +67,15 @@ export type ListReviewGroupsInput = z.infer<typeof listReviewGroupsSchema>;
  * "Selecionar tudo" (086): os mesmos filtros da fila, sem página. O servidor
  * devolve tudo o que passa (até MAX_SELECT_ALL_REVIEWS), na ordem da fila.
  */
-export const listReviewSelectionSchema = z.object({
-  ...reviewFilterShape,
-  sortDirection: z.enum(["asc", "desc"]).default("asc"),
-});
+export const listReviewSelectionSchema = z
+  .object({
+    ...reviewFilterShape,
+    sortDirection: z.enum(["asc", "desc"]).default("asc"),
+    /** Só os itens de um grupo (o quadradinho do grupo): execução do agente ou, sem execução, caso. */
+    groupRunId: zUuid().optional(),
+    groupCaseId: zUuid().optional(),
+  })
+  .refine((v) => !(v.groupRunId && v.groupCaseId), { message: "Escolha um grupo só.", path: ["groupRunId"] });
 export type ListReviewSelectionInput = z.infer<typeof listReviewSelectionSchema>;
 
 /** Agentes com itens na fila (086), para o filtro: os filtros atuais, menos o de agente. */

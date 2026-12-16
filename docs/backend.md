@@ -297,7 +297,10 @@ na agenda.
   como a busca por texto.
 - **Selecionar tudo** (`listReviewSelectionAction`): `list_review_queue_ids`
   devolve os ids de tudo o que passa nos filtros (até 1000) e o total; os
-  rótulos vêm da tabela, com a RLS, em lotes de 100. A tela mostra o que entra
+  rótulos vêm da tabela, com a RLS, em lotes de 100. Com
+  `groupRunId`/`groupCaseId`, só os de um grupo. Na tela são quadradinhos (linha,
+  grupo e "Selecionar tudo" no mesmo conjunto, `features/reviews/selection.ts`);
+  mudar o filtro desmarca. A confirmação mostra o que entra
   e o que fica de fora (agrupado pelo motivo) e manda em lotes de 50 para a
   mesma `decideReviewsBulkAction`. Dá para parar no meio; o que foi decidido
   fica decidido. Nada novo grava: a decisão continua item a item.

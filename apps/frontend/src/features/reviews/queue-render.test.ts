@@ -8,7 +8,9 @@ import type { ReviewGroupDTO } from "@/server/domain/reviews/dto";
 import { listItemFromRow, type ReviewRow } from "@/server/domain/reviews/mappers";
 import { ReviewGroupList } from "./components/review-group-list";
 import { ReviewTable, type ReviewSelection } from "./components/review-table";
+import type { ReviewSelectionControl } from "./components/use-review-selection";
 import { DEFAULT_REVIEW_QUERY } from "./list-query";
+import { emptySelection, toggleItems } from "./selection";
 
 /**
  * O HTML que a fila entrega (renderizado no servidor, sem navegador): colunas,
@@ -78,14 +80,13 @@ describe("tabela da fila — colunas e conteúdo", () => {
         return reason ? bulkBlockMessage(reason, review) : undefined;
       },
       onToggle: () => undefined,
-      onToggleAll: () => undefined,
     };
     const out = html(createElement(ReviewTable, { rows: items, showCase: false, selection }));
     const headers = [...out.matchAll(/<th [^>]*>(.*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
     expect(headers.slice(1)).toEqual(["Revisão", "Tipo", "Responsável", "Aguardando há", "Prioridade", "Status"]);
     expect(out).not.toContain("Caso Maria x Banco");
-    // Duas propostas em aberto (pedido de documento e prazo) + a caixa "marcar todos". Documento e item decidido: sem caixa.
-    expect(count(out, 'type="checkbox"')).toBe(3);
+    // Duas propostas em aberto (pedido de documento e prazo). Documento e item decidido: sem caixa.
+    expect(count(out, 'type="checkbox"')).toBe(2);
     expect(count(out, "checked")).toBe(1);
     expect(out).toContain("Marcar Pedido de documento: Extrato do benefício 1");
     expect(out).toContain("Marcar Proposta de prazo: Réplica");
@@ -115,7 +116,7 @@ describe("fila agrupada — cabeçalho do grupo", () => {
     ...over,
   });
   it("mostra o agente, o caso, o cliente, quantos itens por tipo, o responsável e a prioridade mais alta; começa fechado", () => {
-    const out = html(createElement(ReviewGroupList, { groups: [group()], query: DEFAULT_REVIEW_QUERY, onChanged: () => undefined }));
+    const out = html(createElement(ReviewGroupList, { groups: [group()], query: DEFAULT_REVIEW_QUERY }));
     expect(out).toContain("Trabalho de Laura");
     expect(out).toContain("Caso Maria x Banco · Maria Teste");
     expect(out).toContain("21 itens");
@@ -126,9 +127,20 @@ describe("fila agrupada — cabeçalho do grupo", () => {
     expect(out).toContain('aria-expanded="false"');
     expect(out).not.toContain("<table");
   });
+  it("quadradinho do grupo: vazio, traço ou marcado; só documento = apagado; quem não decide não vê", () => {
+    const control = (selected: typeof items): ReviewSelectionControl =>
+      ({ state: toggleItems(emptySelection("k"), selected, true, false), loading: null, clear: vi.fn(), toggle: vi.fn(), toggleGroup: vi.fn(), toggleAll: vi.fn() }) as ReviewSelectionControl;
+    const render = (g: ReviewGroupDTO, selection?: ReviewSelectionControl) => html(createElement(ReviewGroupList, { groups: [g], query: DEFAULT_REVIEW_QUERY, selection }));
+    const box = (out: string) => /<input[^>]*type="checkbox"[^>]*>/.exec(out)?.[0] ?? "";
+    expect(render(group())).not.toContain('type="checkbox"');
+    expect(box(render(group(), control([])))).not.toMatch(/checked|disabled/);
+    expect(box(render(group({ proposals: 2 }), control([items[0]])))).not.toContain("checked"); // parte marcada: traço, não o "v"
+    expect(box(render(group({ proposals: 2 }), control(items)))).toContain("checked");
+    expect(box(render(group({ proposals: 0, documents: 3, total: 3 }), control([])))).toContain("disabled");
+  });
   it("o que a equipe enviou forma o grupo do caso; vários responsáveis e grupo já decidido têm rótulo próprio", () => {
     const people = group({ key: `case:${id(500)}`, agentRunId: undefined, agentName: undefined, total: 2, documents: 2, proposals: 0, open: 0, unassigned: 1, topPriority: "NORMAL" });
-    const out = html(createElement(ReviewGroupList, { groups: [people, group({ reviewerIds: [] , unassigned: 21 })], query: DEFAULT_REVIEW_QUERY, onChanged: () => undefined }));
+    const out = html(createElement(ReviewGroupList, { groups: [people, group({ reviewerIds: [] , unassigned: 21 })], query: DEFAULT_REVIEW_QUERY }));
     expect(out).toContain("Enviado pela equipe");
     expect(out).toContain("2 documentos");
     expect(out).toContain("Vários responsáveis");

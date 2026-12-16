@@ -2,7 +2,7 @@
 
 import { useRefresh } from "@/lib/hooks/use-refresh";
 import { useEffect, useState } from "react";
-import { CheckCircle2, LayoutList, ListChecks, Rows3, SearchX } from "lucide-react";
+import { CheckCircle2, LayoutList, Rows3, SearchX } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { pluralize } from "@/lib/formatting";
 import { callAction, type ActionResult } from "@/lib/actions/result";
@@ -18,6 +18,7 @@ import { Panel } from "@/components/ui/panel";
 import { Tabs } from "@/components/ui/tabs";
 import { listReviewAgentsAction, listReviewPartnersAction } from "@/server/domain/reviews/actions";
 import type { ReviewAgentOptionDTO, ReviewGroupDTO, ReviewPartnerOptionDTO, ReviewListItem, ReviewSummaryDTO } from "@/server/domain/reviews/dto";
+import type { BulkDecision } from "@/server/domain/reviews/bulk-rules";
 import { usePermission, useRole } from "@/features/auth/hooks";
 import {
   clearReviewFilters,
@@ -45,8 +46,10 @@ import {
 } from "../list-query";
 import { loadReviewQueue } from "../load-queue";
 import type { ReviewQueueEntry, ReviewQueuePage } from "../queue-entries";
-import { ReviewGroupList } from "./review-group-list";
-import { SelectAllDialog } from "./select-all-dialog";
+import { BulkDecisionDialog } from "./bulk-decision-dialog";
+import { ReviewGroupList, tableSelection } from "./review-group-list";
+import { SelectionBar } from "./selection-bar";
+import { useReviewSelection } from "./use-review-selection";
 import { DB_STATUS_LABEL, ReviewTable } from "./review-table";
 import { ReviewSummaryStrip, useReviewSummary } from "./review-summary-strip";
 
@@ -158,10 +161,12 @@ export function ReviewQueue({
   const [search, setSearch] = useState(query.search);
   const canDecide = usePermission("reviews.decide");
   const isAdmin = useRole() === "ADMIN";
-  const [selectingAll, setSelectingAll] = useState(false);
-  const [agentsVersion, setAgentsVersion] = useState(0);
-  const agents = useAgentOptions(query, agentsVersion);
-  const partners = usePartnerOptions(query, agentsVersion);
+  const selection = useReviewSelection(query, isAdmin);
+  const [deciding, setDeciding] = useState<BulkDecision | null>(null);
+  /** Muda depois de uma decisão em conjunto: filtros e grupos abertos leem de novo. */
+  const [version, setVersion] = useState(0);
+  const agents = useAgentOptions(query, version);
+  const partners = usePartnerOptions(query, version);
   const commitSearch = useDebouncedCallback((text: string) => setQuery({ ...query, search: text.trim(), page: 1 }));
   const page = result.ok ? result.data : undefined;
   const filtered = countReviewFilters(query) > 0;
@@ -180,7 +185,8 @@ export function ReviewQueue({
   /** Depois de uma decisão em conjunto: a fila, os indicadores e os contadores do menu são lidos de novo. */
   function changed() {
     retry();
-    setAgentsVersion((v) => v + 1);
+    selection.clear();
+    setVersion((v) => v + 1);
     if (reviewQueryFitsUrl(query)) refresh();
   }
 
@@ -279,18 +285,6 @@ export function ReviewQueue({
             {query.view !== "minhas" && (
               <Checkbox label="Sem responsável" checked={query.unassigned} onChange={(e) => setQuery({ ...query, unassigned: e.target.checked, page: 1 })} className="items-center" />
             )}
-            {canDecide && query.view !== "todas" && page && page.total > 0 && (
-              <Button
-                size="sm"
-                variant="secondary"
-                className="ml-auto"
-                icon={<ListChecks className="size-3.5" aria-hidden />}
-                disabled={pending}
-                onClick={() => setSelectingAll(true)}
-              >
-                Selecionar tudo{grouped && totalItems !== undefined ? ` (${totalItems})` : !grouped ? ` (${page.total})` : ""}
-              </Button>
-            )}
           </div>
         </div>
         <div aria-busy={pending || undefined} className={cn("transition-opacity", pending && "opacity-60")}>
@@ -320,7 +314,23 @@ export function ReviewQueue({
             )
           ) : (
             <>
-              {groups.length > 0 ? <ReviewGroupList groups={groups} query={query} onChanged={changed} /> : <ReviewTable rows={reviews} />}
+              {canDecide && (
+                <SelectionBar
+                  state={selection.state}
+                  total={grouped ? totalItems : page.total}
+                  showAll={query.view !== "todas"}
+                  loading={selection.loading === "all"}
+                  disabled={pending || selection.loading !== null}
+                  onToggleAll={() => void selection.toggleAll()}
+                  onClear={selection.clear}
+                  onDecide={setDeciding}
+                />
+              )}
+              {groups.length > 0 ? (
+                <ReviewGroupList groups={groups} query={query} selection={canDecide ? selection : undefined} disabled={pending} version={version} />
+              ) : (
+                <ReviewTable rows={reviews} selection={canDecide ? tableSelection(selection, isAdmin, pending) : undefined} />
+              )}
               <Pagination
                 page={page.page}
                 pageSize={REVIEW_PAGE_SIZE}
@@ -333,14 +343,8 @@ export function ReviewQueue({
           )}
         </div>
       </Panel>
-      {selectingAll && (
-        <SelectAllDialog
-          query={query}
-          filterLabel={[agents.name && `agente: ${agents.name}`, partners.name && `parceiro: ${partners.name}`].filter(Boolean).join(" · ") || undefined}
-          isAdmin={isAdmin}
-          onClose={() => setSelectingAll(false)}
-          onDone={changed}
-        />
+      {deciding && (
+        <BulkDecisionDialog decision={deciding} items={[...selection.state.items.values()]} isAdmin={isAdmin} onClose={() => setDeciding(null)} onDone={changed} />
       )}
     </PageContainer>
   );

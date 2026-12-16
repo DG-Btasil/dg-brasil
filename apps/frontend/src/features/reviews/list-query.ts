@@ -146,6 +146,11 @@ export function reviewQueryToSelectionInput(q: ReviewListQuery): Record<string, 
   return { ...filters, sortDirection };
 }
 
+/** O quadradinho do grupo: todos os itens dele (não só a página aberta), com os filtros da fila. */
+export function reviewGroupSelectionInput(q: ReviewListQuery, group: { agentRunId?: string; legalCaseId?: string }): Record<string, unknown> {
+  return { ...reviewQueryToSelectionInput(q), ...(group.agentRunId ? { groupRunId: group.agentRunId } : { groupCaseId: group.legalCaseId }) };
+}
+
 /** Filtros para as opções do filtro por agente (o servidor ignora o próprio agente escolhido). */
 export function reviewQueryToAgentsInput(q: ReviewListQuery): Record<string, unknown> {
   const filters = filterInput(q);

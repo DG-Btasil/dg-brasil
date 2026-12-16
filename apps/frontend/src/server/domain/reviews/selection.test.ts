@@ -17,6 +17,7 @@ import {
   reviewQueryToGroupInput,
   reviewQueryToInput,
   reviewQueryToSearchParams,
+  reviewGroupSelectionInput,
   reviewQueryToSelectionInput,
 } from "@/features/reviews/list-query";
 
@@ -156,6 +157,18 @@ describe("selecionar tudo — service", () => {
     vi.mocked(repo.listByIds).mockResolvedValue([row(2)]);
     const out = await listReviewSelection(ctxOf("ADMIN"), listReviewSelectionSchema.parse({}));
     expect([out.total, out.truncated, out.items.map((i) => i.id)]).toEqual([1500, true, [id(2)]]);
+  });
+
+  it("quadradinho do grupo: o banco recebe a execução (ou o caso) junto com os filtros; um grupo só por vez", async () => {
+    vi.mocked(repo.listIds).mockResolvedValue({ ids: [], total: 0 });
+    const q = { ...DEFAULT_REVIEW_QUERY, agent: AGENT };
+    await listReviewSelection(ctxOf("LAWYER"), listReviewSelectionSchema.parse(reviewGroupSelectionInput(q, { agentRunId: id(600), legalCaseId: id(500) })));
+    await listReviewSelection(ctxOf("LAWYER"), listReviewSelectionSchema.parse(reviewGroupSelectionInput(q, { legalCaseId: id(500) })));
+    expect(vi.mocked(repo.listIds).mock.calls.map((c) => [c[1].group, c[1].agentId])).toEqual([
+      [{ kind: "run", id: id(600) }, AGENT],
+      [{ kind: "case", id: id(500) }, AGENT],
+    ]);
+    expect(listReviewSelectionSchema.safeParse({ groupRunId: id(600), groupCaseId: id(500) }).success).toBe(false);
   });
 
   it("só quem decide revisões; parceiro e assistente não", async () => {
