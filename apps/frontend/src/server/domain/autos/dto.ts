@@ -1,45 +1,31 @@
 import type { ISODateTime } from "@/types";
 
-/** Autos automáticos (103): MNI do tribunal primeiro, Legalmail (API) quando ele não der. */
+/** Autos dos processos pelo Legalmail (API), só quando alguém pede (104). */
 
 export const AUTOS_STATUSES = ["PENDING", "RUNNING", "DONE", "FAILED"] as const;
 export type AutosStatus = (typeof AUTOS_STATUSES)[number];
-export type AutosMode = "MNI" | "LEGALMAIL";
-
-export const COURT_STATES = ["SEM_SENHA", "NOVA", "OK", "RECUSADA"] as const;
-export type CourtState = (typeof COURT_STATES)[number];
-
-export interface AutosCourtDTO {
-  /** "TJRJ:eproc" */
-  id: string;
-  court: string;
-  system: string;
-  state: CourtState;
-}
 
 export interface AutosConnectionDTO {
   executorId: string;
   name: string;
   online: boolean;
   reportedAt: ISODateTime;
-  /** Pública: o navegador cifra a senha com ela. */
+  /** Pública: o navegador cifra o token com ela. */
   publicKey: string;
-  courts: AutosCourtDTO[];
   legalmail: {
     state: "SEM_CHAVE" | "OK" | "RECUSADA" | "INDISPONIVEL";
     balance?: number;
     certificates: { id: number; name: string; expires: string }[];
   };
   notice?: string;
-  /** Senhas enviadas que o computador ainda não confirmou ("MNI:TJRJ:eproc", "LEGALMAIL"). */
-  pending: string[];
+  /** Token enviado que o computador ainda não confirmou. */
+  pending: boolean;
 }
 
 export interface AutosRecentDTO {
   processId: string;
   cnj?: string;
   status: AutosStatus;
-  mode: AutosMode;
   source?: string;
   pieces?: number;
   pages?: number;
@@ -50,20 +36,27 @@ export interface AutosRecentDTO {
 
 export interface AutosOverviewDTO {
   canManage: boolean;
-  settings: { enabled: boolean; legalmailEnabled: boolean; legalmailLimit: number; legalmailCertificateId?: number };
-  mniCourts: number;
+  settings: { enabled: boolean; legalmailLimit: number; legalmailCertificateId?: number };
   legalmailReady: boolean;
   counts: { queued: number; failed: number; done30Days: number };
   connections: AutosConnectionDTO[];
   recent: AutosRecentDTO[];
 }
 
+/** Resposta de "Baixar processo" antes de confirmar. */
+export interface FoundProcessAutosDTO {
+  processId: string;
+  title: string;
+  autos: ProcessAutosDTO;
+}
+
 export interface ProcessAutosDTO {
   canRequest: boolean;
-  /** Há senha do tribunal ou chave do Legalmail para este processo. */
+  /** Busca ligada, token no computador e processo com número. */
   available: boolean;
+  /** Teto, em reais, para baixar as peças de um processo. */
+  limit: number;
   status?: AutosStatus;
-  mode?: AutosMode;
   source?: string;
   fetchedAt?: ISODateTime;
   pieces?: number;

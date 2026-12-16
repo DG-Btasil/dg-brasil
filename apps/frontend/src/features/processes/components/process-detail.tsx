@@ -157,7 +157,7 @@ export function ProcessDetail({
       <Tabs items={tabs} value={active} onChange={setTab} label="Seções do processo" className="mb-5" />
 
       <TabPanel tabKey={active}>
-        {(active === "tarefas" || active === "documentos") && <ProcessAutosStrip processId={process.id} />}
+        {active === "documentos" && <ProcessAutosStrip processId={process.id} />}
         {active === "visao-geral" && <OverviewTab process={process} parties={parties} responsibleName={responsible?.name} lastMovementAt={lastMovementAt} />}
         {active === "tarefas" && tasks && (
           <ProcessTasksPanel

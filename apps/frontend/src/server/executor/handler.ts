@@ -187,7 +187,7 @@ async function route_(req: ExecutorRequest, tokenHash: string, deps: ExecutorDep
   if (s.length === 3 && s[0] === "setup" && UUID.test(s[1]) && s[2] === "publish" && m === "POST") {
     return ok(await call("executor_setup_publish", s[1]));
   }
-  // Autos automáticos (103): busca que o conector faz sozinho, sem agente nem reserva de trabalho.
+  // Autos pelo Legalmail (104): o conector atende quem pediu, sem agente nem reserva de trabalho.
   if (s.length === 2 && s[0] === "autos" && s[1] === "sync" && m === "POST") {
     const { claim, ...state } = parse(autosSyncSchema, req.body);
     return ok(await call("executor_autos_sync", state, claim));

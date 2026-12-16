@@ -2,11 +2,8 @@
 import { dirname } from 'node:path'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { DgApi } from './api.js'
-import { AutosAutomaticos, travaDoComputador } from './autos/automatico.js'
-// Import normal, nunca `await import`: a carga tardia quebra o pacote do esbuild (zod fora de ordem).
-import { comandoAutos } from './autos/comando.js'
+import { BuscaAutos, travaDoComputador } from './autos/busca.js'
 import { abrirCofre } from './autos/credenciais.js'
-import { criarClienteMni } from './autos/mni.js'
 import { ErroConfig, lerConfig, VERSAO } from './config.js'
 import { diagnostico } from './doctor.js'
 import { esperar, LINHA, processosDaSessao, situacao } from './esperar.js'
@@ -20,7 +17,6 @@ import { Trabalhos } from './trabalhos.js'
  * dg-executor esperar              (Vigia, em segundo plano) termina quando pedirem "Verificar agora"
  * dg-executor esperar --situacao   (Vigia, no fim da rodada) diz se é para iniciar a espera
  * dg-executor esperar --fila       também termina quando entra trabalho novo na fila
- * dg-executor autos ...            baixa os autos de um processo (MNI e, se autorizado, Legalmail)
  */
 
 /** A pasta da sessão (C:\DGBrasil\sessao): a de cima da pasta dos trabalhos. */
@@ -70,8 +66,8 @@ async function mcp() {
   const presenca = setInterval(() => { api.eu().catch(() => undefined) }, 60_000)
   presenca.unref()
 
-  // Autos automáticos (103): este processo busca os autos enquanto a janela está aberta, sem usar o Claude.
-  const autos = new AutosAutomaticos({ api, cofre: abrirCofre(), mni: criarClienteMni(), log, trava: travaDoComputador() })
+  // Autos (104): enquanto a janela está aberta, este processo atende quem pediu em "Baixar processo", sem usar o Claude.
+  const autos = new BuscaAutos({ api, cofre: abrirCofre(), log, trava: travaDoComputador() })
   if (process.platform === 'win32') autos.iniciar()
 
   const servidor = criarServidor(trabalhos, cfg.versaoCliente, log)
@@ -100,11 +96,9 @@ if (comando === 'mcp') {
   process.exit(await comandoEsperar(process.argv.slice(3)))
 } else if (comando === 'doctor') {
   process.exit((await diagnostico()) ? 0 : 1)
-} else if (comando === 'autos') {
-  process.exit(await comandoAutos(process.argv.slice(3)))
 } else if (comando === '--version' || comando === '-v') {
   console.log(VERSAO)
 } else if (comando !== undefined || process.argv[1]?.endsWith('index.js')) {
-  console.log('Uso: dg-executor mcp | doctor | esperar [--situacao | --fila] | autos | --version')
+  console.log('Uso: dg-executor mcp | doctor | esperar [--situacao | --fila] | --version')
   process.exit(comando ? 1 : 0)
 }

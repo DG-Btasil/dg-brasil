@@ -47,7 +47,7 @@ Este arquivo só diz **onde as coisas ficam**; não repita aqui o que os docs j�
 | `financeiro` | `finance` | `finance` |
 | `parceiros` | `partners`, `metrics` | `organizations`, `metrics` |
 | `publicacoes` | `judicial`, `process-tasks` (aba Tarefas) | `judicial` + `server/integrations/judicial`, `process-tasks` |
-| `dg-brasil/integracoes` e ficha do processo (autos baixados sozinhos, 103) | `autos` | `autos` + `apps/executor/src/autos/` |
+| `dg-brasil/integracoes` e ficha do processo (autos pelo Legalmail, só a pedido, 104) | `autos` | `autos` + `apps/executor/src/autos/` |
 | `pendencias`, `minha-conta`, `home` do parceiro | `partner-portal`, `partner-requests` | `partner-requests`, `account` |
 | `dg-brasil` | `dg-brasil`, `agent-runs` | `dg`, `agents` |
 | `configuracoes` | `settings`, `data-import`, `integrations` | `organizations`, `imports` |

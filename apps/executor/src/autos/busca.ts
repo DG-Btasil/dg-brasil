@@ -3,26 +3,21 @@ import { createServer, type Server } from 'node:net'
 import { ErroApi, type BuscaDeAutos, type DgApi, type FimDosAutos } from '../api.js'
 import { enviar } from '../arquivos.js'
 import type { Log } from '../log.js'
-import type { HtmlParaPdf } from '../ponte.js'
-import { pecasDoMniEmCascata } from './cascata.js'
 import { chavePublica, decifrar, gerarChave } from './cifra.js'
 import type { Cofre, Credenciais } from './credenciais.js'
+import { lerCnj, type Cnj } from './cnj.js'
 import { ErroAutos } from './erros.js'
-import { Legalmail, type OpcoesLegalmail } from './legalmail.js'
-import type { ClienteMni, CredencialMni } from './mni.js'
-import { unirEmPartes, type PecaParaUnir } from './pdf.js'
-import { cnjDeTeste, lerCnj, todosOsPontos, type Cnj, type PontoMni } from './tribunais.js'
+import { Legalmail, type AutosLegalmail, type OpcoesLegalmail } from './legalmail.js'
+import { unirEmPartes } from './pdf.js'
 
 /**
- * Os autos automáticos (103). Enquanto a janela da Vigia (ou a Sessão) está
- * aberta, este computador fala com o DG Brasil uma vez por minuto: conta o que
- * sabe baixar, grava as senhas que chegaram cifradas e faz UMA busca por vez.
- * Não usa o Claude: é o próprio conector, no MNI e no Legalmail (API). Quem
- * decide por onde ir é o banco: o Legalmail só vem quando o MNI não deu e
- * alguém precisa dos autos.
+ * Os autos dos processos, pela API do Legalmail (104). Enquanto a janela da
+ * Vigia (ou a Sessão) está aberta, este computador pergunta ao DG Brasil uma
+ * vez por minuto se alguém pediu em "Baixar processo" e faz UMA busca por vez.
+ * Nada começa sozinho: cada busca é paga e só existe porque uma pessoa pediu.
+ * Não usa o Claude: é o próprio conector.
  */
 
-type SituacaoTribunal = 'SEM_SENHA' | 'NOVA' | 'OK' | 'RECUSADA'
 interface SituacaoLegalmail {
   state: 'SEM_CHAVE' | 'OK' | 'RECUSADA' | 'INDISPONIVEL'
   balance: number | null
@@ -37,9 +32,7 @@ type Api = Pick<DgApi, 'autosSync' | 'autosBatimento' | 'autosPreparar' | 'autos
 export interface OpcoesAutos {
   api: Api
   cofre: Cofre
-  mni: ClienteMni
   log: Log
-  converter?: HtmlParaPdf
   criarLegalmail?: (o: OpcoesLegalmail) => Pick<Legalmail, 'baixar' | 'saldo' | 'certificados'>
   fetchFn?: typeof fetch
   intervaloMs?: number
@@ -49,11 +42,10 @@ export interface OpcoesAutos {
 }
 
 /** Motivos que valem repetir sem gastar nada. Os outros encerram a busca. */
-const REPETE_MNI = new Set(['INDISPONIVEL', 'INCOMPLETO'])
-const REPETE_LEGALMAIL = new Set(['INDISPONIVEL', 'LIMITE_DE_CHAMADAS'])
+const REPETE = new Set(['INDISPONIVEL', 'LIMITE_DE_CHAMADAS'])
 const agora = () => new Date().toISOString()
 
-export class AutosAutomaticos {
+export class BuscaAutos {
   private timer: NodeJS.Timeout | null = null
   private dono: Server | null = null
   private parado = false
@@ -129,21 +121,11 @@ export class AutosAutomaticos {
 
   private async sincronizar(c: Credenciais, received: string[], claim: boolean) {
     await this.olharLegalmail(c)
-    const situacao = (p: PontoMni): SituacaoTribunal => {
-      const k = c.mni[p.id]
-      return !k ? 'SEM_SENHA' : k.recusada_em ? 'RECUSADA' : k.ok_em ? 'OK' : 'NOVA'
-    }
-    const pontos = todosOsPontos()
     return this.o.api.autosSync({
       public_key: chavePublica(c.chave_privada!),
-      segments: [...new Set(pontos.filter((p) => ['OK', 'NOVA'].includes(situacao(p))).map((p) => p.segmento))],
       legalmail: !!c.legalmail && this.legalmail.state !== 'RECUSADA',
       received,
-      info: {
-        mni: pontos.map((p) => ({ id: p.id, court: p.tribunal, system: p.sistema, state: situacao(p) })),
-        legalmail: this.legalmail,
-        notice: this.aviso,
-      },
+      info: { legalmail: this.legalmail, notice: this.aviso },
       claim,
     })
   }
@@ -153,7 +135,7 @@ export class AutosAutomaticos {
     if (!c.legalmail) { this.legalmail = SEM_CHAVE; this.legalmailVistoEm = 0; return }
     if (c.legalmail.recusada_em) { this.legalmail = { ...SEM_CHAVE, state: 'RECUSADA' }; return }
     if (Date.now() - this.legalmailVistoEm < SEIS_HORAS) return
-    const l = this.criarLegalmail({ chave: c.legalmail.chave, limiteReais: c.legalmail.limite_reais })
+    const l = this.criarLegalmail({ chave: c.legalmail.chave, limiteReais: 0 })
     try {
       const balance = await l.saldo()
       const certificates = (await l.certificados()).map((x) => ({ id: x.id, name: x.titular, expires: x.vencimento }))
@@ -185,46 +167,20 @@ export class AutosAutomaticos {
     const c = await this.o.cofre.ler()
     this.aviso = null
     for (const k of lista) {
-      const alvo = k.target.replace(/^MNI:/, '')
-      const ponto = todosOsPontos().find((p) => p.id === alvo)
+      // Alvo de tribunal (MNI, que saiu): confirma o recebimento e ignora.
+      if (k.target !== 'LEGALMAIL') continue
       try {
         const v = decifrar(c.chave_privada!, k.target, k.ciphertext)
-        if (k.target === 'LEGALMAIL') {
-          this.legalmailVistoEm = 0
-          if ('remover' in v) delete c.legalmail
-          else if ('chave' in v) c.legalmail = { chave: v.chave, limite_reais: 5 }
-        } else if ('remover' in v) delete c.mni[alvo]
-        else if (ponto && 'usuario' in v) c.mni[alvo] = await this.conferir(ponto, v)
+        this.legalmailVistoEm = 0
+        if ('remover' in v) delete c.legalmail
+        else c.legalmail = { chave: v.chave }
       } catch {
-        this.aviso = `A senha enviada para ${alvo} não pôde ser aberta. Envie de novo.`
+        this.aviso = 'O token do Legalmail não pôde ser aberto neste computador. Envie de novo.'
       }
-      this.o.log.info('autos_credencial_recebida', { alvo })
+      this.o.log.info('autos_credencial_recebida', { alvo: k.target })
     }
     await this.o.cofre.gravar(c)
     return lista.map((k) => k.id)
-  }
-
-  /**
-   * Testa a senha na hora, com um número que não existe: o tribunal confere o
-   * login antes de procurar o processo. O eproc aceita a senha de um de dois
-   * jeitos, conforme o tribunal; duas tentativas no máximo (insistir bloqueia a conta).
-   */
-  private async conferir(ponto: PontoMni, v: { usuario: string; senha: string }): Promise<Credenciais['mni'][string]> {
-    // CPF com pontos vira só números; usuário com letras (eproc) fica como está.
-    const usuario = /^[\d.\-\s]+$/.test(v.usuario) ? v.usuario.replace(/\D/g, '') : v.usuario
-    const modos = ponto.sistema === 'eproc' ? ['direta', 'sha256-data'] as const : ['direta'] as const
-    for (const modo of modos) {
-      const cred: CredencialMni = { usuario, senha: v.senha, modo }
-      try {
-        await this.o.mni.listar(ponto, cred, cnjDeTeste(ponto.segmento))
-        return { ...cred, ok_em: agora() }
-      } catch (e) {
-        const codigo = e instanceof ErroAutos ? e.codigo : 'INDISPONIVEL'
-        if (codigo === 'SEM_ACESSO') return { ...cred, ok_em: agora() }
-        if (codigo !== 'CREDENCIAL_RECUSADA') return cred
-      }
-    }
-    return { usuario, senha: v.senha, modo: 'direta', recusada_em: agora() }
   }
 
   private async executar(busca: BuscaDeAutos): Promise<void> {
@@ -240,12 +196,12 @@ export class AutosAutomaticos {
       try {
         const cnj = lerCnj(busca.cnj)
         if (!cnj) throw new ErroAutos('CONFIG', 'O número do processo não passa na conferência do dígito. Corrija o cadastro.')
-        const b = busca.mode === 'MNI' ? await this.peloMni(cnj) : await this.peloLegalmail(cnj, busca)
+        const b = await this.baixar(cnj, busca)
         gasto = b.custo
-        const { partes, paginas } = await unirEmPartes(b.pecas, this.o.converter)
+        const { partes, paginas } = await unirEmPartes(b.pdfs)
         if (perdida) return
         fim = {
-          ok: true, source: b.fonte, pieces: b.total, pages: paginas, cost: Math.round(b.custo * 100) / 100,
+          ok: true, source: 'Legalmail', pieces: b.pecas, pages: paginas, cost: Math.round(b.custo * 100) / 100,
           files: await this.subir(busca.process_id, cnj, partes),
         }
       } catch (e) {
@@ -254,50 +210,29 @@ export class AutosAutomaticos {
           ok: false, code: codigo,
           message: (e instanceof ErroAutos || e instanceof ErroApi ? e.message : 'Erro inesperado ao baixar os autos.').slice(0, 500),
           // Já pagou nesta tentativa: repetir sozinho pagaria de novo.
-          retry: !gasto && (busca.mode === 'MNI' ? REPETE_MNI : REPETE_LEGALMAIL).has(codigo),
+          retry: !gasto && REPETE.has(codigo),
           ...(e instanceof ErroAutos && e.pecas !== undefined ? { pieces: e.pecas } : {}),
         }
       }
       if (perdida) return
       await this.o.api.autosTerminar(busca.process_id, fim)
       // O saldo mudou: confere na próxima volta.
-      if (busca.mode === 'LEGALMAIL') this.legalmailVistoEm = 0
+      this.legalmailVistoEm = 0
       this.o.log.info('autos_busca_terminou', {
-        processo_id: busca.process_id, modo: busca.mode, ok: fim.ok, codigo: fim.ok ? null : fim.code, duracao_ms: Date.now() - inicio,
+        processo_id: busca.process_id, ok: fim.ok, codigo: fim.ok ? null : fim.code, duracao_ms: Date.now() - inicio,
       })
     } finally {
       clearInterval(batimento)
     }
   }
 
-  private async peloMni(cnj: Cnj): Promise<{ fonte: string; pecas: PecaParaUnir[]; total: number; custo: number }> {
-    const c = await this.o.cofre.ler()
-    const r = await pecasDoMniEmCascata(cnj, c, this.o.mni)
-    const { achado } = r
-    if (r.recusadas.length || (achado && !c.mni[achado.ponto.id].ok_em)) {
-      await this.marcar((x) => {
-        for (const id of r.recusadas) if (x.mni[id]) x.mni[id].recusada_em = agora()
-        if (achado && x.mni[achado.ponto.id]) x.mni[achado.ponto.id].ok_em = agora()
-      })
-    }
-    if (achado) {
-      return { fonte: `MNI (${achado.ponto.tribunal} ${achado.ponto.sistema})`, pecas: achado.pecas, total: achado.pecas.length, custo: 0 }
-    }
-    // Um sistema fora do ar pode ser justamente o do processo: vale repetir antes de desistir do MNI.
-    const principal = r.tentativas.find((t) => REPETE_MNI.has(t.codigo)) ?? r.tentativas[r.tentativas.length - 1]
-    throw new ErroAutos(principal.codigo, r.tentativas.map((t) => `${t.fonte}: ${t.motivo}`).join(' '))
-  }
-
-  private async peloLegalmail(cnj: Cnj, busca: BuscaDeAutos): Promise<{ fonte: string; pecas: PecaParaUnir[]; total: number; custo: number }> {
+  private async baixar(cnj: Cnj, busca: BuscaDeAutos): Promise<AutosLegalmail> {
     const l = (await this.o.cofre.ler()).legalmail
-    if (!l || l.recusada_em) throw new ErroAutos('SEM_CREDENCIAL', 'Sem a chave do Legalmail neste computador. Cadastre em DG Brasil → Integrações.')
+    if (!l || l.recusada_em) throw new ErroAutos('SEM_CREDENCIAL', 'Sem o token do Legalmail neste computador. Cadastre em DG Brasil → Integrações.')
+    // Só a primeira olhada pede (e paga) a importação ou a atualização; as seguintes conferem se ficou pronto.
     const primeira = busca.last_pieces === null
-    const r = await this.criarLegalmail({ chave: l.chave, certificadoId: busca.certificate_id ?? l.certificado_id, limiteReais: Number(busca.limit) })
+    return this.criarLegalmail({ chave: l.chave, certificadoId: busca.certificate_id ?? undefined, limiteReais: Number(busca.limit) })
       .baixar(cnj, { importar: primeira, atualizar: primeira, anterior: busca.last_pieces ?? undefined })
-    return {
-      fonte: 'Legalmail', total: r.pecas, custo: r.custo,
-      pecas: r.pdfs.map((conteudo) => ({ titulo: 'Autos (Legalmail)', dataHora: '', mimetype: 'application/pdf', conteudo })),
-    }
   }
 
   private async subir(processo: string, cnj: Cnj, partes: Buffer[]) {

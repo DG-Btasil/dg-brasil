@@ -1,9 +1,9 @@
 import { ErroAutos } from './erros.js'
-import type { Cnj } from './tribunais.js'
+import type { Cnj } from './cnj.js'
 
 /**
- * Legalmail (API pública, https://app.legalmail.com.br/api/docs): a segunda
- * opção da cascata, paga com os créditos da assinatura do escritório.
+ * Legalmail (API pública, https://app.legalmail.com.br/api/docs): de onde vêm
+ * os autos dos processos, pago com os créditos da assinatura do escritório.
  *
  * Só as rotas de LEITURA e de AUTOS estão aqui. Protocolo, exclusão,
  * arquivamento e qualquer outra rota de escrita ficam de fora de propósito: a
@@ -119,11 +119,11 @@ export class Legalmail {
     const ids = await this.localizar(cnj)
     if (!ids.length) {
       await this.importar(cnj, op.importar)
-      throw new ErroAutos('AGUARDE', 'Importação pedida ao Legalmail. Ele busca no tribunal em segundo plano; repita o comando mais tarde.')
+      throw new ErroAutos('AGUARDE', 'Importação pedida ao Legalmail. Ele busca no tribunal em segundo plano.')
     }
     if (op.atualizar) {
       for (const id of ids) await this.atualizar(id)
-      throw new ErroAutos('AGUARDE', 'Atualização pedida ao Legalmail. Repita o comando mais tarde, sem --atualizar.')
+      throw new ErroAutos('AGUARDE', 'Atualização pedida ao Legalmail. Ele busca no tribunal em segundo plano.')
     }
     // Enquanto o pedido está na fila deles, as peças que aparecem são as antigas.
     const pedido = op.anterior === undefined ? undefined : await this.ultimoPedido(cnj)
@@ -142,7 +142,7 @@ export class Legalmail {
       throw new ErroAutos('AGUARDE', `O Legalmail ainda está trazendo as peças do tribunal (${total} até agora).`, total)
     }
     if (!total) {
-      throw new ErroAutos('FORA_DO_LEGALMAIL', 'O processo está no Legalmail, mas sem os autos. Repita com --atualizar para pedir a busca no tribunal.')
+      throw new ErroAutos('FORA_DO_LEGALMAIL', 'O processo está no Legalmail, mas sem os autos.')
     }
 
     const s: AutosLegalmail = { pdfs: [], pecas: total, custo: 0, atualizadoEm: registros.map((r) => r.novo).sort().at(-1) || null }
@@ -206,7 +206,7 @@ export class Legalmail {
       const p = await this.situacao(id, job)
       if (p) return p.url
     }
-    throw new ErroAutos('AGUARDE', 'O Legalmail ainda está montando o PDF. Repita o comando daqui a pouco: ele não cobra de novo.')
+    throw new ErroAutos('AGUARDE', 'O Legalmail ainda está montando o PDF.')
   }
 
   /** O link é da Amazon: a chave do Legalmail não vai junto. */
@@ -218,7 +218,7 @@ export class Legalmail {
       if (!r.ok) throw new Error(String(r.status))
       b = Buffer.from(await r.arrayBuffer())
     } catch {
-      throw new ErroAutos('INDISPONIVEL', 'O PDF do Legalmail ficou pronto, mas o download falhou. Repita o comando: ele não cobra de novo.')
+      throw new ErroAutos('INDISPONIVEL', 'O PDF do Legalmail ficou pronto, mas o download falhou.')
     }
     if (!b.subarray(0, 1024).includes('%PDF-')) throw new ErroAutos('PDF', 'O arquivo do Legalmail não é um PDF.')
     return b
@@ -242,10 +242,10 @@ export class Legalmail {
 
   private async importar(cnj: Cnj, autorizado: boolean): Promise<void> {
     const ultimo = await this.ultimoPedido(cnj)
-    if (ultimo && andando(ultimo)) throw new ErroAutos('AGUARDE', 'O Legalmail ainda está importando este processo. Repita o comando mais tarde.')
+    if (ultimo && andando(ultimo)) throw new ErroAutos('AGUARDE', 'O Legalmail ainda está importando este processo.')
     if (!autorizado) {
       if (ultimo?.motivo_falha) throw new ErroAutos('FORA_DO_LEGALMAIL', this.motivo(ultimo))
-      throw new ErroAutos('FORA_DO_LEGALMAIL', 'O processo não está no Legalmail. Repita com --importar para trazê-lo (R$ 0,25 a R$ 1,00).')
+      throw new ErroAutos('FORA_DO_LEGALMAIL', 'O Legalmail não trouxe este processo. Tente de novo em "Baixar processo".')
     }
 
     const permitido = no((await this.pedir('GET', `uploads/allowed-systems?numero=${encodeURIComponent(cnj.formatado)}`)).corpo)

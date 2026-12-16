@@ -46,11 +46,10 @@ export interface DocumentoDoCaso {
   source?: string | null
 }
 
-/** Uma busca de autos (103), como o DG Brasil a entrega. */
+/** Uma busca de autos (104), como o DG Brasil a entrega. */
 export interface BuscaDeAutos {
   process_id: string
   cnj: string
-  mode: 'MNI' | 'LEGALMAIL'
   /** Peças que o Legalmail tinha na última olhada; null = ainda não pedimos nada a ele. */
   last_pieces: number | null
   limit: number | string
@@ -124,8 +123,8 @@ export class DgApi {
     return this.pedir<{ claimed: true; lease_token: string; attempt: number; context: Contexto } | { claimed: false; reason: string; status: string | null }>(
       'POST', `jobs/${id}/claim`)
   }
-  // ── autos automáticos (103) ──
-  autosSync(corpo: { public_key: string; segments: string[]; legalmail: boolean; received: string[]; info: Record<string, unknown>; claim: boolean }) {
+  // ── autos pelo Legalmail (104) ──
+  autosSync(corpo: { public_key: string; legalmail: boolean; received: string[]; info: Record<string, unknown>; claim: boolean }) {
     return this.pedir<{ enabled: boolean; certificate_id: number | null; credentials: Array<{ id: string; target: string; ciphertext: string }>; fetch: BuscaDeAutos | null }>(
       'POST', 'autos/sync', { corpo })
   }
