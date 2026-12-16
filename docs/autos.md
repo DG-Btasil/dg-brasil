@@ -9,7 +9,8 @@ anexa ao caso. É pago, então **nada é baixado sozinho**.
 1. Em **Processos** (ou em DG Brasil → Integrações), clique em **Baixar
    processo** e digite o número. A tela mostra de qual processo é, se já há
    cópia e o custo, e só baixa depois de confirmar (ADMIN ou advogado). O mesmo
-   botão está na ficha do processo, aba **Documentos**. O processo precisa estar
+   botão está no topo da ficha do processo, sem digitar o número; o andamento
+   aparece na aba **Documentos**. O processo precisa estar
    cadastrado: é no caso dele que o PDF fica.
 2. O Legalmail busca no tribunal em segundo plano. O conector volta a olhar a
    cada 10 minutos, por até 24 horas. A **Vigia** precisa estar aberta.

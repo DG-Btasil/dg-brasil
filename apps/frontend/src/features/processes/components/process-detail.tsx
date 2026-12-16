@@ -37,6 +37,7 @@ import { ProcessOriginBadge } from "./process-origin-badge";
 import { DeadlinesTab } from "./tabs/deadlines-tab";
 import { EventsTab } from "./tabs/events-tab";
 import { OverviewTab } from "./tabs/overview-tab";
+import { DownloadProcessButton } from "@/features/autos/components/download-process-button";
 import { ProcessAutosStrip } from "@/features/autos/components/process-autos-strip";
 import { ProcessTasksPanel } from "@/features/process-tasks/components/process-tasks-panel";
 import type { ProcessTaskDTO } from "@/server/domain/process-tasks/dto";
@@ -79,6 +80,7 @@ export function ProcessDetail({
   const can = useCan();
   const [tab, setTab] = useUrlTab<TabKey>(TAB_KEYS, "visao-geral");
   const [dialog, setDialog] = useState<DialogState>(null);
+  const [downloads, setDownloads] = useState(0);
 
   const openDeadlines = useMemo(() => (deadlines.ok ? deadlines.data.items.filter((d) => d.status === "OPEN") : []), [deadlines]);
   const urgent = openDeadlines.some((d) => d.effectiveStatus === "OVERDUE" || ["TODAY", "TOMORROW"].includes(deadlineUrgency(d.dueDateLocal)));
@@ -142,22 +144,32 @@ export function ProcessDetail({
           </>
         }
         actions={
-          <Can permission="processes.edit">
-            <Button variant="secondary" icon={<NotebookPen className="size-4" aria-hidden />} onClick={() => setDialog({ kind: "event" })}>
-              Registrar andamento
-            </Button>
-            <Button icon={<CalendarPlus className="size-4" aria-hidden />} onClick={() => setDialog({ kind: "deadline" })}>
-              Adicionar prazo
-            </Button>
-            <ProcessActionsMenu processId={process.id} onDelete={() => setDialog({ kind: "delete" })} />
-          </Can>
+          <>
+            {/* Pedido feito: abre Documentos, onde o andamento do download aparece. */}
+            <DownloadProcessButton
+              process={{ id: process.id, title: process.title, cnj: process.cnj }}
+              onRequested={() => {
+                setDownloads((n) => n + 1);
+                setTab("documentos");
+              }}
+            />
+            <Can permission="processes.edit">
+              <Button variant="secondary" icon={<NotebookPen className="size-4" aria-hidden />} onClick={() => setDialog({ kind: "event" })}>
+                Registrar andamento
+              </Button>
+              <Button icon={<CalendarPlus className="size-4" aria-hidden />} onClick={() => setDialog({ kind: "deadline" })}>
+                Adicionar prazo
+              </Button>
+              <ProcessActionsMenu processId={process.id} onDelete={() => setDialog({ kind: "delete" })} />
+            </Can>
+          </>
         }
       />
 
       <Tabs items={tabs} value={active} onChange={setTab} label="Seções do processo" className="mb-5" />
 
       <TabPanel tabKey={active}>
-        {active === "documentos" && <ProcessAutosStrip processId={process.id} />}
+        {active === "documentos" && <ProcessAutosStrip key={downloads} processId={process.id} />}
         {active === "visao-geral" && <OverviewTab process={process} parties={parties} responsibleName={responsible?.name} lastMovementAt={lastMovementAt} />}
         {active === "tarefas" && tasks && (
           <ProcessTasksPanel
