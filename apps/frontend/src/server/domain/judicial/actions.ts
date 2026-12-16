@@ -4,8 +4,7 @@ import { z } from "zod";
 import { runAction } from "@/server/core/action";
 import {
   calendarDaySchema, caseValueSettingsSchema, countDecisionsSchema, coverageSchema, createDeadlineSchema, decideSchema, decisionTopicsSchema, idSchema,
-  listPublicationsSchema, monitorActiveSchema, previewSchema, processIdSchema, processSyncSchema, resolveDecisionSchema, saveMonitorSchema, settingsSchema,
-  syncNowSchema,
+  listPublicationsSchema, monitorActiveSchema, previewSchema, resolveDecisionSchema, saveMonitorSchema, settingsSchema,
 } from "./schemas";
 import * as service from "./service";
 
@@ -89,12 +88,6 @@ export async function saveDecisionTopicsAction(input: unknown) {
 export async function previewJudicialDeadlineAction(input: unknown) {
   return runAction({ name: "judicial.deadline_preview", permission: "processes.view", schema: previewSchema, input, handler: (ctx, v) => service.previewDeadline(ctx, v) });
 }
-export async function getProcessJudicialStatusAction(input: unknown) {
-  return runAction({ name: "judicial.process_status", permission: "processes.view", schema: processIdSchema, input, handler: (ctx, v) => service.getProcessStatus(ctx, v.processId) });
-}
-export async function setProcessJudicialSyncAction(input: unknown) {
-  return runAction({ name: "judicial.process_sync", permission: "processes.edit", schema: processSyncSchema, input, handler: (ctx, v) => service.setProcessSync(ctx, v.processId, v.enabled) });
-}
-export async function syncJudicialNowAction(input: unknown) {
-  return runAction({ name: "judicial.sync_now", schema: syncNowSchema, input, handler: (ctx, v) => service.syncNow(ctx, v.processId) });
+export async function syncJudicialNowAction() {
+  return runAction({ name: "judicial.sync_now", schema: empty, input: {}, handler: (ctx) => service.syncNow(ctx) });
 }

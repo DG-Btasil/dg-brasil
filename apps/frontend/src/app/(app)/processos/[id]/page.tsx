@@ -24,9 +24,6 @@ import { listProcessTasksAction } from "@/server/domain/process-tasks/actions";
 
 export const metadata: Metadata = { title: "Processo" };
 
-// "Buscar andamentos agora" (Server Action desta página) espera o DataJud até 2 min.
-export const maxDuration = 180;
-
 const fallback = (
   <PageContainer>
     <SkeletonRows rows={8} />

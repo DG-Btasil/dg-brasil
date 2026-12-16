@@ -164,8 +164,7 @@ para configurar isso está no [pós-MVP](../../deploy/pos-mvp.md), item 5.
 
 ## Publicações e andamentos para os agentes (decisão de 13/11/2026)
 
-A integração judicial do site (DJEN pelas OABs do escritório, DataJud pelo
-número CNJ) já guardava as publicações e os andamentos dos processos
+A integração judicial do site (DJEN pelas OABs do escritório; até a 105, também o DataJud) já guardava as publicações e os andamentos dos processos
 cadastrados. Faltava isso chegar aos agentes. Ficou assim:
 
 1. **Prazo de cada publicação, sozinho.** Publicação nova de processo

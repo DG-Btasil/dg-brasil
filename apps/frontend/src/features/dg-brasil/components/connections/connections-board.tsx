@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Bot, Cloud, Cpu, DownloadCloud, FileSearch, HardDrive, Newspaper, Scale, Workflow } from "lucide-react";
+import { Bot, Cloud, Cpu, DownloadCloud, FileSearch, HardDrive, Newspaper, Workflow } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox, Select } from "@/components/ui/form";
 import { Panel } from "@/components/ui/panel";
@@ -40,7 +40,7 @@ export interface ConnectionsData {
 /**
  * Central DG Brasil → Conexões (Roadmap 2.0): num lugar só, se a integração
  * do escritório está de pé — computador do escritório, esteira de agentes,
- * orquestrador das tarefas, DJEN, DataJud, autos (Legalmail) e Google Drive. Cada cartão leva à
+ * orquestrador das tarefas, DJEN, autos (Legalmail) e Google Drive. Cada cartão leva à
  * tela onde se resolve o problema.
  */
 export function ConnectionsBoard({ data }: { data: ConnectionsData }) {
@@ -63,14 +63,13 @@ export function ConnectionsBoard({ data }: { data: ConnectionsData }) {
         : activeOabs === 0
           ? "warn"
           : "ok";
-  const datajudHealth: Health = !judicial ? "unknown" : !judicial.settings.datajudEnabled ? "off" : judicial.processes.withError > 0 ? "warn" : "ok";
   const driveHealth: Health = !drive ? "unknown" : !drive.configured ? "off" : drive.syncErrors > 0 || drive.exportsFailed > 0 ? "warn" : "ok";
 
   const autos = data.autos.ok ? data.autos.data : undefined;
   const legalmail = autos?.connections.find((c) => c.legalmail.state !== "SEM_CHAVE")?.legalmail;
   const legalmailHealth: Health = !autos ? "unknown" : !autos.settings.enabled ? "off" : !autos.legalmailReady || legalmail?.state === "INDISPONIVEL" ? "warn" : "ok";
 
-  const cards = [officeHealth, pipelineHealth, djenHealth, datajudHealth, driveHealth, legalmailHealth];
+  const cards = [officeHealth, pipelineHealth, djenHealth, driveHealth, legalmailHealth];
   const problems = cards.filter((h) => h === "off" || h === "warn").length;
 
   return (
@@ -119,18 +118,6 @@ export function ConnectionsBoard({ data }: { data: ConnectionsData }) {
                   {formatNumber(judicial.publications.pending)}
                 </Link>
               </Line>
-            </>
-          ) : (
-            <Unavailable />
-          )}
-        </Card>
-        <Card icon={Scale} title="DataJud — andamentos" health={datajudHealth} href="/dg-brasil/integracoes" action="Ver integração judicial">
-          {judicial ? (
-            <>
-              <Line label="Acompanhamento">{judicial.settings.datajudEnabled ? "Ligado" : "Desligado"}</Line>
-              <Line label="Processos acompanhados">{formatNumber(judicial.processes.tracked)}</Line>
-              <Line label="Nunca sincronizados">{formatNumber(judicial.processes.neverSynced)}</Line>
-              <Line label="Com erro">{formatNumber(judicial.processes.withError)}</Line>
             </>
           ) : (
             <Unavailable />

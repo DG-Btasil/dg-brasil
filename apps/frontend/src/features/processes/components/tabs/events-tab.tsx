@@ -82,7 +82,7 @@ export function EventsTab({ processId, initial, onAdd }: { processId: string; in
         }
       />
       {events.length === 0 ? (
-        <EmptyState compact icon={History} title="Nenhum andamento registrado." description="Andamentos do tribunal, da integração e da equipe aparecerão aqui." />
+        <EmptyState compact icon={History} title="Nenhum andamento registrado." description="Publicações do DJEN e registros da equipe aparecerão aqui." />
       ) : (
         <PanelBody>
           <div role="group" aria-label="Filtrar por origem" className="mb-5 flex flex-wrap gap-1.5">

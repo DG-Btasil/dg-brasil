@@ -56,6 +56,6 @@ describe("rota agendada da busca judicial", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "PARTIAL", stats: { oabs: 1 } });
     expect(run).toHaveBeenCalledTimes(1);
-    expect(run.mock.calls[0][1]).toEqual({ trigger: "CRON", onlyDatajud: false });
+    expect(run.mock.calls[0][1]).toEqual({ trigger: "CRON" });
   });
 });

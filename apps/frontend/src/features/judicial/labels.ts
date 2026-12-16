@@ -70,12 +70,6 @@ export const RUN_STATUS_LABEL: Record<JudicialRunDTO["status"], string> = {
 };
 export const RUN_STATUS_TONE: Record<JudicialRunDTO["status"], Tone> = { RUNNING: "info", COMPLETED: "success", PARTIAL: "warning", FAILED: "danger" };
 
-export const RUN_SCOPE_LABEL: Record<JudicialRunDTO["scope"], string> = {
-  ALL: "Publicações e andamentos",
-  DATAJUD: "Andamentos (lote)",
-  PROCESS: "Um processo",
-};
-
 export const DEADLINE_TYPE_OPTIONS = [
   { value: "MANIFESTATION", label: "Manifestação" },
   { value: "REPLY", label: "Réplica / impugnação" },
@@ -93,12 +87,9 @@ export function runSummary(stats: Record<string, number> | undefined): string {
   if (stats.oabsChecked !== undefined && stats.oabs) parts.push(`${stats.oabsChecked}/${stats.oabs} OAB(s)`);
   if (stats.publicationsNew) parts.push(`${stats.publicationsNew} publicação(ões) nova(s)`);
   if (stats.publicationsOutsideDgBrasil) parts.push(`${stats.publicationsOutsideDgBrasil} fora do DG Brasil`);
-  if (stats.processesRead) parts.push(`${stats.processesRead} processo(s) lido(s)`);
-  if (stats.movementsNew) parts.push(`${stats.movementsNew} andamento(s) novo(s)`);
-  if (stats.processesLeftForNextRun) parts.push(`${stats.processesLeftForNextRun} para o próximo lote`);
   if (stats.djenBackfillWindows) parts.push(`${stats.djenBackfillWindows} período(s) antigo(s) relido(s)`);
   if (stats.djenBackfillLeftForNextRun) parts.push(`${stats.djenBackfillLeftForNextRun} OAB(s) com dias antigos por ler`);
-  if (stats.djenErrors || stats.datajudErrors) parts.push(`${(stats.djenErrors ?? 0) + (stats.datajudErrors ?? 0)} falha(s)`);
+  if (stats.djenErrors) parts.push(`${stats.djenErrors} falha(s)`);
   return parts.join(" · ") || "Nada novo";
 }
 

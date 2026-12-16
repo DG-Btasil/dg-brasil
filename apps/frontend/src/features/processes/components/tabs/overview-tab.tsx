@@ -12,7 +12,6 @@ import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table";
 import type { Page } from "@/server/core/pagination";
 import type { ProcessInternalDTO, ProcessPartyDTO } from "@/server/domain/processes/dto";
 import { usePermission } from "@/features/auth/hooks";
-import { ProcessJudicialCard } from "@/features/judicial/components/process-judicial-card";
 import { PARTY_TYPE_LABEL } from "../../party-input";
 import { CaseValueField } from "../case-value-field";
 import { CnjText } from "../cnj-text";
@@ -40,7 +39,7 @@ function OriginPanel({ process }: { process: ProcessInternalDTO }) {
           <RefreshCw className="mt-0.5 size-4 shrink-0 text-subtle" aria-hidden />
           <div>
             <p className="font-medium text-foreground">Sincronizado pelo provedor de acompanhamento processual</p>
-            <p className="mt-0.5 text-[12.5px] text-muted">Andamentos do tribunal chegam automaticamente pela integração.</p>
+            <p className="mt-0.5 text-[12.5px] text-muted">As publicações do DJEN chegam automaticamente pela integração.</p>
           </div>
         </PanelBody>
       </Panel>
@@ -229,7 +228,6 @@ export function OverviewTab({
             />
           </PanelBody>
         </Panel>
-        <ProcessJudicialCard processId={p.id} />
         <OriginPanel process={p} />
       </div>
     </div>

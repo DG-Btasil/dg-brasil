@@ -26,7 +26,7 @@ Este arquivo só diz **onde as coisas ficam**; não repita aqui o que os docs j�
 | `apps/frontend/src/server/core/` | Base de todo domínio: `action.ts` (`runAction`), `context.ts`, `errors.ts`, `db-errors.ts`, `validation.ts`, `pagination.ts` |
 | `apps/frontend/src/server/auth/` | Sessão e autorização no servidor (`session.ts`), ações de login e de equipe |
 | `apps/frontend/src/server/executor/` | Lado servidor da API `/api/executor/v1` (rota em `src/app/api/executor/v1/[...path]/route.ts`) |
-| `apps/frontend/src/server/integrations/` | Google Drive, judicial (DJEN, DataJud), consulta de CPF/CNPJ/CEP |
+| `apps/frontend/src/server/integrations/` | Google Drive, judicial (DJEN), consulta de CPF/CNPJ/CEP |
 | `apps/frontend/src/lib/` | Puro e compartilhado: `permissions/` (matriz RBAC, `can`), `constants/status.ts` (rótulos e status), `formatting/`, `auth/`, `supabase/` |
 | `apps/frontend/src/components/ui/` | Primitives visuais (Button, Panel, Field...) |
 | `apps/frontend/tests/integration/` | Testes de integração contra o Supabase de desenvolvimento (`*.int.test.ts`, `npm run test:integration`) |

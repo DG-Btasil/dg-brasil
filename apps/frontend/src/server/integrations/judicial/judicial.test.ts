@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { createLogger } from "@/server/core/logger";
 import { camel } from "@/server/domain/judicial/service";
-import { DatajudClient, DatajudError, normalizeDatajud } from "./datajud";
 import { DjenClient, DjenError, normalizeDjenItem, type DjenItem } from "./djen";
 import { BACKFILL_CHUNK_DAYS, backfillWindows, runJudicialSync, type JudicialDbFunction, type JudicialSyncDeps } from "./sync";
-import { addDays, datajudAlias, fixCase, formatCnj, htmlToText, isValidCnj, parseDatajudDate } from "./text";
+import { addDays, fixCase, formatCnj, htmlToText, isValidCnj } from "./text";
 
 vi.mock("server-only", () => ({}));
 
@@ -39,29 +38,13 @@ describe("texto e número do processo", () => {
     expect(fixCase("Intimação")).toBe("Intimação");
     expect(fixCase("  ")).toBeNull();
   });
-  it("CNJ: dígito verificador, máscara e índice do DataJud", () => {
+  it("CNJ: dígito verificador e máscara", () => {
     const c = cnj(1);
     expect(isValidCnj(c)).toBe(true);
     expect(isValidCnj(c.slice(0, 7) + "00" + c.slice(9))).toBe(c.slice(7, 9) === "00");
     expect(formatCnj(c)).toMatch(/^\d{7}-\d{2}\.2025\.8\.26\.0100$/);
-    expect(datajudAlias(cnj(1, "2025", "8", "26"))).toBe("tjsp");
-    expect(datajudAlias(cnj(1, "2025", "8", "19"))).toBe("tjrj");
-    expect(datajudAlias(cnj(1, "2025", "8", "07"))).toBe("tjdft");
-    expect(datajudAlias(cnj(1, "2025", "6", "07"))).toBe("tre-df");
-    expect(datajudAlias(cnj(1, "2025", "6", "26"))).toBe("tre-sp");
-    expect(datajudAlias(cnj(1, "2025", "6", "00"))).toBe("tse");
-    expect(datajudAlias(cnj(1, "2025", "4", "03"))).toBe("trf3");
-    expect(datajudAlias(cnj(1, "2025", "4", "07"))).toBeNull();
-    expect(datajudAlias(cnj(1, "2025", "5", "01"))).toBe("trt1");
-    expect(datajudAlias(cnj(1, "2025", "5", "00"))).toBe("tst");
-    expect(datajudAlias(cnj(1, "2025", "9", "26"))).toBe("tjmsp");
-    expect(datajudAlias(cnj(1, "2025", "3", "00"))).toBe("stj");
-    expect(datajudAlias(cnj(1, "2025", "1", "00"))).toBeNull();
   });
-  it("datas: dataAjuizamento yyyyMMddHHmmss e soma de dias", () => {
-    expect(parseDatajudDate("20210611100531")).toBe("2021-06-11");
-    expect(parseDatajudDate("2021-06-11T10:05:31Z")).toBe("2021-06-11");
-    expect(parseDatajudDate("lixo")).toBeNull();
+  it("datas: soma de dias", () => {
     expect(addDays("2026-11-03", -5)).toBe("2026-10-29");
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
   });
@@ -140,106 +123,6 @@ describe("DJEN", () => {
   });
 });
 
-const mov = (codigo: number, nome: string, dataHora: string, compl: unknown[] = []) => ({ codigo, nome, dataHora, complementosTabelados: compl, orgaoJulgador: { codigo: "123", nome: "Vara" } });
-const hits = (c: string) => [
-  { _id: `TJSP_G1_${c}`, _source: { numeroProcesso: c, grau: "G1", dataAjuizamento: "20250310093000", dataHoraUltimaAtualizacao: "2026-10-10T12:00:00Z",
-      classe: { nome: "Procedimento do Juizado Especial Cível" }, orgaoJulgador: { nome: "1ª Vara do JEC de Santos" },
-      assuntos: [{ nome: "Empréstimo consignado" }, { nome: "Indenização por dano moral" }],
-      movimentos: [mov(26, "Distribuído por sorteio", "2025-03-10T09:30:00Z"), mov(26, "Distribuído por sorteio", "2025-03-10T09:30:00Z"),
-        mov(970, "Audiência", "2025-05-01T13:00:00Z", [{ codigo: 2, nome: "designada", descricao: "situacao_da_audiencia", valor: 1 }]),
-        mov(970, "Audiência", "2025-05-01T13:00:00Z", [{ codigo: 2, nome: "cancelada", descricao: "situacao_da_audiencia", valor: 2 }])] } },
-  { _id: `TJSP_G2_${c}`, _source: { numeroProcesso: c, grau: "G2", dataAjuizamento: "20251001000000", dataHoraUltimaAtualizacao: "2026-10-13T12:00:00Z",
-      movimentos: [mov(51, "Conclusos para julgamento", "2026-10-13T10:00:00Z")] } },
-  { _id: `TJSP_10944_JE_10345_${c}`, _source: { numeroProcesso: c, grau: "JE" } },
-  { _id: "outro", _source: { numeroProcesso: cnj(2) } },
-];
-
-describe("DataJud", () => {
-  it("prazo da rodada: tentativa cortada no prazo; sem tempo nem começa (JUD-06)", async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify({ hits: { hits: [] } }), { status: 200 }));
-    const c = new DatajudClient({ fetch: f as unknown as typeof fetch, sleep: noSleep });
-    await expect(c.process(cnj(1), Date.now() + 5_000)).rejects.toMatchObject({ outOfTime: true, transient: true });
-    expect(f).not.toHaveBeenCalled();
-    const timeouts: number[] = [];
-    const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
-      timeouts.push(ms);
-      return new AbortController().signal;
-    });
-    try {
-      await c.process(cnj(1), Date.now() + 20_000);
-    } finally {
-      spy.mockRestore();
-    }
-    expect(timeouts[0]).toBeLessThanOrEqual(18_500);
-    expect(timeouts[0]).toBeGreaterThan(15_000);
-  });
-  it("tempo esgotado, 429 e 5xx são falhas passageiras; chave recusada não é", async () => {
-    const timeout = new DatajudClient({ fetch: (async () => { throw Object.assign(new Error("t"), { name: "TimeoutError" }); }) as unknown as typeof fetch, sleep: noSleep });
-    await expect(timeout.process(cnj(1))).rejects.toMatchObject({ transient: true, outOfTime: false });
-    const busy = new DatajudClient({ fetch: (async () => new Response("", { status: 503 })) as unknown as typeof fetch, sleep: noSleep });
-    await expect(busy.process(cnj(1))).rejects.toMatchObject({ transient: true });
-    const key = new DatajudClient({ fetch: (async () => new Response("", { status: 401 })) as unknown as typeof fetch, sleep: noSleep });
-    await expect(key.process(cnj(1))).rejects.toMatchObject({ transient: false });
-  });
-  it("CNJ sobrecarregado: espera até 2 min por tentativa e insiste 3 vezes na recusa (429), com pausa maior a cada vez", async () => {
-    let n = 0;
-    const waits: number[] = [];
-    const f = vi.fn(async () => (++n < 3 ? new Response("", { status: 429 }) : json({ hits: { hits: hits(cnj(1)) } })));
-    const c = new DatajudClient({ fetch: f as unknown as typeof fetch, sleep: async (ms) => void waits.push(ms) });
-    const timeouts: number[] = [];
-    const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
-      timeouts.push(ms);
-      return new AbortController().signal;
-    });
-    try {
-      expect((await c.process(cnj(1))).kind).toBe("ok");
-    } finally {
-      spy.mockRestore();
-    }
-    expect(f).toHaveBeenCalledTimes(3);
-    expect(waits).toEqual([4_000, 12_000]);
-    expect(timeouts).toEqual([120_000, 120_000, 120_000]);
-    // Recusa que não passa: desiste na terceira, como falha passageira (volta em 1 h).
-    const always = vi.fn(async () => new Response("", { status: 429 }));
-    await expect(new DatajudClient({ fetch: always as unknown as typeof fetch, sleep: noSleep }).process(cnj(1))).rejects.toMatchObject({ transient: true });
-    expect(always).toHaveBeenCalledTimes(3);
-  });
-  it("junta os graus, preenche os dados pelo 1º grau, deduplica movimento idêntico e mantém o que difere no complemento", () => {
-    const r = normalizeDatajud("tjsp", cnj(1), hits(cnj(1)));
-    if (r.kind !== "ok") throw new Error(r.kind);
-    expect(r.meta).toMatchObject({ court: "TJSP", court_unit: "1ª Vara do JEC de Santos", legal_class: "Procedimento do Juizado Especial Cível",
-      subject: "Empréstimo consignado; Indenização por dano moral", distribution_date: "2025-03-10", graus: ["G1", "G2", "JE"],
-      source_updated_at: "2026-10-13T12:00:00Z" });
-    expect(r.movements.map((m) => m.description)).toEqual([
-      "Distribuído por sorteio", "Audiência — situacao_da_audiencia: designada", "Audiência — situacao_da_audiencia: cancelada", "Conclusos para julgamento"]);
-    expect(new Set(r.movements.map((m) => m.external_id)).size).toBe(4);
-    // Determinístico: a mesma leitura gera as mesmas chaves (o banco não duplica).
-    const again = normalizeDatajud("tjsp", cnj(1), hits(cnj(1)));
-    expect(again.kind === "ok" && again.movements.map((m) => m.external_id)).toEqual(r.movements.map((m) => m.external_id));
-  });
-  it("sem documento do processo: não encontrado", () => {
-    expect(normalizeDatajud("tjsp", cnj(1), []).kind).toBe("not_found");
-  });
-  it("chama o índice certo com a chave; 404 = sem índice; 401 = chave trocada; 429 tenta de novo uma vez", async () => {
-    const calls: { url: string; auth: string }[] = [];
-    let n = 0;
-    const f = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-      calls.push({ url: String(url), auth: (init?.headers as Record<string, string>).Authorization });
-      n++;
-      return n === 1 ? new Response("", { status: 429 }) : json({ hits: { hits: hits(cnj(1)) } });
-    });
-    const c = new DatajudClient({ fetch: f as unknown as typeof fetch, apiKey: "chave", sleep: noSleep });
-    expect((await c.process(cnj(1))).kind).toBe("ok");
-    expect(calls.map((x) => x.url)).toEqual(Array(2).fill("https://api-publica.datajud.cnj.jus.br/api_publica_tjsp/_search"));
-    expect(calls[0].auth).toBe("APIKey chave");
-    const c404 = new DatajudClient({ fetch: (async () => new Response("", { status: 404 })) as unknown as typeof fetch, sleep: noSleep });
-    expect((await c404.process(cnj(1))).kind).toBe("unsupported");
-    const c401 = new DatajudClient({ fetch: (async () => new Response("", { status: 401 })) as unknown as typeof fetch, sleep: noSleep });
-    await expect(c401.process(cnj(1))).rejects.toThrow(/DATAJUD_API_KEY/);
-    expect((await c404.process(cnj(1, "2025", "1", "00"))).kind).toBe("unsupported");
-  });
-});
-
 describe("rodada", () => {
   function deps(over: Partial<JudicialSyncDeps> = {}, begin: Record<string, unknown> = {}) {
     const calls: { fn: JudicialDbFunction; args: unknown[] }[] = [];
@@ -247,45 +130,30 @@ describe("rodada", () => {
       log: createLogger({ test: "judicial" }),
       db: (async (fn: JudicialDbFunction, args: unknown[]) => {
         calls.push({ fn, args });
-        if (fn === "judicial_sync_begin") return { busy: false, run_id: "run-1", djen_enabled: true, datajud_enabled: true, lookback_days: 5, today: "2026-11-03",
+        if (fn === "judicial_sync_begin") return { busy: false, run_id: "run-1", djen_enabled: true, lookback_days: 5, today: "2026-11-03",
           oabs: [{ oab_number: "225006", oab_state: "RJ" }, { oab_number: "548089", oab_state: "SP" }], ...begin };
         if (fn === "judicial_ingest_djen") return { ok: true, found: 2, new: 1, duplicates: 1, unmatched: 0 };
-        if (fn === "judicial_datajud_queue") return [{ ref_id: "r1", legal_process_id: "p1", cnj: cnj(1), baseline: true }, { ref_id: "r2", legal_process_id: "p2", cnj: cnj(2), baseline: false }];
-        if (fn === "judicial_ingest_datajud") return { ok: true, inserted: 3 };
         return null;
       }) as JudicialSyncDeps["db"],
       djen: { byOab: async () => [] as DjenItem[] },
-      datajud: { process: async (c: string) => (c === cnj(1) ? normalizeDatajud("tjsp", c, hits(c)) : { kind: "not_found" as const, message: "ainda não aparece" }) },
       ...over,
     };
     return { d, calls };
   }
 
-  it("DJEN na janela de 5 dias, DataJud da fila, fecha COMPLETED com as contagens", async () => {
+  it("DJEN na janela de 5 dias, fecha COMPLETED com as contagens", async () => {
     const byOab = vi.fn(async () => [] as DjenItem[]);
     const { d, calls } = deps({ djen: { byOab } });
     const r = await runJudicialSync(d, { trigger: "CRON" });
     expect(r.busy).toBe(false);
     if (r.busy || r.idle) return;
     expect(byOab.mock.calls).toEqual([["225006", "RJ", "2026-10-29", "2026-11-03", undefined], ["548089", "SP", "2026-10-29", "2026-11-03", undefined]]);
-    expect([r.status, r.stats.oabsChecked, r.stats.publicationsNew, r.stats.processesRead, r.stats.processesNotFound, r.stats.movementsNew]).toEqual(["COMPLETED", 2, 2, 1, 1, 3]);
+    expect([r.status, r.stats.oabsChecked, r.stats.publicationsNew]).toEqual(["COMPLETED", 2, 2]);
+    expect(calls[0].args).toEqual(["CRON", null]);
     const fin = calls.find((c) => c.fn === "judicial_sync_finish")!;
     expect(fin.args.slice(0, 2)).toEqual(["run-1", "COMPLETED"]);
-    const notFound = calls.find((c) => c.fn === "judicial_ingest_datajud" && c.args[1] === "r2")!;
-    // 075: o "não encontrado" vai marcado em p_meta, com a mesma assinatura (6 argumentos).
-    expect(notFound.args).toEqual(["run-1", "r2", false, "ainda não aparece", { error_kind: "NOT_FOUND" }, null]);
   });
-  it("sem índice no DataJud: falha sem a marca de não encontrado (075)", async () => {
-    const { d, calls } = deps({ datajud: { process: async () => ({ kind: "unsupported" as const, message: "sem índice" }) } });
-    const r = await runJudicialSync(d, { trigger: "CRON" });
-    if (r.busy || r.idle) throw new Error("busy");
-    expect([r.status, r.stats.processesNotFound]).toEqual(["COMPLETED", 2]);
-    expect(calls.filter((c) => c.fn === "judicial_ingest_datajud").map((c) => c.args.slice(2))).toEqual([
-      [false, "sem índice", null, null],
-      [false, "sem índice", null, null],
-    ]);
-  });
-  it("limite do DJEN: registra a falha, para o DJEN da rodada e segue para o DataJud; PARTIAL", async () => {
+  it("limite do DJEN: registra a falha, para a rodada e deixa as outras OABs para o próximo lote; PARTIAL", async () => {
     const byOab = vi.fn(async () => {
       throw new DjenError("DJEN: limite", true);
     });
@@ -293,7 +161,7 @@ describe("rodada", () => {
     const r = await runJudicialSync(d, { trigger: "CRON" });
     if (r.busy || r.idle) throw new Error("busy");
     expect(byOab).toHaveBeenCalledTimes(1);
-    expect([r.status, r.stats.djenErrors, r.stats.oabsLeftForNextRun, r.stats.processesRead]).toEqual(["PARTIAL", 1, 1, 1]);
+    expect([r.status, r.stats.djenErrors, r.stats.oabsLeftForNextRun]).toEqual(["PARTIAL", 1, 1]);
     expect(calls.find((c) => c.fn === "judicial_ingest_djen")!.args.slice(5, 7)).toEqual([false, "DJEN: limite"]);
   });
   it("tempo esgotado: não começa trabalho novo, mas fecha a rodada", async () => {
@@ -306,7 +174,7 @@ describe("rodada", () => {
   });
   it("DJEN só começa uma OAB se couber no tempo da rodada; as outras ficam para o próximo lote", async () => {
     const byOab = vi.fn(async () => [] as DjenItem[]);
-    const { d } = deps({ djen: { byOab }, now: () => 30_000, deadline: 40_000, djenCallBudgetMs: 12_000 }, { datajud_enabled: false });
+    const { d } = deps({ djen: { byOab }, now: () => 30_000, deadline: 40_000, djenCallBudgetMs: 12_000 });
     const r = await runJudicialSync(d, { trigger: "CRON" });
     if (r.busy || r.idle) throw new Error("busy");
     expect(byOab).not.toHaveBeenCalled();
@@ -317,61 +185,25 @@ describe("rodada", () => {
       if (n === "548089" || n === "1") throw new DjenError("não coube", false, true);
       return [] as DjenItem[];
     });
-    const { d, calls } = deps({ djen: { byOab } }, { datajud_enabled: false });
+    const { d, calls } = deps({ djen: { byOab } });
     const r = await runJudicialSync(d, { trigger: "CRON" });
     if (r.busy || r.idle) throw new Error("busy");
     expect([r.status, r.stats.oabsChecked, r.stats.oabsLeftForNextRun, r.stats.djenErrors]).toEqual(["COMPLETED", 1, 1, 0]);
     expect(calls.filter((c) => c.fn === "judicial_ingest_djen").map((c) => c.args[5])).toEqual([true]);
-    const big = deps({ djen: { byOab } }, { datajud_enabled: false, oabs: [{ oab_number: "1", oab_state: "SP" }] });
+    const big = deps({ djen: { byOab } }, { oabs: [{ oab_number: "1", oab_state: "SP" }] });
     const r2 = await runJudicialSync(big.d, { trigger: "CRON" });
     if (r2.busy || r2.idle) throw new Error("busy");
     expect([r2.status, r2.stats.djenErrors]).toEqual(["PARTIAL", 1]);
   });
-  it("DataJud instável: falha passageira vai ao banco como passageira; depois de 3, para a rodada (JUD-04)", async () => {
-    const process = vi.fn(async () => {
-      throw new DatajudError("DataJud não respondeu (tempo esgotado)", true);
-    });
-    const queue = Array.from({ length: 6 }, (_, i) => ({ ref_id: `r${i}`, legal_process_id: `p${i}`, cnj: cnj(1), baseline: false }));
-    const { d, calls } = deps({ datajud: { process }, datajudConcurrency: 1 }, { djen_enabled: false, oabs: [] });
-    const db = d.db;
-    d.db = (async (fn: JudicialDbFunction, args: unknown[]) => (fn === "judicial_datajud_queue" ? queue : db(fn, args))) as JudicialSyncDeps["db"];
-    const r = await runJudicialSync(d, { trigger: "CRON" });
-    if (r.busy || r.idle) throw new Error("busy");
-    expect(process).toHaveBeenCalledTimes(3);
-    expect([r.status, r.stats.datajudErrors, r.stats.processesLeftForNextRun]).toEqual(["PARTIAL", 3, 3]);
-    expect(calls.filter((c) => c.fn === "judicial_ingest_datajud").map((c) => c.args[6])).toEqual([true, true, true]);
+  it("busca pedida na tela: passa quem pediu", async () => {
+    const { d, calls } = deps();
+    await runJudicialSync(d, { trigger: "MANUAL", requestedBy: "u1" });
+    expect(calls[0].args).toEqual(["MANUAL", "u1"]);
   });
-  it("DataJud sem tempo para começar: fica para o próximo lote, sem falha", async () => {
-    const process = vi.fn(async () => {
-      throw new DatajudError("Sem tempo", true, true);
-    });
-    const { d, calls } = deps({ datajud: { process }, datajudConcurrency: 1 }, { djen_enabled: false, oabs: [] });
-    const r = await runJudicialSync(d, { trigger: "CRON" });
-    if (r.busy || r.idle) throw new Error("busy");
-    expect([r.status, r.stats.datajudErrors, r.stats.processesLeftForNextRun]).toEqual(["COMPLETED", 0, 2]);
-    expect(calls.some((c) => c.fn === "judicial_ingest_datajud")).toBe(false);
-  });
-  it("DataJud só começa consulta que cabe no tempo da rodada", async () => {
-    const process = vi.fn(async (c: string) => normalizeDatajud("tjsp", c, hits(c)));
-    const { d } = deps({ datajud: { process }, now: () => 10_000, deadline: 40_000, datajudCallBudgetMs: 35_000 }, { djen_enabled: false, oabs: [] });
-    const r = await runJudicialSync(d, { trigger: "CRON" });
-    if (r.busy || r.idle) throw new Error("busy");
-    expect(process).not.toHaveBeenCalled();
-    expect(r.stats.processesLeftForNextRun).toBe(2);
-  });
-  it("busca manual de um processo: passa quem pediu e o processo; DJEN fica de fora", async () => {
-    const byOab = vi.fn(async () => [] as DjenItem[]);
-    const { d, calls } = deps({ djen: { byOab } }, { djen_enabled: false, oabs: [] });
-    await runJudicialSync(d, { trigger: "MANUAL", requestedBy: "u1", processId: "p1" });
-    expect(calls[0].args).toEqual(["MANUAL", "u1", "p1", false]);
-    expect(calls.find((c) => c.fn === "judicial_datajud_queue")!.args).toEqual([150, "p1"]);
-    expect(byOab).not.toHaveBeenCalled();
-  });
-  it("lote só do DataJud sem nada vencido: ocioso, sem rodada", async () => {
+  it("nada a ler: ociosa, sem abrir rodada", async () => {
     const { d, calls } = deps({}, { idle: true, run_id: undefined });
-    expect(await runJudicialSync(d, { trigger: "CRON", onlyDatajud: true })).toEqual({ busy: false, idle: true });
+    expect(await runJudicialSync(d, { trigger: "CRON" })).toEqual({ busy: false, idle: true });
     expect(calls).toHaveLength(1);
-    expect(calls[0].args).toEqual(["CRON", null, null, true]);
   });
   it("outra rodada em andamento: busy, sem fechar nada", async () => {
     const { d, calls } = deps({}, { busy: true, run_id: undefined });
@@ -389,12 +221,11 @@ describe("dias antigos por ler (062)", () => {
       log: createLogger({ test: "judicial" }),
       db: (async (fn: JudicialDbFunction, args: unknown[]) => {
         calls.push({ fn, args });
-        if (fn === "judicial_sync_begin") return { busy: false, run_id: "run-1", djen_enabled: true, datajud_enabled: false, lookback_days: 5, today: "2026-11-13", oabs };
+        if (fn === "judicial_sync_begin") return { busy: false, run_id: "run-1", djen_enabled: true, lookback_days: 5, today: "2026-11-13", oabs };
         if (fn === "judicial_ingest_djen") return { ok: true, found: 1, new: 1, duplicates: 0, unmatched: 0 };
         return null;
       }) as JudicialSyncDeps["db"],
       djen: { byOab: async () => [] as DjenItem[] },
-      datajud: { process: async () => ({ kind: "not_found" as const, message: "x" }) },
       ...over,
     };
     return { d, calls };

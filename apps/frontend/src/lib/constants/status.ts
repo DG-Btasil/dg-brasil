@@ -702,10 +702,6 @@ export const INTEGRATION_STATUS_TONE: Record<IntegrationStatus, Tone> = {
 /* Integração Judicial                                                 */
 /* ------------------------------------------------------------------ */
 
-/** Fontes de dados jurídicos externos. Nova fonte = novo valor aqui + provedor no registro. */
-export const JUDICIAL_SOURCES = ["DJEN", "DATAJUD"] as const;
-export type JudicialSource = (typeof JUDICIAL_SOURCES)[number];
-
 export const JUDICIAL_CAPABILITIES = [
   "COMMUNICATIONS",
   "PUBLICATIONS",

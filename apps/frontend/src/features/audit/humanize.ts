@@ -432,7 +432,7 @@ export const AUDIT_FIELD_LABEL: Record<string, string> = {
   enabled: "ligado ou desligado",
   execution_enabled: "execução dos agentes",
   djen_enabled: "busca no DJEN",
-  datajud_enabled: "busca no DataJud",
+  datajud_enabled: "busca de andamentos",
   lookback_days: "dias de busca retroativa",
   deadline_agent_id: "agente de prazos",
   deadline_auto_apply: "prazo direto na agenda",

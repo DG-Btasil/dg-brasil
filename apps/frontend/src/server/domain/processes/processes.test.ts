@@ -265,9 +265,9 @@ describe("mapeamento banco → domínio", () => {
       source: "JUDICIAL_INTEGRATION" as const,
       important: true,
       created_at: "2026-10-01T00:00:00Z",
-      external_provider: "DATAJUD",
+      external_provider: "DJEN",
     };
-    expect(eventFromRow(ev, "INTERNAL").externalProvider).toBe("DATAJUD");
+    expect(eventFromRow(ev, "INTERNAL").externalProvider).toBe("DJEN");
     expect(eventFromRow(ev, "PARTNER").externalProvider).toBeUndefined();
   });
 });

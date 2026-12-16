@@ -48,7 +48,7 @@ contam **só o download das peças**. O gasto total está no extrato do Legalmai
 
 Na ordem: migration 104, site, conector.
 
-1. No computador que vai baixar, rode o instalador de novo (conector **1.6.0**) e
+1. No computador que vai baixar, rode o instalador de novo (conector **1.6.1**) e
    abra a **Vigia**. O 1.5.0 continua funcionando, mas o 1.6.0 apaga do
    computador as senhas de tribunal que a versão anterior guardava.
 2. Em **DG Brasil → Integrações → Autos dos processos** (só ADMIN), o computador
