@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Copy, Monitor, Plus, Power, PowerOff } from "lucide-react";
+import { Copy, Download, Monitor, Plus, Power, PowerOff } from "lucide-react";
 import { ActionErrorState } from "@/components/feedback/action-error";
 import { Callout, EmptyState, SkeletonRows } from "@/components/feedback/states";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +12,7 @@ import { DefinitionGrid, Panel, PanelBody, PanelHeader } from "@/components/ui/p
 import { TBody, THead, Table, Td, Th, Tr } from "@/components/ui/table";
 import { callAction, type ActionResult } from "@/lib/actions/result";
 import { useActionFeedback } from "@/lib/actions/use-action-feedback";
+import { LATEST_EXECUTOR_VERSION, executorVersionState, installerCommand, parseExecutorVersion } from "@/lib/constants/executor-version";
 import { formatDateTime, formatEventTime, formatNumber } from "@/lib/formatting";
 import { usePermission } from "@/features/auth/hooks";
 import { VerifyNowButton } from "@/features/dg-brasil/components/verify-now";
@@ -168,6 +169,7 @@ function KillSwitch({ status, canToggle, onChanged }: { status: AiRuntimeStatusD
 function Executors({ list, onChanged }: { list: ExecutorDTO[]; onChanged: () => void }) {
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<ExecutorDTO | null>(null);
+  const [updating, setUpdating] = useState<ExecutorDTO | null>(null);
   return (
     <Panel>
       <PanelHeader
@@ -200,16 +202,32 @@ function Executors({ list, onChanged }: { list: ExecutorDTO[]; onChanged: () => 
                 <Td className="font-medium text-foreground">{e.name}</Td>
                 <Td className="font-mono text-[12px] text-muted">{e.tokenPrefix}…</Td>
                 <Td className="text-muted">{e.lastSeenAt ? formatEventTime(e.lastSeenAt) : "Nunca"}</Td>
-                <Td className="text-[12px] text-muted">{e.clientVersion ?? "—"}</Td>
+                <Td>
+                  <ExecutorVersion executor={e} />
+                </Td>
                 <Td className="text-right tabular">{formatNumber(e.running)}</Td>
                 <Td>
                   {e.revokedAt ? <Badge tone="neutral">Revogado</Badge> : e.online ? <Badge tone="success">Conectado</Badge> : <Badge tone="gold">Desconectado</Badge>}
                 </Td>
                 <Td className="text-right">
                   {!e.revokedAt && (
-                    <Button size="sm" variant="ghost" onClick={() => setRevoking(e)}>
-                      Revogar
-                    </Button>
+                    <div className="flex justify-end gap-1">
+                      {/* Quem nunca conectou ainda não tem token guardado: instala pelo comando de quando foi autorizado. */}
+                      {e.clientVersion && (
+                        <Button
+                          size="sm"
+                          variant={executorVersionState(e.clientVersion) === "CURRENT" ? "ghost" : "secondary"}
+                          icon={<Download className="size-4" aria-hidden />}
+                          onClick={() => setUpdating(e)}
+                          aria-label={`Atualizar ${e.name}`}
+                        >
+                          Atualizar
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => setRevoking(e)} aria-label={`Revogar ${e.name}`}>
+                        Revogar
+                      </Button>
+                    </div>
                   )}
                 </Td>
               </Tr>
@@ -218,8 +236,74 @@ function Executors({ list, onChanged }: { list: ExecutorDTO[]; onChanged: () => 
         </Table>
       )}
       {creating && <CreateExecutorDialog onClose={() => setCreating(false)} onCreated={onChanged} />}
+      {updating && <UpdateExecutorDialog executor={updating} onClose={() => setUpdating(null)} />}
       {revoking && <RevokeDialog executor={revoking} onClose={() => setRevoking(null)} onDone={onChanged} />}
     </Panel>
+  );
+}
+
+const versionNumber = (e: ExecutorDTO) => parseExecutorVersion(e.clientVersion)?.join(".");
+
+/** Versão do programa no computador e, se for o caso, o aviso de atualização. */
+function ExecutorVersion({ executor: e }: { executor: ExecutorDTO }) {
+  const state = executorVersionState(e.clientVersion);
+  if (state === "UNKNOWN") return <span className="text-[12px] text-muted">—</span>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted">
+      <span className="tabular">{versionNumber(e) ?? "antiga"}</span>
+      {!e.revokedAt &&
+        (state === "CURRENT" ? <Badge tone="success">Em dia</Badge> : state === "AVAILABLE" ? <Badge tone="warning">Atualização disponível</Badge> : <Badge tone="danger">Precisa atualizar</Badge>)}
+    </span>
+  );
+}
+
+/** Atualiza o programa de um computador já autorizado: o mesmo instalador, mantendo o token. */
+function UpdateExecutorDialog({ executor: e, onClose }: { executor: ExecutorDTO; onClose: () => void }) {
+  const toast = useToast();
+  const [copied, setCopied] = useState(false);
+  const state = executorVersionState(e.clientVersion);
+  const command = installerCommand(window.location.origin, { keepToken: true });
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied(true);
+      toast({ tone: "success", title: "Comando copiado" });
+    } catch {
+      toast({ tone: "warning", title: "Não foi possível copiar", description: "Selecione o texto e copie à mão." });
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={`Atualizar ${e.name}`}
+      description={`Versão instalada: ${versionNumber(e) ?? "antiga"}. Versão mais nova: ${LATEST_EXECUTOR_VERSION}.`}
+      footer={<Button onClick={onClose}>Fechar</Button>}
+    >
+      <div className="space-y-4 text-[13px] text-foreground">
+        {state === "CURRENT" && <Callout tone="success">Este computador está em dia. Não precisa atualizar.</Callout>}
+        {state === "REQUIRED" && <Callout tone="warning">Esta versão é antiga demais: o computador não recebe trabalhos até atualizar.</Callout>}
+        <ol className="list-decimal space-y-3 pl-5">
+          <li>
+            No <strong>{e.name}</strong>, feche a janela da Vigia, se estiver aberta.
+          </li>
+          <li>
+            Abra o menu Iniciar, digite <strong>PowerShell</strong> e abra.
+          </li>
+          <li>
+            Cole este comando e aperte Enter:
+            <pre className="mt-1.5 overflow-x-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-[11.5px]">{command}</pre>
+            <Button variant="secondary" size="sm" className="mt-1.5" icon={<Copy className="size-4" aria-hidden />} onClick={copy}>
+              {copied ? "Copiado" : "Copiar comando"}
+            </Button>
+          </li>
+          <li>Quando aparecer “Pronto”, abra a Vigia de novo pelo atalho da área de trabalho. A versão nova aparece aqui no próximo contato.</li>
+        </ol>
+        <p className="text-[12.5px] text-muted">O computador continua autorizado: não precisa gerar nem colar token.</p>
+      </div>
+    </Dialog>
   );
 }
 
@@ -251,9 +335,7 @@ function CreateExecutorDialog({ onClose, onCreated }: { onClose: () => void; onC
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const config = created ? JSON.stringify({ url: origin, token: created.token }, null, 2) : "";
   // Roadmap 2.0: um comando só no PowerShell do computador do escritório (public/executor/instalar.ps1).
-  const installCommand = origin.endsWith("app.dgbrasil.adv.br")
-    ? `irm ${origin}/executor/instalar.ps1 | iex`
-    : `$env:DG_BRASIL_URL='${origin}'; irm ${origin}/executor/instalar.ps1 | iex`;
+  const installCommand = installerCommand(origin);
 
   async function copy(text: string, what: string) {
     try {
