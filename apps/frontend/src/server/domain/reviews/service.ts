@@ -105,10 +105,12 @@ function queueFilters(ctx: ServiceContext, input: ListReviewAgentsInput): repo.R
   };
 }
 
+const groupFilter = (input: { groupRunId?: string; groupCaseId?: string }): repo.ReviewFilters["group"] =>
+  input.groupRunId ? { kind: "run", id: input.groupRunId } : input.groupCaseId ? { kind: "case", id: input.groupCaseId } : undefined;
+
 export async function listReviews(ctx: ServiceContext, input: ListReviewsInput): Promise<Page<ReviewListItem>> {
   requireReviewer(ctx, "reviews.view");
-  const group = input.groupRunId ? { kind: "run" as const, id: input.groupRunId } : input.groupCaseId ? { kind: "case" as const, id: input.groupCaseId } : undefined;
-  const { rows, total } = await repo.list(ctx.db, { ...queueFilters(ctx, input), group }, input, { column: input.column, ascending: input.ascending });
+  const { rows, total } = await repo.list(ctx.db, { ...queueFilters(ctx, input), group: groupFilter(input) }, input, { column: input.column, ascending: input.ascending });
   return toPage(rows.map(listItemFromRow), total, input);
 }
 
@@ -135,7 +137,7 @@ const SELECTION_CHUNK = 100;
  */
 export async function listReviewSelection(ctx: ServiceContext, input: ListReviewSelectionInput): Promise<ReviewSelectionDTO> {
   requireReviewer(ctx, "reviews.decide");
-  const { ids, total } = await repo.listIds(ctx.db, queueFilters(ctx, input), input.sortDirection === "asc", MAX_SELECT_ALL_REVIEWS);
+  const { ids, total } = await repo.listIds(ctx.db, { ...queueFilters(ctx, input), group: groupFilter(input) }, input.sortDirection === "asc", MAX_SELECT_ALL_REVIEWS);
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += SELECTION_CHUNK) chunks.push(ids.slice(i, i + SELECTION_CHUNK));
   const rows = (await Promise.all(chunks.map((chunk) => repo.listByIds(ctx.db, chunk)))).flat();

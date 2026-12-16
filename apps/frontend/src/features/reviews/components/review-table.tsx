@@ -53,13 +53,14 @@ function Waiting({ review }: { review: ReviewListItem }) {
   );
 }
 
-/** Marcação de itens para a decisão em conjunto (só dentro de um grupo). */
+/** Marcação de itens para a decisão em conjunto (o "Selecionar tudo" fica no topo da fila). */
 export interface ReviewSelection {
-  selected: ReadonlySet<string>;
+  selected: { has(id: string): boolean };
   /** Por que o item não pode ser marcado; `undefined` = pode. */
   blocked: (review: ReviewListItem) => string | undefined;
-  onToggle: (id: string, checked: boolean) => void;
-  onToggleAll: (ids: string[], checked: boolean) => void;
+  onToggle: (review: ReviewListItem, checked: boolean) => void;
+  /** A fila está sendo relida: marcar agora pegaria linha de outro filtro. */
+  disabled?: boolean;
 }
 
 /**
@@ -84,9 +85,6 @@ export function ReviewTable({
   caption?: string;
 }) {
   const users = useDirectoryUserMap();
-  const selectable = selection ? rows.filter((r) => isOpen(r) && !selection.blocked(r)).map((r) => r.id) : [];
-  const selectedCount = selectable.filter((id) => selection?.selected.has(id)).length;
-  const allSelected = selectable.length > 0 && selectedCount === selectable.length;
   return (
     <div className="overflow-x-auto">
       <table className={`w-full table-fixed border-collapse text-left text-[13px] ${showCase ? "min-w-[1200px]" : "min-w-[1024px]"}`}>
@@ -105,15 +103,7 @@ export function ReviewTable({
           <tr>
             {selection && (
               <Th className="pr-0">
-                {selectable.length > 0 && (
-                  <Checkbox
-                    label={<span className="sr-only">Marcar todos os itens que podem ser decididos em conjunto</span>}
-                    checked={allSelected}
-                    indeterminate={selectedCount > 0 && !allSelected}
-                    // Com alguns marcados, o clique marca todos (como nas listas de e-mail).
-                    onChange={() => selection.onToggleAll(selectable, !allSelected)}
-                  />
-                )}
+                <span className="sr-only">Marcar</span>
               </Th>
             )}
             <Th>Revisão</Th>
@@ -130,14 +120,17 @@ export function ReviewTable({
             const reason = selection && isOpen(r) ? selection.blocked(r) : undefined;
             const responsible = r.assignedReviewerId ? users.get(r.assignedReviewerId)?.name : undefined;
             return (
-              <Tr key={r.id} className="hover:bg-navy-50/40">
+              <Tr key={r.id} className={selection?.selected.has(r.id) ? "bg-navy-50" : "hover:bg-navy-50/40"}>
                 {selection && (
                   <Td className="pr-0">
                     {isOpen(r) && !reason && (
                       <Checkbox
                         label={<span className="sr-only">Marcar {r.detail ? `${r.subject}: ${r.detail}` : r.subject}</span>}
+                        // A área de toque é maior que o quadradinho (celular).
+                        className="-m-2 p-2"
                         checked={selection.selected.has(r.id)}
-                        onChange={(e) => selection.onToggle(r.id, e.target.checked)}
+                        disabled={selection.disabled}
+                        onChange={(e) => selection.onToggle(r, e.target.checked)}
                       />
                     )}
                   </Td>
