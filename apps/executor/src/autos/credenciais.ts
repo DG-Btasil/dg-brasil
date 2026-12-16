@@ -6,24 +6,21 @@ import { caminhoConfig } from '../config.js'
 import { ErroAutos } from './erros.js'
 
 /**
- * Senhas dos tribunais e chave do Legalmail, num arquivo criptografado pelo
+ * Token do Legalmail, num arquivo criptografado pelo
  * Windows (DPAPI): só o usuário que gravou, neste computador, consegue abrir.
  * Copiado para outro lugar, não serve para nada. Fica em %APPDATA%\DGBrasil,
  * pasta que a sessão da Vigia é proibida de ler, e nunca vai para o DG Brasil:
- * a senha digitada lá chega cifrada com a chave pública deste cofre (cifra.ts).
+ * o token digitado lá chega cifrada com a chave pública deste cofre (cifra.ts).
  */
 
 const Credenciais = z.object({
-  /** Abre as senhas que vêm de DG Brasil → Integrações. */
+  /** Abre o token que vem de DG Brasil → Integrações. */
   chave_privada: z.string().min(1).optional(),
-  mni: z.record(z.string(), z.object({
-    usuario: z.string().min(1), senha: z.string().min(1), modo: z.enum(['direta', 'sha256-data']).optional(),
-    /** O tribunal recusou: não tenta de novo até alguém gravar a credencial outra vez (repetir bloqueia a conta). */
+  legalmail: z.object({
+    chave: z.string().min(1),
+    /** O Legalmail recusou: não tenta de novo até alguém enviar outro token. */
     recusada_em: z.string().optional(),
-    /** Última vez que o tribunal aceitou a senha (a tela mostra "funcionando"). */
-    ok_em: z.string().optional(),
-  })).default({}),
-  legalmail: z.object({ chave: z.string().min(1), certificado_id: z.number().int().positive().optional(), limite_reais: z.number().positive(), recusada_em: z.string().optional() }).optional(),
+  }).optional(),
 })
 export type Credenciais = z.infer<typeof Credenciais>
 
@@ -36,7 +33,7 @@ export const dpapi: Dpapi = (acao, dados) => new Promise((ok, falha) => {
   const exe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
   const script = `$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd()); [Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${acao}($b,$null,'CurrentUser')))`
   const p = execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
-    (e, saida) => (e ? falha(new ErroAutos('CONFIG', 'O Windows não conseguiu abrir as credenciais dos autos. Grave de novo com "autos configurar".')) : ok(Buffer.from(String(saida), 'base64'))))
+    (e, saida) => (e ? falha(new ErroAutos('CONFIG', 'O Windows não conseguiu abrir o token do Legalmail guardado. Apague o arquivo autos.dat e envie o token de novo em DG Brasil → Integrações.')) : ok(Buffer.from(String(saida), 'base64'))))
   p.stdin?.end(dados.toString('base64'))
 })
 
@@ -45,7 +42,7 @@ export const caminhoCofre = (env: NodeJS.ProcessEnv = process.env): string => jo
 export function abrirCofre(arquivo = caminhoCofre(), cripto: Dpapi = dpapi): Cofre {
   // Abrir custa um processo do Windows e o laço lê a cada minuto: só reabre se o arquivo mudou.
   let guardado: { em: number; c: Credenciais } | null = null
-  return {
+  const cofre: Cofre = {
     async ler() {
       const em = await stat(arquivo).then((s) => s.mtimeMs, () => 0)
       if (guardado && em && guardado.em === em) return structuredClone(guardado.c)
@@ -53,16 +50,19 @@ export function abrirCofre(arquivo = caminhoCofre(), cripto: Dpapi = dpapi): Cof
       try {
         b = await readFile(arquivo)
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { mni: {} }
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {}
         throw new ErroAutos('CONFIG', 'Não foi possível ler as credenciais dos autos.')
       }
       const aberto = await cripto('Unprotect', b)
       try {
-        const c = Credenciais.parse(JSON.parse(aberto.toString('utf8')))
-        guardado = { em, c }
+        const cru = JSON.parse(aberto.toString('utf8')) as object
+        const c = Credenciais.parse(cru)
+        // Até a 1.5.0 havia senha de tribunal aqui (MNI, que saiu): apaga do disco na primeira leitura.
+        if ('mni' in cru) await cofre.gravar(c).catch(() => undefined)
+        else guardado = { em, c }
         return structuredClone(c)
       } catch {
-        throw new ErroAutos('CONFIG', 'As credenciais dos autos estão corrompidas. Grave de novo com "autos configurar".')
+        throw new ErroAutos('CONFIG', 'O arquivo do token do Legalmail está corrompido. Apague o autos.dat e envie o token de novo em DG Brasil → Integrações.')
       }
     },
     async gravar(c) {
@@ -72,4 +72,5 @@ export function abrirCofre(arquivo = caminhoCofre(), cripto: Dpapi = dpapi): Cof
       guardado = null
     },
   }
+  return cofre
 }

@@ -114,7 +114,7 @@ confirmar que é processo judicial, que o número CNJ é o da tarefa e que é a
 - **Não há autos, é outro processo ou é peça avulsa:** `AGENTE: nenhum`, dizendo
   **AUTOS NÃO BAIXADOS** (ou **AUTOS INCOMPLETOS**, com o que veio) e pedindo
   o processo na íntegra. Escreva essas palavras exatamente assim: é por elas que
-  o DG Brasil busca os autos sozinho e reenvia a tarefa. Este é o único caso em
+  o DG Brasil reenvia a tarefa quando os autos chegam. Este é o único caso em
   que a falta de um documento impede o trabalho.
 - **Há autos, mas você não tem certeza de que chegam até o despacho:** indique o
   agente e peça essa conferência em OBSERVAÇÕES.

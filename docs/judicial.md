@@ -226,8 +226,8 @@ A tarefa nasce **aberta**, esperando uma pessoa enviar, quando:
 Prazo criado à mão pela equipe não gera tarefa. Uma tarefa por prazo. Para
 desligar: Integrações → "Prazo vira tarefa para os agentes". A tarefa aberta
 não é reenviada sozinha quando alguém anexa os autos: clique em "Enviar aos
-agentes". Com a busca automática ligada (migration 103, [autos.md](autos.md)), a
-tarefa espera os autos e segue sozinha quando eles chegam.
+agentes". Se os autos vierem pelo botão "Baixar processo"
+([autos.md](autos.md)), ela segue sozinha quando eles chegam.
 
 Risco assumido no prazo direto: ninguém confere a conta antes de o prazo
 aparecer. As proteções são a lista de dias úteis do banco (a data nunca cai em

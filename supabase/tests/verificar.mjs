@@ -12144,11 +12144,18 @@ await deve('catálogo [102]: funções privadas fechadas; o conector continua po
   igual(r.filter((x) => !x.cfg.includes('search_path=') || x.usr || x.anon).map((x) => x.f), [], 'fechadas')
 })
 
-// ═════════════════════════════ Autos automáticos [103] ═══════════════════
+// ═════════════════════════════ Autos pelo Legalmail [103, 104] ═══════════
 
-secao('Autos automáticos: MNI primeiro, Legalmail quando ele não der, tarefa que espera os autos e senhas cifradas [103]')
-const rodar103 = async () => db.exec(await readFile(new URL('migrations/20261214000103_autos_automaticos.sql', raiz), 'utf8'))
-const t103 = { n: 0, chave: 'P'.repeat(392), info: { mni: [{ id: 'TJRJ:eproc', state: 'OK' }], legalmail: { balance: 42.5 } } }
+secao('Autos: só pelo Legalmail e só a pedido, tarefa que espera os autos e token cifrado [103, 104]')
+// A 103 não roda de novo depois da 104 (colunas apagadas). Os cenários acima repetem migrations antigas
+// e devolvem funções velhas: aqui voltam as funções da 103 e, por cima, a 104 inteira.
+const rodar104 = async () => {
+  const sql103 = await readFile(new URL('migrations/20261214000103_autos_automaticos.sql', raiz), 'utf8')
+  const funcoes = sql103.replace(/\r\n/g, '\n').match(/^create or replace function [\s\S]*?^\$\$;$/gm)
+  await db.exec(`set check_function_bodies = off;\n${funcoes.join('\n')}\nset check_function_bodies = on;`)
+  await db.exec(await readFile(new URL('migrations/20261215000104_autos_so_legalmail.sql', raiz), 'utf8'))
+}
+const t103 = { n: 0, chave: 'P'.repeat(392), info: { legalmail: { balance: 42.5 } } }
 const cnj103 = (n, tr = '19') => cnj(10300 + n, '2026', '8', tr, '0999')
 const caso103 = async (titulo) => (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, assigned_lawyer_id)
   values ((select client_id from legal_cases where id = $1), $2, $3, 'IN_PROGRESS', $4, $4, $5) returning id`, [j043.caso, ids.banking, titulo, ids.owner, ids.lucas])).id
@@ -12159,9 +12166,9 @@ const processo103 = async (titulo, tr = '19') => {
     [caso, numero, titulo, ids.barbara])).id
   return { caso, id, cnj: numero }
 }
-const autos103 = (proc) => um(db, `select status s, mode m, needed n, attempts a, last_pieces p, error_code e from process_autos where legal_process_id = $1`, [proc])
+const autos103 = (proc) => um(db, `select status s, attempts a, last_pieces p, error_code e from process_autos where legal_process_id = $1`, [proc])
 const sync103 = (o = {}, hash = hA) => ex(`select private.executor_autos_sync($1, $2, $3) r`, [hash, JSON.stringify({
-  public_key: t103.chave, segments: o.segments ?? ['8.19'], legalmail: o.legalmail ?? true, received: o.received ?? [], info: t103.info }), o.claim ?? true])
+  public_key: t103.chave, legalmail: o.legalmail ?? true, received: o.received ?? [], info: t103.info }), o.claim ?? true])
 const arquivo103 = async (proc, nomes) => {
   const prep = await ex(`select private.executor_autos_prepare($1, $2, $3) r`, [hA, proc, JSON.stringify(nomes.map((filename) => ({ filename, size: 1000 })))])
   for (const f of prep) await db.query(`insert into storage.objects (bucket_id, name) values ('legal-documents', $1)`, [f.storage_object_name])
@@ -12169,16 +12176,19 @@ const arquivo103 = async (proc, nomes) => {
 }
 const fim103 = (proc, r, hash = hA) => ex(`select private.executor_autos_finish($1, $2, $3) r`, [hash, proc, JSON.stringify(r)])
 const chegou103 = async (proc, nomes = ['AUTOS.pdf'], extra = {}) =>
-  fim103(proc, { ok: true, source: 'MNI (TJRJ eproc)', pieces: 12, pages: 80, cost: 0, files: await arquivo103(proc, nomes), ...extra })
+  fim103(proc, { ok: true, source: 'Legalmail', pieces: 12, pages: 80, cost: 0.49, files: await arquivo103(proc, nomes), ...extra })
 const falha103 = (proc, code, retry = false, extra = {}) => fim103(proc, { ok: false, code, message: `motivo ${code}`, retry, ...extra })
+// A pessoa clica em "Baixar processo" e o computador pega a busca.
+const pedir103 = async (proc) => { await tela103(ids.lucas, 'request_process_autos', proc); await so103(proc); return (await sync103()).fetch }
+const tarefa103 = async (p, titulo, erro = null) => (await um(db, `insert into process_tasks (legal_process_id, legal_case_id, title, instructions, last_error, created_by) values ($1, $2, $3, 'Fazer.', $4, $5) returning id`, [p.id, p.caso, titulo, erro, ids.barbara])).id
 const ja103 = (proc) => db.query(`update process_autos set next_attempt_at = now() where legal_process_id = $1`, [proc])
 // Deixa só este processo na fila (os outros cenários não atrapalham a reserva).
 const so103 = (proc) => db.query(`delete from process_autos where legal_process_id <> $1`, [proc])
 const tarefas103 = (proc) => linhas(db, `select id, status, title, agent_run_id run, last_error erro, autos_wait espera, completed_by por from process_tasks where legal_process_id = $1 order by created_at, id`, [proc])
 const tela103 = (uid, f, ...args) => como(uid, async (tx) => (await um(tx, `select public.${f}(${args.map((_, i) => `$${i + 1}`).join(', ')}) r`, args)).r)
 
-await deve('cenário: a 103 roda de novo sem quebrar; sem computador com senha, nada muda (cadastro de processo não cria busca, o botão avisa)', async () => {
-  await rodar103()
+await deve('cenário: a 104 roda de novo sem quebrar; sem o token do Legalmail o botão avisa e nada é pedido', async () => {
+  await rodar104()
   t103.orqAntes = (await um(db, `select orchestrator_agent_id o from process_task_settings where id`)).o
   const orq = (await um(db, `insert into agents (slug, name, description, purpose, status) values ('orquestrador-103', 'Orquestrador fictício 103', 'x', 'Teste', 'DRAFT') returning id`)).id
   const v = (await um(db, `insert into agent_versions (agent_id, instructions, configuration) values ($1, 'Distribuir.', '{}') returning id`, [orq])).id
@@ -12187,41 +12197,58 @@ await deve('cenário: a 103 roda de novo sem quebrar; sem computador com senha, 
   await db.query(`update judicial_settings set deadline_agent_id = $1, deadline_auto_apply = true, deadline_auto_task = true where id`, [ids.agente])
   igual(await iaNoWorker(), true, 'execução ligada')
   const p = await processo103('103 antes')
-  igual(await autos103(p.id), undefined, 'nenhuma busca')
   igual((await tela103(ids.lucas, 'get_process_autos', p.id)).available, false, 'sem acesso')
-  await tela103(ids.lucas, 'request_process_autos', p.id).then(() => { throw new Error('aceitou') }, (e) => { if (!/Nenhum acesso ligado/.test(e.message)) throw e })
+  await tela103(ids.lucas, 'request_process_autos', p.id).then(() => { throw new Error('aceitou') }, (e) => { if (!/não está ligado/.test(e.message)) throw e })
 })
-await deve('tarefa parada por falta de autos antes da 103 entra na busca quando o primeiro computador aparece com senha; computador sem senha não muda nada', async () => {
-  const p = t103.velho = await processo103('103 parada')
-  await db.query(`insert into process_tasks (legal_process_id, legal_case_id, title, instructions, last_error, created_by) values ($1, $2, 'Réplica 103', 'Fazer.', 'AUTOS NÃO BAIXADOS: a pasta não tem os autos.', $3)`, [p.id, p.caso, ids.barbara])
-  const vazio = await sync103({ segments: [], legalmail: false })
-  igual([vazio.enabled, vazio.credentials, vazio.fetch], [true, [], null], 'resposta sem nada a fazer')
-  igual(await autos103(p.id), undefined, 'ainda sem busca')
-  await sync103({ claim: false })
-  igual((await autos103(p.id)).s, 'PENDING', 'entrou na fila')
-  await so103(p.id)
-  const r = await sync103()
-  igual([r.fetch.process_id, r.fetch.cnj, r.fetch.mode, r.fetch.last_pieces, Number(r.fetch.limit)], [p.id, p.cnj, 'MNI', null, 5], 'a busca já sai')
-  igual(await autos103(p.id), { s: 'RUNNING', m: 'MNI', n: true, a: 1, p: null, e: null }, 'em andamento')
-  igual((await tarefas103(p.id)).map((t) => [t.status, t.espera]), [['OPEN', true]], 'a tarefa espera')
+await deve('nada é baixado sozinho: com o Legalmail ligado, processo novo, número novo, prazo do DJEN e tarefa devolvida por falta de autos não criam busca', async () => {
+  await sync103()
+  const p = await processo103('104 nada sozinho', '26')
+  await db.query(`update legal_processes set cnj_number = $2 where id = $1`, [p.id, p.cnj = cnj103(++t103.n, '26')])
+  const t = await trabalho059(p.id, p.cnj, await dia059())
+  igual((await propor059(t, 'CREATE_DEADLINE', prazo059(t.dias[14]), 'k-104-prazo')).applied, true, 'prazo lançado')
+  igual((await tarefas103(p.id)).map((x) => [x.status, x.espera, x.erro]), [['OPEN', false, 'Anexe os autos do processo e envie a tarefa.']], 'a tarefa do prazo pede os autos')
+  const id = await tarefa103(p, 'Réplica 104')
+  const run = (await um(db, `select private.request_agent_run(private.process_task_orchestrator(), $1, $2, 'TAREFA DO PROCESSO', $3, 'PROCESS_TASK', $4) r`, [p.caso, p.id, JSON.stringify({ process_task_id: id }), ids.barbara])).r
+  await db.query(`update process_tasks set status = 'QUEUED', agent_run_id = $2 where id = $1`, [id, run])
+  const reserva = lease(); igual((await reservar040(hA, run, reserva)).claimed, true, 'reservada')
+  await ex(`select private.executor_fail($1, $2, $3, 'MISSING_INPUT', $4, false) r`, [hA, run, reserva, 'AUTOS NÃO BAIXADOS: falta a contestação.'])
+  igual((await tarefas103(p.id)).map((x) => [x.status, x.espera]), [['OPEN', false], ['OPEN', false]], 'devolvida, sem esperar')
+  igual([(await um(db, `select count(*)::int n from process_autos`)).n, (await sync103()).fetch], [0, null], 'nenhuma busca')
+  t103.velho = p
 })
-await deve('os autos chegam pelo MNI: documento informativo interno ligado ao caso e ao processo, movimentação, e a tarefa que esperava vai sozinha aos agentes; nada passa por Revisões', async () => {
+await deve('o botão pede a busca e segura só as tarefas paradas por falta de autos deste processo; a do advogado e a de outro processo ficam como estão', async () => {
+  const p = t103.velho
+  await tarefa103(p, 'Decidir 104', 'DECISÃO DO ADVOGADO (acordo): escreva o caminho. Anexe os autos do processo e envie a tarefa.')
+  const q = await processo103('104 outro'); await tarefa103(q, 'Outra 104', 'AUTOS NÃO BAIXADOS.')
+  const r = await tela103(ids.lucas, 'request_process_autos', p.id)
+  igual([r.status, r.waiting_tasks, Number(r.limit)], ['PENDING', 2, 5], 'pedida')
+  igual((await tarefas103(p.id)).map((x) => [x.title.startsWith('Decidir 104'), x.espera]), [[false, true], [false, true], [true, false]], 'só as duas')
+  igual((await tarefas103(q.id))[0].espera, false, 'outro processo')
+  const f = (await sync103()).fetch
+  igual([f.process_id, f.cnj, f.mode, f.last_pieces, Number(f.limit)], [p.id, p.cnj, 'LEGALMAIL', null, 5], 'o computador pega')
+  await tela103(ids.lucas, 'request_process_autos', p.id)
+  igual(await autos103(p.id), { s: 'RUNNING', a: 1, p: null, e: null }, 'clicar de novo não recomeça')
+})
+await deve('os autos chegam: documento informativo interno ligado ao caso e ao processo, movimentação, e as tarefas que esperavam vão sozinhas aos agentes; nada passa por Revisões', async () => {
   const p = t103.velho
   const revisoes = (await um(db, `select count(*)::int n from reviews`)).n
   const arquivos = await arquivo103(p.id, ['AUTOS_1.pdf', 'AUTOS_2.pdf'])
-  igual((await fim103(p.id, { ok: true, source: 'MNI (TJRJ eproc)', pieces: 12, pages: 80, cost: 0, files: arquivos })).status, 'DONE', 'fim')
+  igual((await fim103(p.id, { ok: true, source: 'Legalmail', pieces: 12, pages: 80, cost: 0.49, files: arquivos })).status, 'DONE', 'fim')
   const docs = await linhas(db, `select d.title t, d.visibility v, d.is_informative i, (select count(*)::int from case_documents c where c.document_id = d.id and c.legal_case_id = $2) c,
     (select count(*)::int from process_documents c where c.document_id = d.id and c.legal_process_id = $1) p, (select max(version_number) from document_versions v where v.document_id = d.id) ver
     from process_autos_files f join documents d on d.id = f.document_id where f.legal_process_id = $1 order by f.part`, [p.id, p.caso])
   igual(docs.map((d) => [/^Autos do processo .* \(parte \d de 2\)$/.test(d.t), d.v, d.i, d.c, d.p, d.ver]), [[true, 'INTERNAL', true, 1, 1, 1], [true, 'INTERNAL', true, 1, 1, 1]], 'documentos')
-  const [t] = await tarefas103(p.id)
-  igual([t.status, t.espera, t.erro, !!t.run], ['QUEUED', false, null, true], 'a tarefa seguiu')
-  const run = await execucao061(t.run)
-  igual([run.operation, run.requested_by, run.txt.includes('Os autos foram baixados sozinhos')], ['PROCESS_TASK', ids.barbara, true], 'em nome de quem criou')
+  const ts = await tarefas103(p.id)
+  igual(ts.map((t) => [t.status, t.espera]), [['QUEUED', false], ['QUEUED', false], ['OPEN', false]], 'as tarefas seguiram')
+  const run = await execucao061(ts[1].run)
+  igual([run.operation, run.requested_by, run.txt.includes('Os autos foram baixados sozinhos')], ['PROCESS_TASK', ids.lucas, true], 'em nome de quem pediu')
   igual((await um(db, `select count(*)::int n from process_events where legal_process_id = $1 and event_type = 'AUTOS'`, [p.id])).n, 1, 'movimentação')
   igual((await um(db, `select count(*)::int n from reviews`)).n, revisoes, 'nenhuma revisão')
   igual(await temAutos061(p.caso), false, 'autos não são "documento do caso" (CASO NOVO)')
   igual((await um(db, `select coalesce(current_setting('dg.actor_user_id', true), '') v`)).v, '', 'o ator não vaza')
+  const t2 = await trabalho059(p.id, p.cnj, await dia059())
+  await propor059(t2, 'CREATE_DEADLINE', prazo059(t2.dias[14], { title: 'Segunda peça' }), 'k-104-prazo-b')
+  igual((await tarefas103(p.id)).find((x) => /Segunda peça/.test(x.title)).status, 'QUEUED', 'prazo novo com autos no caso vai direto')
 })
 await deve('autos novos do mesmo processo = versão nova do mesmo documento; menos partes tiram a que sobrou; computador, caminho e documento errados são recusados', async () => {
   const p = t103.velho
@@ -12231,7 +12258,7 @@ await deve('autos novos do mesmo processo = versão nova do mesmo documento; men
   await ex(`select private.executor_autos_heartbeat($1, $2) r`, [hA, p.id])
   await ex(`select private.executor_autos_heartbeat($1, $2) r`, [hB, p.id]).then(() => { throw new Error('outro computador') }, (e) => { if (/outro computador/.test(e.message)) throw e })
   const [f] = await arquivo103(p.id, ['AUTOS.pdf'])
-  const base = { ok: true, source: 'MNI', pieces: 1, pages: 1, cost: 0 }
+  const base = { ok: true, source: 'Legalmail', pieces: 1, pages: 1, cost: 0 }
   for (const ruim of [{ ...f, document_id: randomUUID() }, { ...f, filename: 'outro.pdf' }, { ...f, checksum_sha256: 'x' }]) {
     await fim103(p.id, { ...base, files: [ruim] }).then(() => { throw new Error('arquivo ruim aceito') }, (e) => { if (/aceito/.test(e.message)) throw e })
   }
@@ -12240,28 +12267,9 @@ await deve('autos novos do mesmo processo = versão nova do mesmo documento; men
   igual(r, [{ part: 1, mesmo: true, v: 2 }], 'uma parte, duas versões')
   igual((await um(db, `select count(*)::int n from documents d join process_documents x on x.document_id = d.id where x.legal_process_id = $1 and d.deleted_at is null`, [p.id])).n, 1, 'a parte 2 saiu')
 })
-await deve('processo cadastrado com CNJ de tribunal com senha entra na fila sozinho, mas não gasta Legalmail: MNI recusou, acabou; sem senha para o tribunal, nem entra', async () => {
-  const p = await processo103('103 cadastro')
-  igual((await autos103(p.id)), { s: 'PENDING', m: 'MNI', n: false, a: 0, p: null, e: null }, 'na fila')
-  await so103(p.id)
-  await sync103()
-  await falha103(p.id, 'INDISPONIVEL', true)
-  igual((await autos103(p.id)).s, 'PENDING', 'passageira: tenta de novo')
-  igual((await sync103()).fetch, null, 'só depois de 10 minutos')
-  await ja103(p.id); await sync103()
-  await falha103(p.id, 'SEM_ACESSO')
-  igual([(await autos103(p.id)).s, (await tarefas103(p.id)).length], ['FAILED', 0], 'falhou sem tarefa')
-  const q = await processo103('103 outro tribunal', '17')
-  igual(await autos103(q.id), undefined, 'tribunal sem senha')
-})
-await deve('precisam dos autos e o MNI não deu: o conector segue sozinho pelo Legalmail, sem agente nem tarefa, e volta até os autos ficarem prontos', async () => {
-  const p = t103.lm = await processo103('103 legalmail')
-  await tela103(ids.lucas, 'request_process_autos', p.id)
-  await so103(p.id); await sync103()
-  igual((await falha103(p.id, 'SEM_ACESSO')).status, 'PENDING', 'o MNI recusou')
-  igual(await autos103(p.id), { s: 'PENDING', m: 'LEGALMAIL', n: true, a: 0, p: null, e: 'MNI_SEM_ACESSO' }, 'segue pelo Legalmail')
-  const f = (await sync103()).fetch
-  igual([f.process_id, f.mode, f.last_pieces, Number(f.limit)], [p.id, 'LEGALMAIL', null, 5], 'começou')
+await deve('o Legalmail trabalha em segundo plano: o conector volta a cada 10 minutos até os autos ficarem prontos, e o custo aparece na tela', async () => {
+  const p = await processo103('103 legalmail')
+  igual((await pedir103(p.id)).last_pieces, null, 'começou')
   igual((await falha103(p.id, 'AGUARDE')).status, 'PENDING', 'o Legalmail ainda baixa')
   igual([(await autos103(p.id)).p, (await sync103()).fetch], [-1, null], 'pedido aceito, volta em 10 minutos')
   await ja103(p.id)
@@ -12269,36 +12277,34 @@ await deve('precisam dos autos e o MNI não deu: o conector segue sozinho pelo L
   await falha103(p.id, 'AGUARDE', false, { pieces: 30 })
   await ja103(p.id)
   igual((await sync103()).fetch.last_pieces, 30, 'contagem')
-  await chegou103(p.id, ['AUTOS.pdf'], { source: 'Legalmail', cost: 0.85 })
-  igual((await tarefas103(p.id)).length, 0, 'nenhuma tarefa foi criada')
+  await chegou103(p.id, ['AUTOS.pdf'], { cost: 0.85 })
   igual(Number((await tela103(ids.lucas, 'get_process_autos', p.id)).cost), 0.85, 'custo na tela')
 })
-await deve('Legalmail que falha encerra com o motivo na tarefa que esperava e só recomeça se pedirem; 24 horas param as tentativas; desligar ou ficar sem chave avisa', async () => {
+await deve('falhou: encerra com o motivo na tarefa que esperava e só recomeça se pedirem; 24 horas param as tentativas; desligar ou ficar sem token avisa', async () => {
   const p = await processo103('103 falha', '17')
-  const id = (await um(db, `insert into process_tasks (legal_process_id, legal_case_id, title, instructions, created_by) values ($1, $2, 'Réplica', 'Fazer.', $3) returning id`, [p.id, p.caso, ids.barbara])).id
-  igual((await um(db, `select private.autos_hold_task($1, $2) r`, [id, ids.barbara])).r, true, 'a tarefa espera')
-  igual((await autos103(p.id)).m, 'LEGALMAIL', 'sem MNI no tribunal: direto ao Legalmail')
-  await so103(p.id); await sync103()
+  await tarefa103(p, 'Réplica', 'AUTOS INCOMPLETOS: só veio a sentença.')
+  await pedir103(p.id)
   await falha103(p.id, 'SALDO_INSUFICIENTE')
   const [t] = await tarefas103(p.id)
   igual([(await autos103(p.id)).s, t.status, t.espera, /motivo SALDO_INSUFICIENTE/.test(t.erro)], ['FAILED', 'OPEN', true, true], 'motivo na tarefa')
   igual((await sync103()).fetch, null, 'não recomeça sozinho')
-  const pedir = async () => { await tela103(ids.lucas, 'request_process_autos', p.id); return (await sync103()).fetch }
-  igual((await pedir())?.last_pieces, null, 'pediram: recomeça do zero')
+  igual((await pedir103(p.id))?.last_pieces, null, 'pediram: recomeça do zero')
+  igual((await tarefas103(p.id))[0].erro.startsWith('Buscando os autos'), true, 'a tarefa volta a esperar')
   await db.query(`update process_autos set legalmail_started_at = now() - interval '25 hours' where legal_process_id = $1`, [p.id])
   await falha103(p.id, 'AGUARDE')
   igual((await autos103(p.id)).s, 'FAILED', 'depois de 24 h para')
-  await pedir()
+  await pedir103(p.id)
   igual((await falha103(p.id, 'AGUARDE')).status, 'PENDING', 'o pedido novo tem 24 h próprias')
-  await db.query(`update autos_settings set legalmail_enabled = false where id`)
+  await tela103(ids.barbara, 'save_autos_settings', JSON.stringify({ enabled: false }))
   await sync103()
   igual([(await autos103(p.id)).s, (await autos103(p.id)).e], ['FAILED', 'SEM_LEGALMAIL'], 'desligado: avisa')
-  await db.query(`update autos_settings set legalmail_enabled = true where id`)
+  await tela103(ids.barbara, 'save_autos_settings', JSON.stringify({ enabled: true }))
+  await pedir103(p.id); await chegou103(p.id)
+  igual((await tarefas103(p.id))[0].status, 'QUEUED', 'seguiu na busca seguinte')
 })
 await deve('Legalmail interrompido: uma queda do computador retoma; duas seguidas param (é pago)', async () => {
   const p = await processo103('103 quedas', '17')
-  await tela103(ids.lucas, 'request_process_autos', p.id)
-  await so103(p.id); igual((await sync103()).fetch?.process_id, p.id, 'começou')
+  igual((await pedir103(p.id))?.process_id, p.id, 'começou')
   const cair = () => db.query(`update process_autos set heartbeat_at = now() - interval '6 minutes' where legal_process_id = $1`, [p.id])
   await cair()
   igual((await sync103()).fetch?.process_id, p.id, 'retomada')
@@ -12306,87 +12312,44 @@ await deve('Legalmail interrompido: uma queda do computador retoma; duas seguida
   igual((await sync103()).fetch, null, 'parou')
   igual((await autos103(p.id)).s, 'FAILED', 'encerrada')
 })
-await deve('só a chave do Legalmail não solta as tarefas paradas antigas (gastaria de uma vez); a primeira senha do MNI solta', async () => {
-  await db.query(`delete from autos_connections`)
-  const p = await processo103('103 antiga')
-  await db.query(`insert into process_tasks (legal_process_id, legal_case_id, title, instructions, last_error, created_by) values ($1, $2, 'Antiga', 'Fazer.', 'AUTOS NÃO BAIXADOS.', $3)`, [p.id, p.caso, ids.barbara])
-  await sync103({ segments: [], legalmail: true, claim: false })
-  igual([await autos103(p.id), (await tarefas103(p.id))[0].espera], [undefined, false], 'só Legalmail: nada')
-  await sync103({ claim: false })
-  igual([(await autos103(p.id)).m, (await tarefas103(p.id))[0].espera], ['MNI', true], 'com o MNI: entra, e de graça primeiro')
-  await db.query(`delete from process_autos`)
-})
-await deve('prazo do DJEN sem autos até a publicação: a tarefa nasce aberta e esperando, e sai sozinha quando eles chegam; com os autos em dia, vai direto', async () => {
-  const p = await processo103('103 prazo')
-  const t = await trabalho059(p.id, p.cnj, await dia059())
-  const r = await propor059(t, 'CREATE_DEADLINE', prazo059(t.dias[14]), 'k-103-prazo-a')
-  igual(r.applied, true, 'prazo lançado')
-  let [tarefa] = await tarefas103(p.id)
-  igual([tarefa.status, tarefa.espera, tarefa.erro], ['OPEN', true, 'Buscando os autos do processo: a tarefa segue sozinha quando eles chegarem.'], 'esperando')
-  igual((await autos103(p.id)).n, true, 'a busca do cadastro passa a ser necessária')
-  await so103(p.id); await sync103(); await chegou103(p.id)
-  ;[tarefa] = await tarefas103(p.id)
-  igual([tarefa.status, tarefa.espera, !!tarefa.run], ['QUEUED', false, true], 'seguiu')
-  const t2 = await trabalho059(p.id, p.cnj, await dia059())
-  await propor059(t2, 'CREATE_DEADLINE', prazo059(t2.dias[14], { title: 'Segunda peça' }), 'k-103-prazo-b')
-  igual((await tarefas103(p.id)).map((x) => x.status), ['QUEUED', 'QUEUED'], 'autos em dia: direto')
-})
-await deve('orquestrador devolve "AUTOS NÃO BAIXADOS": busca; sem MNI nem Legalmail a tarefa fica aberta com o motivo e segue se uma busca posterior der certo', async () => {
-  const p = await processo103('103 devolvida')
-  const [id] = [(await um(db, `insert into process_tasks (legal_process_id, legal_case_id, title, instructions, created_by) values ($1, $2, 'Réplica', 'Fazer.', $3) returning id`, [p.id, p.caso, ids.barbara])).id]
-  await como(ids.barbara, (tx) => tx.query(`select public.send_process_task($1, null)`, [id])).catch(async () => {
-    const run = (await um(db, `select private.request_agent_run(private.process_task_orchestrator(), $1, $2, 'TAREFA DO PROCESSO', $3, 'PROCESS_TASK', $4) r`, [p.caso, p.id, JSON.stringify({ process_task_id: id }), ids.barbara])).r
-    await db.query(`update process_tasks set status = 'QUEUED', agent_run_id = $2 where id = $1`, [id, run])
-  })
-  const [t] = await tarefas103(p.id)
-  const reserva = lease(); igual((await reservar040(hA, t.run, reserva)).claimed, true, 'reservada')
-  await ex(`select private.executor_fail($1, $2, $3, 'MISSING_INPUT', $4, false) r`, [hA, t.run, reserva, 'AUTOS NÃO BAIXADOS: falta a contestação.'])
-  igual((await tarefas103(p.id)).map((x) => [x.status, x.espera]), [['OPEN', true]], 'esperando')
-  await so103(p.id); await db.query(`update autos_settings set legalmail_enabled = false where id`)
-  await sync103(); await falha103(p.id, 'CREDENCIAL_RECUSADA')
-  const [f] = await tarefas103(p.id)
-  igual([f.status, f.espera, /^Não deu para baixar os autos sozinho: motivo CREDENCIAL_RECUSADA/.test(f.erro)], ['OPEN', true, true], 'motivo na tarefa')
-  await tela103(ids.lucas, 'request_process_autos', p.id)
-  await so103(p.id); await sync103(); await chegou103(p.id)
-  igual((await tarefas103(p.id))[0].status, 'QUEUED', 'seguiu na busca seguinte')
-  await db.query(`update autos_settings set legalmail_enabled = true where id`)
-})
-await deve('computador que some devolve a busca em 5 minutos; busca desligada ou execução pausada não entrega trabalho', async () => {
-  const p = await processo103('103 sumiu')
-  await so103(p.id); await sync103()
-  await db.query(`update process_autos set heartbeat_at = now() - interval '6 minutes' where legal_process_id = $1`, [p.id])
-  igual((await sync103()).fetch.process_id, p.id, 'devolvida e reservada de novo')
-  await falha103(p.id, 'INDISPONIVEL', true); await ja103(p.id)
-  await tela103(ids.barbara, 'save_autos_settings', JSON.stringify({ enabled: false }))
-  igual((await sync103()).fetch, null, 'desligada')
-  await tela103(ids.barbara, 'save_autos_settings', JSON.stringify({ enabled: true, legalmail_limit: 8, legalmail_certificate_id: 77 }))
+await deve('teto de gasto e certificado valem na busca seguinte; computador que fica sem token encerra a busca com o motivo', async () => {
+  const p = await processo103('103 teto')
+  await tela103(ids.barbara, 'save_autos_settings', JSON.stringify({ legalmail_limit: 8, legalmail_certificate_id: 77 }))
+  await tela103(ids.lucas, 'request_process_autos', p.id); await so103(p.id)
+  igual((await sync103({ claim: false })).fetch, null, 'só confere')
   const r = await sync103()
-  igual([Number(r.fetch.limit), r.fetch.certificate_id, r.certificate_id], [8, 77, 77], 'teto e certificado valem na busca seguinte')
+  igual([Number(r.fetch?.limit), r.fetch?.certificate_id, r.certificate_id], [8, 77, 77], 'configuração nova')
+  await falha103(p.id, 'ACIMA_DO_LIMITE')
+  await tela103(ids.lucas, 'request_process_autos', p.id)
+  await sync103({ legalmail: false })
+  igual((await autos103(p.id)).e, 'SEM_LEGALMAIL', 'o token saiu do computador')
+  await sync103()
 })
-await deve('senha vai cifrada, só para o computador escolhido, e some do banco quando ele confirma; ADVOGADO não envia nem vê os computadores; parceiro não vê nada', async () => {
+await deve('token vai cifrado, só para o computador escolhido, e some do banco quando ele confirma; tribunal não é mais alvo; ADVOGADO não envia nem vê os computadores; parceiro não vê nada', async () => {
   const exA = (await um(db, `select executor_id e from autos_connections limit 1`)).e
   const cifra = 'c'.repeat(400)
-  await tela103(ids.barbara, 'send_autos_credential', exA, 'MNI:TJRJ:eproc', 'a'.repeat(400))
-  await tela103(ids.barbara, 'send_autos_credential', exA, 'MNI:TJRJ:eproc', cifra)
+  await tela103(ids.barbara, 'send_autos_credential', exA, 'LEGALMAIL', 'a'.repeat(400))
+  await tela103(ids.barbara, 'send_autos_credential', exA, 'LEGALMAIL', cifra)
   const r = await sync103({ claim: false })
-  igual(r.credentials.map((c) => [c.target, c.ciphertext]), [['MNI:TJRJ:eproc', cifra]], 'só a última')
+  igual(r.credentials.map((c) => [c.target, c.ciphertext]), [['LEGALMAIL', cifra]], 'só a última')
   const visao = await tela103(ids.barbara, 'get_autos_overview')
-  igual([visao.can_manage, visao.mni_courts, visao.legalmail_ready, visao.connections[0].pending, visao.connections[0].public_key === t103.chave, visao.connections[0].state.legalmail.balance],
-    [true, 1, true, ['MNI:TJRJ:eproc'], true, 42.5], 'tela do ADMIN')
+  igual([visao.can_manage, visao.legalmail_ready, visao.connections[0].pending, visao.connections[0].public_key === t103.chave, visao.connections[0].state.legalmail.balance],
+    [true, true, ['LEGALMAIL'], true, 42.5], 'tela do ADMIN')
   igual(JSON.stringify(visao).includes(cifra), false, 'a cifra não vai à tela')
   igual((await sync103({ claim: false, received: [r.credentials[0].id] })).credentials, [], 'confirmada')
   igual((await um(db, `select count(*)::int n from autos_credentials where ciphertext is not null`)).n, 0, 'apagada')
   const lucas = await tela103(ids.lucas, 'get_autos_overview')
   igual([lucas.can_manage, lucas.connections], [false, []], 'advogado vê só o resumo')
-  for (const [uid, f, ...a] of [[ids.lucas, 'send_autos_credential', exA, 'LEGALMAIL', cifra], [ids.lucas, 'save_autos_settings', '{}'], [ids.barbara, 'send_autos_credential', exA, 'OUTRO', cifra],
+  for (const [uid, f, ...a] of [[ids.lucas, 'send_autos_credential', exA, 'LEGALMAIL', cifra], [ids.lucas, 'save_autos_settings', '{}'], [ids.barbara, 'send_autos_credential', exA, 'MNI:TJRJ:eproc', cifra],
     [ids.joao, 'get_autos_overview'], [ids.joao, 'get_process_autos', t103.velho.id]]) {
     await tela103(uid, f, ...a).then(() => { throw new Error(`${f} aceito`) }, (e) => { if (/ aceito$/.test(e.message)) throw e })
   }
 })
-await deve('catálogo [103]: tabelas sem acesso direto; funções da tela só para logado, portas só para o computador, o resto fechado', async () => {
+await deve('catálogo [103, 104]: tabelas sem acesso direto; funções da tela só para logado, portas só para o computador, o resto fechado', async () => {
   const tabs = ['autos_settings', 'autos_connections', 'autos_credentials', 'process_autos', 'process_autos_files']
   const t = await linhas(db, `select relname t, relrowsecurity rls, has_table_privilege('authenticated', oid, 'select') u, has_table_privilege('dg_worker', oid, 'select') w from pg_class where relname = any ($1) and relkind = 'r'`, [tabs])
   igual([t.length, t.filter((x) => !x.rls || x.u || x.w)], [5, []], 'tabelas')
+  igual((await um(db, `select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('private', 'public') and p.prosrc ~ '\\mMNI\\M'`)).n, 0, 'nenhuma função fala mais em MNI')
   const f = await linhas(db, `select n.nspname s, p.proname f, has_function_privilege('authenticated', p.oid, 'execute') u, has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('dg_worker', p.oid, 'execute') w
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.proname ~ 'autos' and n.nspname in ('private', 'public')`)
   igual(f.filter((x) => x.a || (x.s === 'public' ? !x.u || x.w : x.u || x.w !== x.f.startsWith('executor_autos_'))), [], 'funções')

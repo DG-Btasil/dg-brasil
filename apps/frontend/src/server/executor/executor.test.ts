@@ -331,27 +331,28 @@ describe("API do computador do escritório", () => {
     expect((await send("POST", "wake")).status).toBe(403);
   });
 
-  it("autos automáticos (103): sync leva a situação separada do pedido de busca; prepare assina um envio por parte", async () => {
-    const state = { public_key: "P".repeat(392), segments: ["8.19"], legalmail: true, received: [], info: { mni: [] } };
+  it("autos (104): sync leva a situação separada do pedido de busca e aceita o conector 1.5.0; prepare assina um envio por parte", async () => {
+    const state = { public_key: "P".repeat(392), legalmail: true, received: [], info: {} };
     const { send, calls, storage } = setup({
       executor_autos_sync: { enabled: true, credentials: [], fetch: null },
       executor_autos_prepare: [{ document_id: JOB, document_version_id: THESIS, storage_object_name: "clients/a/documents/b/c/AUTOS.pdf" }],
     });
     expect((await send("POST", "autos/sync", { ...state, claim: true })).status).toBe(200);
+    expect((await send("POST", "autos/sync", { ...state, segments: ["8.19"] })).status).toBe(200);
     expect(calls[0]).toEqual({ fn: "executor_autos_sync", args: [sha256Hex(TOKEN), state, true] });
     const files = [{ filename: "AUTOS 1.pdf", size: 10 }];
     const r = await send("POST", `autos/${JOB}/prepare`, { files });
-    expect(calls[1]).toEqual({ fn: "executor_autos_prepare", args: [sha256Hex(TOKEN), JOB, files] });
+    expect(calls[2]).toEqual({ fn: "executor_autos_prepare", args: [sha256Hex(TOKEN), JOB, files] });
     expect((r.body as { files: Array<{ upload_url: string }> }).files[0].upload_url).toBe("https://storage.test/upload?token=y");
     expect(storage.signUpload).toHaveBeenCalledExactlyOnceWith("clients/a/documents/b/c/AUTOS.pdf");
   });
 
-  it("autos automáticos (103): formato errado não chega ao banco", async () => {
+  it("autos (104): formato errado não chega ao banco", async () => {
     const { send, calls } = setup({});
     const file = { document_id: JOB, document_version_id: THESIS, storage_object_name: "clients/a", filename: "AUTOS.pdf", size: 10, checksum_sha256: "c".repeat(64) };
-    const ok = { ok: true, source: "MNI", pieces: 1, pages: 1, files: [file] };
+    const ok = { ok: true, source: "Legalmail", pieces: 1, pages: 1, files: [file] };
     for (const [path, body] of [
-      ["autos/sync", { public_key: "x", segments: [], legalmail: false }],
+      ["autos/sync", { public_key: "x", legalmail: false }],
       [`autos/${JOB}/prepare`, { files: [{ filename: "AUTOS.exe", size: 10 }] }],
       [`autos/${JOB}/finish`, { ...ok, files: [] }],
       [`autos/${JOB}/finish`, { ...ok, files: [{ ...file, checksum_sha256: "x" }] }],

@@ -22,6 +22,7 @@ import type { Page } from "@/server/core/pagination";
 import { exportProcessesAction, listProcessesAction } from "@/server/domain/processes/actions";
 import type { ProcessListItem } from "@/server/domain/processes/dto";
 import { usePermission } from "@/features/auth/hooks";
+import { DownloadProcessButton } from "@/features/autos/components/download-process-button";
 import { ExportButton } from "@/features/export/export-button";
 import { searchActiveClients } from "@/features/clients/picker";
 import { useLawyerOptions, useOrgDirectory } from "@/features/directory/directory-context";
@@ -97,6 +98,7 @@ export function ProcessList({
           <>
             {/* Exporta o que os filtros mostram (só ADMIN; o botão some para os demais). */}
             <ExportButton action={exportProcessesAction} input={processQueryToInput(query)} />
+            <DownloadProcessButton />
             {cta}
           </>
         }

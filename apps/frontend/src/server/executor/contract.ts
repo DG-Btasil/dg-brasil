@@ -206,12 +206,13 @@ export function extensionOf(name: string): string {
   return i < 0 ? "" : name.slice(i).toLowerCase();
 }
 
-// ── autos automáticos (103) ────────────────────────────────────────────────
+// ── autos pelo Legalmail (104) ─────────────────────────────────────────────
 
-/** Uma vez por minuto. `info` é só para a tela: situação por tribunal, saldo, certificados. Nunca senha. */
+/** Uma vez por minuto. `info` é só para a tela: saldo, certificados. Nunca o token. */
 export const autosSyncSchema = z.object({
   public_key: z.string().regex(/^[A-Za-z0-9+/=]{100,2000}$/),
-  segments: z.array(z.string().regex(/^[0-9]\.[0-9]{2}$/)).max(100),
+  /** Só o conector 1.5.0 manda (tribunais do MNI, que saiu): aceito e ignorado. */
+  segments: z.array(z.string()).max(100).optional(),
   legalmail: z.boolean(),
   received: z.array(uuid).max(100).default([]),
   info: z.record(z.string(), z.unknown()).default({}),

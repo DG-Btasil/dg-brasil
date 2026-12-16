@@ -2,15 +2,15 @@ import "server-only";
 
 import { requireInternal, requirePermission, type ServiceContext } from "@/server/core/context";
 import { DomainError } from "@/server/core/errors";
-import type { AutosOverviewDTO, ProcessAutosDTO } from "./dto";
+import type { AutosOverviewDTO, FoundProcessAutosDTO, ProcessAutosDTO } from "./dto";
 import { overviewFromRow, processAutosFromRow } from "./mappers";
 import * as repo from "./repository";
 import type { SaveAutosSettingsInput, SendAutosCredentialInput } from "./schemas";
 
 /**
- * Autos automáticos (103). Ver: equipe interna (os computadores, só ADMIN: o
- * banco filtra). Configurar e cadastrar senha: ADMIN. Pedir os autos de um
- * processo: quem inicia trabalho de agente.
+ * Autos pelo Legalmail (104). Ver: equipe interna (os computadores, só ADMIN: o
+ * banco filtra). Configurar e cadastrar o token: ADMIN. Pedir os autos de um
+ * processo (é pago): quem inicia trabalho de agente.
  */
 
 export async function getAutosOverview(ctx: ServiceContext): Promise<AutosOverviewDTO> {
@@ -23,11 +23,10 @@ export async function saveAutosSettings(ctx: ServiceContext, input: SaveAutosSet
   requirePermission(ctx, "dgbrasil.manage");
   const settings: Record<string, unknown> = {};
   if (input.enabled !== undefined) settings.enabled = input.enabled;
-  if (input.legalmailEnabled !== undefined) settings.legalmail_enabled = input.legalmailEnabled;
   if (input.legalmailLimit !== undefined) settings.legalmail_limit = input.legalmailLimit;
   if (input.legalmailCertificateId !== undefined) settings.legalmail_certificate_id = input.legalmailCertificateId;
   await repo.saveSettings(ctx.db, settings);
-  ctx.log.info("autos.settings_saved", { enabled: input.enabled, legalmailEnabled: input.legalmailEnabled });
+  ctx.log.info("autos.settings_saved", { enabled: input.enabled });
 }
 
 export async function sendAutosCredential(ctx: ServiceContext, input: SendAutosCredentialInput): Promise<void> {
@@ -43,6 +42,15 @@ export async function getProcessAutos(ctx: ServiceContext, input: { processId: s
   const row = await repo.ofProcess(ctx.db, input.processId);
   if (!row) throw new DomainError("NOT_FOUND");
   return processAutosFromRow(row);
+}
+
+export async function findProcessAutos(ctx: ServiceContext, input: { cnj: string }): Promise<FoundProcessAutosDTO> {
+  requireInternal(ctx);
+  requirePermission(ctx, "analyses.start");
+  const found = await repo.findByCnj(ctx.db, input.cnj);
+  // Os autos são guardados no caso: sem processo cadastrado não há onde pôr.
+  if (!found) throw new DomainError("NOT_FOUND", "Este processo não está cadastrado no DG Brasil. Cadastre o processo e peça de novo.");
+  return { processId: found.id, title: found.title, autos: await getProcessAutos(ctx, { processId: found.id }) };
 }
 
 export async function requestProcessAutos(ctx: ServiceContext, input: { processId: string }): Promise<ProcessAutosDTO> {
