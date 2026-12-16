@@ -98,7 +98,7 @@ src/
     domain/<x>/         actions → service → repository, com schemas, dto e testes
     auth/               sessão e autorização no servidor
     executor/           lado servidor da API do computador do escritório
-    integrations/       Google Drive, DJEN e DataJud, consulta de CPF/CNPJ/CEP
+    integrations/       Google Drive, DJEN, consulta de CPF/CNPJ/CEP
   lib/                  puro e compartilhado: permissões, rótulos, formatação, Supabase
   components/ui/        primitives visuais (Button, Panel, Field, Dialog…)
   instrumentation.ts    subida do servidor: aviso de erros e conferência das variáveis

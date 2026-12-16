@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { courtFromAlias, datajudAlias } from "@/server/integrations/judicial/text";
 import { TOUR_STEPS } from "@/features/tour/tour-steps";
 import { NAV_ITEMS } from "@/components/navigation/nav-config";
 import { COURT_OPTIONS, COURTS, courtName, searchCourts } from "./courts";
@@ -28,18 +27,6 @@ describe("tribunais do cadastro de processo", () => {
 
   it("toda sigla passa na regra do calendário forense do sistema (court ~ '^[A-Z0-9-]{2,15}$')", () => {
     for (const code of COURTS) expect(code).toMatch(/^[A-Z0-9-]{2,15}$/);
-  });
-
-  it("as siglas são as mesmas da integração judicial (índice do DataJud pelo número CNJ)", () => {
-    const fromIntegration = new Set<string>();
-    for (const segment of ["3", "4", "5", "6", "7", "8", "9"]) {
-      for (let tr = 0; tr <= 27; tr += 1) {
-        const alias = datajudAlias(`0000000002026${segment}${String(tr).padStart(2, "0")}0001`);
-        if (alias) fromIntegration.add(courtFromAlias(alias));
-      }
-    }
-    expect(fromIntegration.size).toBeGreaterThan(80);
-    expect([...fromIntegration].filter((code) => !COURTS.includes(code)).sort()).toEqual([]);
   });
 
   it("todo tribunal tem nome por extenso; texto fora da lista não tem", () => {

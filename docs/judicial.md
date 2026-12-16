@@ -2,7 +2,7 @@
 
 Migration `20261101000043_judicial_monitoring.sql`; correções da revisão final em
 `20261113000062_judicial_revisao_final.sql` (marcadas com "062" abaixo). Código do servidor em
-`apps/frontend/src/server/integrations/judicial/` (DJEN, DataJud, rodada) e
+`apps/frontend/src/server/integrations/judicial/` (DJEN e rodada) e
 `src/server/domain/judicial/` (telas). Telas em `src/features/judicial/`.
 
 ## Princípio
@@ -12,9 +12,8 @@ importa clientes nem processos da OAB: o DG Brasil não é banco de dados de
 cliente (decisão da Barbara, 2026-11-03).
 
 1. O advogado protocola e cadastra o número CNJ no processo.
-2. Daí em diante, o processo recebe sozinho:
-   - as publicações do DJEN, pelas OABs acompanhadas;
-   - os andamentos do DataJud, pelo número CNJ.
+2. Daí em diante, o processo recebe sozinho as publicações do DJEN, pelas OABs
+   acompanhadas.
 3. Publicação de processo que **não** está no DG Brasil não entra e nada dela
    é guardado, nem o número. Fica só a contagem do dia (prova de diligência).
 
@@ -24,12 +23,18 @@ cadastrados. Buscar pelo número de cada processo também funciona (testado em
 2026-11-04), mas seriam muitas consultas (uma por processo, com limite de 20
 por minuto). A Barbara escolheu manter a OAB (2026-11-04).
 
-## Fontes (oficiais e gratuitas)
+> **O DataJud saiu em 16/12/2026 (migration 105).** Ele só trazia andamentos, com 1 a
+> 3 semanas de atraso, e nenhum prazo dependia dele. O site não o consulta mais e nada
+> dele aparece na tela. Os andamentos que ele já tinha trazido continuam na linha do
+> tempo dos processos. No banco ficaram, sem uso, a fila e a gravação antigas
+> (`judicial_datajud_queue`, `judicial_ingest_datajud`, `process_external_refs`,
+> `judicial_settings.datajud_enabled = false`), porque dividem código com o DJEN.
+
+## Fonte (oficial e gratuita)
 
 | Fonte | O que traz | Como | Observações (conferidas em 2026-11-03) |
 |---|---|---|---|
 | **DJEN** — Comunica API do CNJ | Publicações e intimações por OAB | `GET comunicaapi.pje.jus.br/api/v1/comunicacao`, sem credencial | Ver lista abaixo |
-| **DataJud** — API pública do CNJ | Dados do processo e movimentações | `POST api-publica.datajud.cnj.jus.br/api_publica_<tribunal>/_search`, chave pública | Ver lista abaixo |
 
 **DJEN:**
 - 20 consultas por minuto por IP. O servidor faz uma por vez, com 3 s de intervalo.
@@ -38,15 +43,6 @@ por minuto). A Barbara escolheu manter a OAB (2026-11-04).
 - Parte das publicações sai com até 5 dias de atraso. Por isso cada busca revê os últimos 5 dias (configurável de 1 a 7): é a **janela normal**.
 - **Dias antigos (062).** A janela fixa perdia publicação quando a captura ficava parada mais dias que a janela. Agora cada dia dos últimos 30 só é dado como lido quando foi conferido com sucesso "dias revistos" dias depois dele (a prova de diligência, `judicial_capture_days`). Faltando algum (captura parada, OAB nova, OAB pausada), a rodada lê primeiro a janela normal de todas as OABs e depois os dias antigos que faltam, em pedaços de até 7 dias, do mais antigo para o mais novo. A OAB com dia antigo por ler continua na fila dos lotes até ficar em dia. Uma OAB nova começa lendo os 30 dias.
 - Uma comunicação pode ser cancelada depois. O DG Brasil registra o cancelamento e avisa a equipe.
-
-**DataJud:**
-- Um processo devolve vários documentos, um por grau.
-- O movimento não tem identificador. A chave contra duplicata é um hash do documento, do código, da data/hora, dos complementos e do órgão.
-- A cópia pública atrasa de 1 a 3 semanas, e algumas consultas levam de 30 a 50 s.
-- O índice de cada tribunal sai do número CNJ (segmentos J.TR). O TRE-DF é `tre-df`; a wiki do CNJ diz `tre-dft`, que dá 404.
-- O STF não tem índice público.
-- Termos de uso: até 120 requisições por minuto, uso não comercial. O DG Brasil é sistema interno do escritório e não é vendido.
-- A chave pública pode mudar; a variável `DATAJUD_API_KEY` sobrepõe a padrão.
 
 **Por que não o APOGEU:**
 - Ele faz o mesmo a partir das mesmas fontes, mas é pago, limitado a 30 OABs e está na conta do escritório.
@@ -57,17 +53,14 @@ por minuto). A Barbara escolheu manter a OAB (2026-11-04).
 
 | O quê | Quando | Quem chama |
 |---|---|---|
-| Lotes: publicações (DJEN) das OABs ainda não conferidas no dia e, no tempo que sobrar, andamentos (DataJud) | A cada 5 min, a partir das 05:00 de Brasília, até todas as OABs darem certo no dia | pg_cron `dg-judicial` → `private.judicial_cron_kick()` → pg_net → `/api/cron/judicial-sync` |
-| Lotes só do DataJud | A cada 5 min, quando não há OAB pendente; sem processo vencido, nem chama | o mesmo, com `?only=datajud` |
+| Lotes: publicações (DJEN) das OABs ainda não conferidas no dia | A cada 5 min, a partir das 05:00 de Brasília, até todas as OABs darem certo no dia | pg_cron `dg-judicial` → `private.judicial_cron_kick()` → pg_net → `/api/cron/judicial-sync` |
 | Reserva | 06:30 de Brasília (`30 9 * * *` UTC) | Vercel Cron → `/api/cron/judicial-sync` |
 | Vigia (062): solta publicação presa com o agente e avisa se a captura do dia atrasou | A cada 15 min | pg_cron `dg-judicial-vigia` → `private.judicial_watchdog()` |
-| "Buscar agora" (todas as OABs + DataJud) | Na tela, ADMIN | Server Action |
-| "Buscar andamentos agora" (um processo) | Na tela, ADMIN ou advogado | Server Action |
+| "Buscar agora" (todas as OABs) | Na tela, ADMIN | Server Action |
 
-- **Por que em lotes:** o DJEN aceita 20 consultas por minuto e o DataJud leva
-  de 30 s a mais de 1 min por processo. Desde 13/11/2026 cada rodada agendada
-  trabalha até 4 min (a função da Vercel pode rodar 5 min, com o Fluid
-  Compute); antes eram 60 s, e o DataJud quase nunca cabia. Com as OABs do
+- **Por que em lotes:** o DJEN aceita 20 consultas por minuto. Desde 13/11/2026
+  cada rodada agendada trabalha até 4 min (a função da Vercel pode rodar 5 min,
+  com o Fluid Compute). Com as OABs do
   escritório e as dos parceiros (50, por exemplo), são poucos lotes: a
   conferência termina antes das 06:00.
 - **OAB pendente no dia** (`private.judicial_djen_due`): a partir das 05:00, sem
@@ -81,11 +74,8 @@ por minuto). A Barbara escolheu manter a OAB (2026-11-04).
   - uma OAB só começa se ainda houver ~12 s;
   - uma OAB com páginas demais para uma rodada (mais de ~1.500 publicações em 5
     dias) fica com falha visível na tela; nesse caso, reduzir "Dias revistos" ou
-    passar para o plano Pro (deploy/producao.md, item 10);
-  - os processos lidos há mais tempo no DataJud vão primeiro.
-- **Leitura do DataJud** (044, 073): cada processo é lido no máximo uma vez a cada 20 h. Falha passageira (tempo esgotado, 429, 5xx, rede) volta mais cedo, com espera que cresce quando o mesmo processo falha seguidas vezes (073, coluna `process_external_refs.consecutive_failures`): 1 h, 2 h, 4 h, 8 h, 16 h e, daí em diante, 20 h. "Ainda não aparece no DataJud" volta em 20 h e também conta como falha seguida. Leitura com sucesso (e troca do CNJ do processo) zera a contagem. "Buscar agora" num processo ignora a espera. Depois de 3 falhas passageiras, a rodada para de consultar o DataJud (o CNJ costuma estar instável).
-- **Prazo de cada consulta:** nenhuma consulta ao DJEN ou ao DataJud passa do prazo da rodada (4 min na rota de 5 min), para a rodada sempre gravar o fim.
-- **Paciência com o DataJud (13/11/2026):** cada consulta espera até 2 min pela resposta do CNJ (eram 45 s; nesse dia o CNJ levou 49 s e o site desistia antes). Quando o CNJ recusa por sobrecarga (429 ou 5xx), a consulta tenta até 3 vezes, esperando 4 s e depois 12 s. Quem chama a rota (pg_net, 60 s) desiste antes do fim; a função continua e grava o resultado.
+    passar para o plano Pro (deploy/producao.md, item 10).
+- **Prazo de cada consulta:** nenhuma consulta ao DJEN passa do prazo da rodada (4 min na rota de 5 min), para a rodada sempre gravar o fim.
 - **Rodadas ao mesmo tempo:** duas rodadas não correm juntas; a segunda recebe "busy". Rodada sem fim gravado há 6 min vira "Interrompida" e avisa os ADMIN (062; mesma chave do aviso de falha, no máximo dois por dia).
 - **Aviso de falha da busca:** quando a rodada falha sem detalhe do erro, o aviso manda o ADMIN para "DG Brasil → Integrações" (068; o texto ainda dizia "Configurações → Integrações", onde a tela ficava antes).
 - **Os lotes precisam de** `pg_net` e de dois segredos no Vault (`dg_app_url`,
@@ -123,31 +113,6 @@ Um ponto colorido, sempre com o rótulo para leitor de tela e ao passar o mouse
   sem busca. Vermelho: dia útil, depois das 08:00, sem busca concluída. Cinza:
   OAB pausada, DJEN desligado, fim de semana ou feriado nacional (em
   Integrações, pelo `capture.applies`).
-- **"Ainda não aparece no DataJud" não é falha (075):** a cópia pública do
-  DataJud atrasa de 1 a 3 semanas, então todo processo novo passa um tempo sem
-  aparecer lá. O banco guarda o tipo do último erro
-  (`process_external_refs.last_error_kind`: `NOT_FOUND`, `TRANSIENT` ou
-  `OTHER`; sucesso zera). O servidor avisa o não encontrado em `p_meta` da
-  falha (`{"error_kind": "NOT_FOUND"}`), sem mudar a assinatura de
-  `judicial_ingest_datajud`; servidor anterior à 075 é reconhecido pelo texto
-  fixo da mensagem. A espera não muda: o não encontrado é lido de novo a cada
-  20 h e soma nas falhas seguidas da 073 (só pesa se vier uma falha passageira
-  depois).
-- **DataJud, por processo, vale 24 h:** na tela do processo, na linha "DataJud:
-  lido em…". Verde: lido nas últimas 24 h, sem erro. Amarelo: acompanhado e
-  ainda não lido, ou "Ainda não aparece no DataJud" (o texto do aviso continua
-  embaixo). Vermelho: a última leitura falhou por outro motivo, ou a última
-  leitura tem mais de 24 h. Cinza: pausado ou sem número CNJ.
-- **DataJud, resumo em Integrações:** uma linha sob "Andamentos do DataJud": "X
-  de Y processos lidos nas últimas 24 h · Z com falha · N ainda não aparecem no
-  DataJud" (X é `processes.synced_last_24h`, da 074; N é
-  `processes.not_in_datajud` e Z, `processes.with_error`, já sem os N, da 075).
-  Cada parte depois da primeira só aparece com número maior que 0. Verde: todos
-  lidos e nenhum com falha. Amarelo: falta ler algum, inclusive quando só faltam
-  os que ainda não aparecem. Vermelho: há processo com falha. Cinza: DataJud
-  desligado ou nenhum processo acompanhado. Banco sem a 075 mostra "X de Y
-  processos lidos nas últimas 24 h · Z com falha" (o não encontrado conta como
-  falha); sem a 074, só "Y processos acompanhados · Z com falha" (sem verde).
 - A Home não muda: a faixa de alerta continua sendo o aviso da captura do dia.
 
 ## OABs acompanhadas
@@ -247,7 +212,6 @@ processo. A equipe pode editar; sem valor encontrado, a ficha avisa para
 preencher.
 
 **De onde vem (conferido em 01/12/2026):**
-- O DataJud público **não traz** o valor da causa.
 - O DJEN não tem campo de valor, só o texto da comunicação. Em 1.100
   publicações de 27/11 (TJRJ, TRF1, TRF2, TRT1, TJMG, TJBA, TJPE), 2 traziam o
   valor escrito. Por isso a fonte principal é a **petição inicial**, lida pelo
@@ -433,18 +397,18 @@ ciclo completo, de um mês com pelo menos uma publicação por semana em cada OA
 
 ```
 Vercel Cron 06:30 ─┐            ┌─ DJEN (por OAB: janela normal + dias antigos que faltam)
-pg_cron 5 min ─────┼─► /api/cron/judicial-sync ─► runJudicialSync ─┤
-Buscar agora ──────┘     (CRON_SECRET)              │             └─ DataJud (por CNJ, fila)
+pg_cron 5 min ─────┼─► /api/cron/judicial-sync ─► runJudicialSync ─┘
+Buscar agora ──────┘     (CRON_SECRET)              │
                                                     ▼
                                private.judicial_* (login dg_worker)
-                    judicial_sync_begin → judicial_ingest_djen / judicial_ingest_datajud → judicial_sync_finish
+                    judicial_sync_begin → judicial_ingest_djen → judicial_sync_finish
                                                     ▼
           judicial_publications · process_events · judicial_capture_days · judicial_monitor_status · notifications
                                                     ▼
           agente de prazos (opcional) → agent_runs → deadlines (prazo direto) ou Revisões → deadlines
 ```
 
-- O servidor fala com o banco só pelas 5 portas da busca, com o login `dg_worker`, que não lê tabela com dado de cliente.
+- O servidor fala com o banco só pelas 3 portas da busca, com o login `dg_worker`, que não lê tabela com dado de cliente.
 - As telas usam RPCs com o JWT do usuário: `get_judicial_overview`, `get_judicial_capture_alert` (062), `save_judicial_monitor`, `list_judicial_publications`, `create_deadline_from_publication` e as demais, todas públicas (invoker) chamando as privadas (definer), cada uma conferindo o papel.
 - A vigia (`private.judicial_watchdog`) roda só pelo pg_cron: ninguém a chama pela API.
 - As tabelas novas são fechadas ao acesso direto.

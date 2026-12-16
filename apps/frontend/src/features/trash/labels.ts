@@ -34,7 +34,7 @@ export const RESTORE_EXPLANATION: Record<TrashKind, { title: string; body: strin
     title: "Restaurar processo",
     body: [
       "O processo volta para a lista com o número CNJ, as movimentações, os documentos e os prazos que tinha. Os prazos em aberto voltam a aparecer na agenda.",
-      "A busca de publicações e de andamentos volta a acompanhar o número.",
+      "A busca de publicações volta a acompanhar o número.",
       "O que saiu no tribunal enquanto o processo esteve excluído não foi capturado. Confira esse período direto no tribunal.",
     ],
   },

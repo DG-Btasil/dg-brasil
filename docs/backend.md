@@ -162,8 +162,7 @@ e restaura. Regras que ficam no banco:
   restaurar (`DELETED_CLIENT_MESSAGE`).
 - **CNJ**: o índice único da 008 não mudou. Quando alguém cadastra (ou corrige)
   um processo com o número de um processo EXCLUÍDO, o excluído solta o número
-  (`released_cnj_number` guarda o que ele tinha) e o acompanhamento no DataJud
-  passa para o novo. Restaurar devolve o número, se nenhum processo ativo o
+  (`released_cnj_number` guarda o que ele tinha). Restaurar devolve o número, se nenhum processo ativo o
   estiver usando. Publicações e movimentações que o excluído já tinha ficam
   com ele. Os índices não viraram parciais porque a importação (042) e o
   portal do parceiro (025/045) supõem uma linha por CPF/CNPJ e por CNJ.
@@ -216,7 +215,7 @@ integração em `tests/integration/<domínio>.int.test.ts`.
 | Financeiro | modelos, contratos (com reabertura), parcelas, lançamentos (recebimento, ajuste, estorno — append-only), extrato de recebimentos por período, "a receber", despesas, divisões (leitura), parcerias, repasses, visão do parceiro | ledger + views; chaves de idempotência e `create_partner_transfer` (026, 064); listas e totais somados no banco (`finance_agreement_list`, `finance_receipt_statement`, `finance_receivables`, `finance_summary`, 064) |
 | Organizações | escritório proprietário, parceiros (listar, cadastrar atômico, editar, status, divisão padrão), usuários (leitura), divisão do próprio escritório (administrador do parceiro) | `create_partner_office` (026), `get_my_partner_settings` (027); gestão de equipe segue em `server/auth/team-actions.ts` |
 | Notificações | listar, contar não lidas, marcar lida(s); preferências por categoria (Segurança e Prazos não desligam) | RLS do próprio usuário (aal2); `private.notify` (037, 063) |
-| Integração judicial (043) | visão e configuração; OABs (ADMIN e administrador do parceiro); cobertura; publicações (listar, abrir, criar prazo, sem prazo, reabrir); prévia da contagem; calendário; situação e pausa do processo; buscar agora | RPCs `*_judicial_*` (invoker → definer, papel conferido no banco); busca no DJEN/DataJud pelo servidor com `dg_worker` (`docs/judicial.md`) |
+| Integração judicial (043) | visão e configuração; OABs (ADMIN e administrador do parceiro); cobertura; publicações (listar, abrir, criar prazo, sem prazo, reabrir); prévia da contagem; calendário; buscar agora | RPCs `*_judicial_*` (invoker → definer, papel conferido no banco); busca no DJEN pelo servidor com `dg_worker` (`docs/judicial.md`) |
 | Conta (`server/domain/account`) | sessões da própria conta (lista, MFA), sair dos outros dispositivos, sair de todos — toda sessão liberada, qualquer papel, sem `userId` no input | `get_my_sessions`, `record_account_security_event` (038) + `auth.signOut({ scope })` com o JWT do usuário |
 | Auditoria | eventos e acessos a dado pessoal (ADMIN, paginado, metadata por whitelist, sem IP/navegador) | `audit_events`, `personal_data_access_events` |
 | Lixeira (`server/domain/trash`, 066) | listar clientes, processos e documentos excluídos (quem excluiu, quando, busca e página no servidor), restaurar — só ADMIN (`trash.manage`) | `trash_list`, `restore_client`, `restore_process`, `restore_document` (o banco confere o ADMIN, recusa a restauração que deixaria dois registros ativos com o mesmo CPF/CNPJ ou CNJ e grava a auditoria) |

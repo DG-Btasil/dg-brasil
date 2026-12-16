@@ -263,7 +263,6 @@ estiver ligado (item 16), chega por lá.
 | `GOOGLE_DRIVE_ROOT_FOLDER_ID` | A pasta que contém as pastas dos clientes. Com o Drive ligado, é necessária: sem ela, só a administradora liga pasta |
 | `SERPRO_CPF_CONSUMER_KEY`, `SERPRO_CPF_CONSUMER_SECRET`, `NEXT_PUBLIC_CPF_LOOKUP=1` | Consulta de CPF na Receita: as três juntas (item 12) |
 | `SERPRO_CPF_BASE_URL` | Só se o Serpro indicar outro endereço |
-| `DATAJUD_API_KEY` | Só se o CNJ trocar a chave pública do DataJud (item 10) |
 | `ERROR_WEBHOOK_URL` | Para onde vão os erros do servidor (item 16). Recomendada |
 | `PARTNER_TAX_ID_LIMIT_PER_USER`, `PARTNER_TAX_ID_LIMIT_PER_ORGANIZATION` | Limite de consultas de CPF/CNPJ por parceiro, por minuto. Padrão: 10 e 30 |
 
@@ -311,14 +310,13 @@ verdade:
   Brasil, conferir item a item por um ciclo completo antes de o DG Brasil virar a
   fonte única ([ROADMAP.md](../../ROADMAP.md), "Onde o risco realmente mora").
 
-## 10. Integração judicial (DJEN e DataJud): frequência
+## 10. Integração judicial (DJEN): frequência
 
 - **Hoje:**
   - o pg_cron do Supabase (`dg-judicial`, a cada 5 min, migration 043) chama a
     rota `/api/cron/judicial-sync` em lotes:
     - a partir das 05:00 de Brasília, enquanto houver OAB não conferida no dia,
       busca as publicações do DJEN dessas OABs (revendo os últimos 5 dias);
-    - depois, só os andamentos do DataJud (cada processo uma vez a cada 20 h);
     - sem nada pendente, nem chama a rota;
   - cada lote pode rodar até 5 minutos e trabalha 4 (`maxDuration = 300` e
     `WORK_MS` em `apps/frontend/src/app/api/cron/judicial-sync/route.ts`, desde
@@ -333,7 +331,7 @@ verdade:
      ```sql
      select vault.create_secret('https://app.dgbrasil.adv.br', 'dg_app_url');
      select vault.create_secret('<CRON_SECRET>', 'dg_cron_secret');
-     select private.judicial_cron_kick();   -- 'chamado: publicações', 'chamado: andamentos' ou 'nada a ler'
+     select private.judicial_cron_kick();   -- 'chamado: publicações' ou 'nada a ler'
      ```
 
   Para trocar um segredo depois: `select vault.update_secret(id, '<novo>') from
@@ -347,9 +345,6 @@ verdade:
      `/api/cron/judicial-sync` não está limitada a menos de 300 s.
   3. Se mudar a frequência (passo 1), atualizar os textos em `route.ts`, em
      [docs/judicial.md](../judicial.md) e nas telas (DG Brasil → Integrações).
-- **Chave do DataJud:** é a pública da wiki do CNJ e pode mudar. Se a tela
-  mostrar "DataJud recusou a chave pública", pôr a nova em `DATAJUD_API_KEY`
-  na Vercel.
 
 ---
 

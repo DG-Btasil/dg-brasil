@@ -26,7 +26,6 @@ export const coverageSchema = z.object({
 
 export const settingsSchema = z.object({
   djenEnabled: z.boolean().optional(),
-  datajudEnabled: z.boolean().optional(),
   lookbackDays: z.number().int().min(1).max(7).optional(),
   deadlineAgentId: zUuid().nullable().optional(),
   deadlineAutoApply: z.boolean().optional(),
@@ -48,8 +47,6 @@ export const calendarDaySchema = z.object({
 });
 
 export const idSchema = z.object({ id: zUuid() });
-export const processIdSchema = z.object({ processId: zUuid() });
-export const processSyncSchema = z.object({ processId: zUuid(), enabled: z.boolean() });
 
 export const listPublicationsSchema = z.object({
   status: z.enum(["OPEN", "PENDING", "WITH_AGENT", "DONE"]).optional(),
@@ -110,5 +107,3 @@ export const previewSchema = z.object({
   court: z.string().trim().max(15).optional(),
   businessDays: z.number().int().min(1).max(120),
 });
-
-export const syncNowSchema = z.object({ processId: zUuid().optional() });

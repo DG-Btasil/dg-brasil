@@ -5,12 +5,11 @@ import { requireInternal, requirePermission, requireRole, type ServiceContext } 
 import { unwrap } from "@/server/core/db-errors";
 import { DomainError } from "@/server/core/errors";
 import { callPrivate } from "@/server/core/worker-db";
-import { DatajudClient } from "@/server/integrations/judicial/datajud";
 import { DjenClient } from "@/server/integrations/judicial/djen";
 import { JUDICIAL_DB_FUNCTIONS, runJudicialSync, type JudicialDbFunction, type JudicialSyncDeps } from "@/server/integrations/judicial/sync";
 import type {
   CaseValueSettingsDTO, CoverageDayDTO, DeadlineCountDTO, JudicialCaptureAlertDTO, JudicialOverviewDTO, JudicialPublicationDetailDTO, JudicialSyncNowDTO,
-  MyJudicialMonitorsDTO, ProcessJudicialStatusDTO, PublicationPageDTO, DecisionTopic, DecisionOriginCountDTO, PublicationCourtDTO,
+  MyJudicialMonitorsDTO, PublicationPageDTO, DecisionTopic, DecisionOriginCountDTO, PublicationCourtDTO,
 } from "./dto";
 import type { z } from "zod";
 import type {
@@ -21,7 +20,7 @@ import type {
 /**
  * Integração judicial (043). Telas: RPCs com o JWT do usuário (o banco confere
  * papel e escopo — parceiro só vê e mexe nas OABs do próprio escritório).
- * Busca no DJEN/DataJud: servidor, login dg_worker (sync.ts).
+ * Busca no DJEN: servidor, login dg_worker (sync.ts).
  */
 
 const rpc = async <T>(db: SupabaseClient, fn: string, args: Record<string, unknown> = {}) => unwrap(await db.rpc(fn, args)) as T;
@@ -45,7 +44,6 @@ export function judicialSyncDeps(log: ServiceContext["log"], deadline?: number):
   return {
     db: <T>(fn: JudicialDbFunction, args: unknown[]) => callPrivate<T>(JUDICIAL_DB_FUNCTIONS, fn, args),
     djen: new DjenClient(),
-    datajud: new DatajudClient(),
     log,
     deadline,
   };
@@ -68,7 +66,6 @@ export async function saveSettings(ctx: ServiceContext, v: z.infer<typeof settin
   requireRole(ctx, "ADMIN");
   const p: Record<string, unknown> = {};
   if (v.djenEnabled !== undefined) p.djen_enabled = v.djenEnabled;
-  if (v.datajudEnabled !== undefined) p.datajud_enabled = v.datajudEnabled;
   if (v.lookbackDays !== undefined) p.lookback_days = v.lookbackDays;
   if (v.deadlineAgentId !== undefined) p.deadline_agent_id = v.deadlineAgentId;
   if (v.deadlineAutoApply !== undefined) p.deadline_auto_apply = v.deadlineAutoApply;
@@ -220,35 +217,16 @@ export async function previewDeadline(ctx: ServiceContext, v: z.infer<typeof pre
   }));
 }
 
-// ─────────────────────────── processo ─────────────────────────────────────
-
-export async function getProcessStatus(ctx: ServiceContext, processId: string): Promise<ProcessJudicialStatusDTO> {
-  return camel<ProcessJudicialStatusDTO>(await rpc(ctx.db, "get_process_judicial_status", { p_process_id: processId }));
-}
-
-export async function setProcessSync(ctx: ServiceContext, processId: string, enabled: boolean) {
-  requireRole(ctx, "ADMIN", "LAWYER");
-  return rpc<{ sync_enabled: boolean }>(ctx.db, "set_process_judicial_sync", { p_process_id: processId, p_enabled: enabled });
-}
-
 // ─────────────────────────── buscar agora ─────────────────────────────────
 
 /**
- * Rodada pedida na tela. Tudo: só ADMIN. Um processo: ADMIN ou advogado. O
- * banco confere de novo quem pediu (judicial_sync_begin).
- *
- * Tempo: a busca de tudo trabalha 45 s (o resto fica para os lotes). A de UM
- * processo espera o DataJud até 2 min (o CNJ leva de 30 s a mais de 1 min; com
- * 45 s o botão do processo quase sempre falhava). A página do processo declara
- * maxDuration para a função aguentar esse tempo.
+ * "Buscar agora": todas as OABs, só ADMIN (o banco confere de novo quem pediu).
+ * Trabalha 45 s; o que não couber fica para os lotes.
  */
-export async function syncNow(ctx: ServiceContext, processId?: string): Promise<JudicialSyncNowDTO> {
-  if (processId) requireRole(ctx, "ADMIN", "LAWYER");
-  else requireRole(ctx, "ADMIN");
+export async function syncNow(ctx: ServiceContext): Promise<JudicialSyncNowDTO> {
+  requireRole(ctx, "ADMIN");
   if (!process.env.DG_WORKER_DB_URL) throw new DomainError("INVALID_STATE", "Servidor sem DG_WORKER_DB_URL: a busca não pode rodar.");
-  const r = await runJudicialSync(judicialSyncDeps(ctx.log, Date.now() + (processId ? 130_000 : 45_000)), {
-    trigger: "MANUAL", requestedBy: ctx.session.userId, processId: processId ?? null,
-  });
+  const r = await runJudicialSync(judicialSyncDeps(ctx.log, Date.now() + 45_000), { trigger: "MANUAL", requestedBy: ctx.session.userId });
   if (r.busy) return { busy: true };
   if ("idle" in r && r.idle) return { busy: false, stats: {} };
   return { busy: false, status: r.status, stats: { ...r.stats }, errors: r.errors };

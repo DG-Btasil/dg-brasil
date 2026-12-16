@@ -7,7 +7,7 @@ import { getDgOverviewAction } from "@/server/domain/dg/actions";
 
 export const metadata: Metadata = { title: "Integrações" };
 
-/** Central DG Brasil → Integrações: DJEN/DataJud, Google Drive e importações (vieram de Configurações no Roadmap 2.0). */
+/** Central DG Brasil → Integrações: DJEN, Google Drive e importações (vieram de Configurações no Roadmap 2.0). */
 export default async function DgIntegrationsPage() {
   // Página por usuário (lê a sessão): só é montada com a requisição, nunca no build.
   await connection();

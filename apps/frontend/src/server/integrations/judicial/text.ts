@@ -1,9 +1,7 @@
-import { createHash } from "node:crypto";
-
 /**
  * Utilidades puras da integração judicial (043): texto do DJEN (que chega em
  * texto puro, com <br /> ou como documento HTML inteiro, conforme o tribunal),
- * número CNJ, índice do DataJud e datas.
+ * número CNJ e datas.
  */
 
 const NAMED: Record<string, string> = {
@@ -77,60 +75,11 @@ export function formatCnj(cnj: string): string {
     : cnj;
 }
 
-// Ordem das UFs na Res. CNJ 65/2008 (segmento TR da Justiça Estadual e Eleitoral).
-const UF_BY_TR = ["ac", "al", "ap", "am", "ba", "ce", "df", "es", "go", "ma", "mt", "ms", "mg", "pa", "pb", "pr", "pe", "pi", "rj", "rn", "rs", "ro", "rr", "sc", "se", "sp", "to"];
-
-/**
- * Índice do DataJud (api_publica_<alias>) a partir do número CNJ: segmento J
- * (posição 14) e TR (15–16). Sem índice (STF, CNJ, conselhos): null.
- * Atenção: o TRE do DF é "tre-df" (a wiki do CNJ diz "tre-dft", que dá 404).
- */
-export function datajudAlias(cnj: string): string | null {
-  if (!/^\d{20}$/.test(cnj)) return null;
-  const j = cnj[13];
-  const tr = Number(cnj.slice(14, 16));
-  const uf = UF_BY_TR[tr - 1];
-  switch (j) {
-    case "8":
-      return uf ? (uf === "df" ? "tjdft" : `tj${uf}`) : null;
-    case "6":
-      return tr === 0 ? "tse" : uf ? `tre-${uf}` : null;
-    case "4":
-      return tr >= 1 && tr <= 6 ? `trf${tr}` : null;
-    case "5":
-      return tr === 0 ? "tst" : tr >= 1 && tr <= 24 ? `trt${tr}` : null;
-    case "9":
-      return ({ 13: "tjmmg", 21: "tjmrs", 26: "tjmsp" } as Record<number, string>)[tr] ?? null;
-    case "3":
-      return "stj";
-    case "7":
-      return "stm";
-    default:
-      return null;
-  }
-}
-
-/** Sigla do tribunal para exibição e calendário ("tjsp" → "TJSP", "tre-sp" → "TRE-SP"). */
-export const courtFromAlias = (alias: string) => alias.toUpperCase();
-
-export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
-
 /** "AAAA-MM-DD" + n dias. */
 export function addDays(isoDate: string, n: number): string {
   const d = new Date(`${isoDate}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
-}
-
-/** dataAjuizamento do DataJud: "yyyyMMddHHmmss" (ou ISO) → "AAAA-MM-DD". */
-export function parseDatajudDate(v: unknown): string | null {
-  const s = String(v ?? "").trim();
-  if (/^\d{8}/.test(s)) {
-    const iso = `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
-    return /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(iso) ? iso : null;
-  }
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
-  return m ? m[1] : null;
 }
 
 /** Mensagem curta e sem dado pessoal para gravar no banco. */

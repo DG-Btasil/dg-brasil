@@ -15,7 +15,7 @@ export const CATEGORY_INFO: Record<NotificationCategory, { label: string; descri
   PARTNER_REQUESTS: { label: "Solicitações", description: "Solicitação nova e respostas na conversa." },
   ANALYSES: { label: "Análises", description: "Análise enviada ao agente, aguardando revisão, concluída ou com falha." },
   FINANCE: { label: "Financeiro", description: "Lançamentos de honorários a confirmar, confirmados, contestados ou cancelados, mudança na divisão e processo finalizado." },
-  JUDICIAL: { label: "Publicações e andamentos", description: "Publicação do DJEN, publicação cancelada e andamento novo nos processos acompanhados; falha na busca (administradores)." },
+  JUDICIAL: { label: "Publicações", description: "Publicação do DJEN e publicação cancelada nos processos cadastrados; falha na busca (administradores)." },
   SECURITY: { label: "Segurança da conta", description: "Redefinição do autenticador e mudança do seu perfil de acesso. Sempre ativo." },
 };
 

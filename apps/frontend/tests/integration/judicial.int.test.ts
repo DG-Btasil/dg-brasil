@@ -11,7 +11,6 @@ import {
 } from "@/server/domain/judicial/schemas";
 import * as processes from "@/server/domain/processes/service";
 import { createProcessSchema } from "@/server/domain/processes/schemas";
-import { normalizeDatajud } from "@/server/integrations/judicial/datajud";
 import { normalizeDjenItem, type DjenItem } from "@/server/integrations/judicial/djen";
 import { JUDICIAL_DB_FUNCTIONS, runJudicialSync, type JudicialDbFunction } from "@/server/integrations/judicial/sync";
 import { integrationEnv } from "./support/env";
@@ -19,16 +18,15 @@ import { ctxFor, dbFor, expectDomainError, fakeCnj, fakeCpf, serviceDb, world } 
 import { validPfClient } from "./support/fixtures";
 
 /**
- * Integração judicial (migration 043) contra o Supabase DEV real. O DJEN e o
- * DataJud são SIMULADOS (nenhuma chamada externa); banco, login dg_worker,
+ * Integração judicial (migration 043) contra o Supabase DEV real. O DJEN é
+ * SIMULADO (nenhuma chamada externa); banco, login dg_worker,
  * RLS, avisos e services são os de verdade.
  *
- *   - processo com CNJ fica acompanhado; parceiro vê a situação sem detalhe técnico;
  *   - OABs: ADMIN (escritório) e administrador do parceiro (o próprio); usuário comum não;
  *   - publicação só entra em processo cadastrado; do resto, só o número; sem duplicar;
  *   - parceiro vê a movimentação do próprio processo (B não vê) e recebe o aviso;
  *   - prazo criado a partir da publicação; assistente não decide;
- *   - DataJud: linha de base sem aviso; movimentação nova avisa; nada duplica.
+ *   - busca pedida na tela: só ADMIN, abre e fecha a rodada.
  *
  * Dados FICTÍCIOS. As OABs do teste ficam pausadas no fim (a busca diária não as consulta).
  */
@@ -108,14 +106,7 @@ afterAll(async () => {
   if (state.calendarDay) await judicial.deleteCalendarDay(await ctxFor("ADMIN"), state.calendarDay).catch(() => undefined);
 });
 
-describe("Integração judicial no banco real (043), DJEN e DataJud simulados", () => {
-  it("processo com CNJ fica acompanhado; parceiro vê a situação sem detalhe técnico", async () => {
-    const s = await judicial.getProcessStatus(await ctxFor("LAWYER"), state.partnerProcess);
-    expect([s.hasCnj, s.tracked, s.canManage]).toEqual([true, true, true]);
-    const p = await judicial.getProcessStatus(await ctxFor("PARTNER_USER_A"), state.partnerProcess);
-    expect([p.tracked, p.lastError, p.publications]).toEqual([true, undefined, undefined]);
-    await expect(judicial.getProcessStatus(await ctxFor("PARTNER_USER_B"), state.partnerProcess)).rejects.toThrow();
-  });
+describe("Integração judicial no banco real (043), DJEN simulado", () => {
 
   it("OABs: ADMIN cadastra a do escritório, administrador do parceiro a própria; usuário comum e advogado não", async () => {
     const a = await judicial.saveMonitor(await ctxFor("ADMIN"), saveMonitorSchema.parse({ oabNumber: state.oabOffice, oabState: "AC", lawyerName: "Advogada FICTÍCIA" }));
@@ -182,27 +173,19 @@ describe("Integração judicial no banco real (043), DJEN e DataJud simulados", 
     expect([after.triageStatus, after.triageOutcome, after.deadline?.id]).toEqual(["DONE", "DEADLINE", r.deadline_id]);
   });
 
-  it("DataJud (processo pedido na tela): linha de base sem aviso; movimentação nova avisa; nada duplica", async () => {
-    const mov = (codigo: number, nome: string, dataHora: string) => ({ codigo, nome, dataHora, orgaoJulgador: { codigo: "1" } });
-    let movimentos = [mov(26, "Distribuído por sorteio", "2026-03-10T12:00:00Z"), mov(51, "Conclusos", "2026-04-01T12:00:00Z")];
-    const fake = { process: async (c: string) => normalizeDatajud("tjsp", c, [{ _id: `TJSP_G1_${c}`, _source: { numeroProcesso: c, grau: "G1", classe: { nome: "Procedimento Comum Cível" }, orgaoJulgador: { nome: "Vara FICTÍCIA" }, movimentos } }]) };
-    const deps = () => ({ db, djen: { byOab: async () => [] }, datajud: fake, log: createLogger({ test: "judicial" }) });
-    const r1 = await runJudicialSync(deps(), { trigger: "MANUAL", requestedBy: world.users.LAWYER.id, processId: state.internalProcess });
-    if (r1.busy || r1.idle) throw new Error("busy");
-    expect([r1.status, r1.stats.processesRead, r1.stats.movementsNew]).toEqual(["COMPLETED", 1, 2]);
-    const silent = await svc.from("notifications").select("id").eq("type", "PROCESS_MOVEMENT").eq("legal_process_id", state.internalProcess);
-    expect(silent.data).toEqual([]);
-
-    movimentos = [...movimentos, mov(193, "Julgado procedente", "2026-11-02T12:00:00Z")];
-    const r2 = await runJudicialSync(deps(), { trigger: "MANUAL", requestedBy: world.users.LAWYER.id, processId: state.internalProcess });
-    if (r2.busy || r2.idle) throw new Error("busy");
-    expect(r2.stats.movementsNew).toBe(1);
-    const ev = await svc.from("process_events").select("id").eq("legal_process_id", state.internalProcess).eq("external_provider", "DATAJUD");
-    expect(ev.data!.length).toBe(3);
-    const n = await svc.from("notifications").select("user_id, message").eq("type", "PROCESS_MOVEMENT").eq("legal_process_id", state.internalProcess);
-    expect(n.data).toEqual([{ user_id: world.users.LAWYER.id, message: "Julgado procedente" }]);
-    const p = await svc.from("legal_processes").select("legal_class").eq("id", state.internalProcess).single();
-    expect(p.data!.legal_class).toBe("Procedimento Comum Cível");
+  it("rodada pedida na tela pelo ADMIN: abre, consulta as OABs e fecha", async () => {
+    const asked: string[] = [];
+    const djen = { byOab: async (n: string, uf: string) => { asked.push(`${uf} ${n}`); return []; } };
+    // Só as OABs do teste: as outras do DEV não podem ficar marcadas como lidas.
+    const mine = new Set([state.oabOffice, state.oabPartner]);
+    const scoped = (async (fn: JudicialDbFunction, args: unknown[]) => {
+      const out = await db<{ oabs?: { oab_number: string }[] }>(fn, args);
+      return fn === "judicial_sync_begin" && out.oabs ? { ...out, oabs: out.oabs.filter((o) => mine.has(o.oab_number)) } : out;
+    }) as typeof db;
+    const r = await runJudicialSync({ db: scoped, djen, log: createLogger({ test: "judicial" }) }, { trigger: "MANUAL", requestedBy: world.users.ADMIN.id });
+    if (r.busy || r.idle) throw new Error("busy");
+    expect(r.status).toBe("COMPLETED");
+    expect(asked.sort()).toEqual([`AC ${state.oabOffice}`, `AC ${state.oabPartner}`].sort());
   });
 
   it("calendário: ADMIN cadastra feriado do tribunal e a contagem pula o dia; advogado não cadastra", async () => {

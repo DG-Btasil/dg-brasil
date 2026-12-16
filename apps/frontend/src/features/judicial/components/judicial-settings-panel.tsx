@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarX2, Newspaper, Pause, Play, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { ActionErrorState } from "@/components/feedback/action-error";
 import { Callout, EmptyState, SkeletonRows } from "@/components/feedback/states";
-import { Badge, Dot, StatusBadge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
@@ -22,17 +22,15 @@ import {
 } from "@/server/domain/judicial/actions";
 import type { CourtCalendarDayDTO, JudicialMonitorDTO, JudicialOverviewDTO } from "@/server/domain/judicial/dto";
 import { useToast } from "@/store/ui-store";
-import { datajudSummaryDot } from "../capture-dots";
-import { CALENDAR_HELP, RUN_SCOPE_LABEL, RUN_STATUS_LABEL, RUN_STATUS_TONE, runSummary, weekendName } from "../labels";
+import { CALENDAR_HELP, RUN_STATUS_LABEL, RUN_STATUS_TONE, runSummary, weekendName } from "../labels";
 import { JudicialCaptureCallout } from "./judicial-capture-alert";
 import { CaseValueSettingsPanel } from "./case-value-settings-panel";
 import { CoverageDialog } from "./coverage-dialog";
 import { MonitorStatus, type MonitorCaptureContext } from "./monitor-status";
 
 /**
- * Integração judicial em Configurações → Integrações (043). DJEN (publicações
- * pelas OABs) e DataJud (andamentos pelo número CNJ), só para processos que já
- * estão no DG Brasil. ADMIN configura; advogado acompanha.
+ * Integração judicial em DG Brasil → Integrações (043): publicações do DJEN
+ * pelas OABs, só para processos que já estão no DG Brasil. ADMIN configura; advogado acompanha.
  */
 export function JudicialSettingsPanel() {
   const toast = useToast();
@@ -61,7 +59,7 @@ export function JudicialSettingsPanel() {
 
   async function syncNow() {
     setSyncing(true);
-    const r = await callAction(() => syncJudicialNowAction({}));
+    const r = await callAction(() => syncJudicialNowAction());
     setSyncing(false);
     if (!r.ok) return failed(r, "A busca não pôde ser feita.");
     if (r.data.busy) toast({ tone: "info", title: "Já existe uma busca em andamento", description: "Aguarde alguns minutos e atualize." });
@@ -82,21 +80,20 @@ export function JudicialSettingsPanel() {
   if (!data) return <SkeletonRows rows={4} />;
   if (!data.ok) return <ActionErrorState error={data} title="Não foi possível ler a integração judicial." />;
   const d = data.data;
-  // A última busca completa vem do servidor (062): entre as 10 últimas rodadas ela some depois de 10 lotes do DataJud.
-  const last = d.lastFullRun ?? d.runs.find((r) => r.scope === "ALL" && r.status !== "RUNNING");
+  const last = d.lastFullRun ?? d.runs.find((r) => r.status !== "RUNNING");
   const own = d.monitors.filter((m) => m.organizationType === "OWNER");
   const partners = d.monitors.filter((m) => m.organizationType !== "OWNER");
 
   return (
     <section aria-labelledby="judicial-title" className="space-y-3">
       <h3 id="judicial-title" className="text-[15px] font-semibold text-foreground">
-        Integração judicial (DJEN e DataJud)
+        Integração judicial (DJEN)
       </h3>
 
       <Panel>
         <PanelHeader
-          title="Publicações e andamentos"
-          description="Só atualiza processos que já estão no DG Brasil: o advogado cadastra o número CNJ ao protocolar e, daí em diante, o processo recebe as publicações do DJEN (pelas OABs abaixo) e os andamentos do DataJud. Nada é importado de quem não é cliente."
+          title="Publicações"
+          description="Só atualiza processos que já estão no DG Brasil: o advogado cadastra o número CNJ ao protocolar e, daí em diante, o processo recebe as publicações do DJEN, pelas OABs abaixo. Nada é importado de quem não é cliente."
           actions={
             d.canManage && (
               <Button size="sm" variant="secondary" icon={<RefreshCw className="size-4" aria-hidden />} loading={syncing} onClick={syncNow}>
@@ -108,10 +105,10 @@ export function JudicialSettingsPanel() {
         <PanelBody className="space-y-3">
           {d.capture && <JudicialCaptureCallout capture={d.capture} canManage={d.canManage} detailed />}
           <DefinitionGrid
-            columns={4}
+            columns={3}
             items={[
-              { label: "Última busca completa", value: last ? `${formatEventTime(last.finishedAt ?? last.startedAt)} · ${RUN_STATUS_LABEL[last.status]}` : "Ainda não" },
-              { label: "Processos acompanhados", value: `${formatNumber(d.processes.tracked)}${d.processes.neverSynced ? ` · ${d.processes.neverSynced} ainda sem leitura` : ""}` },
+              { label: "Última busca", value: last ? `${formatEventTime(last.finishedAt ?? last.startedAt)} · ${RUN_STATUS_LABEL[last.status]}` : "Ainda não" },
+              { label: "OABs acompanhadas", value: formatNumber(d.monitors.filter((m) => m.active).length) },
               {
                 label: "Publicações a tratar",
                 value: (
@@ -121,11 +118,10 @@ export function JudicialSettingsPanel() {
                   </Link>
                 ),
               },
-              { label: "Processos com aviso", value: formatNumber(d.processes.withError) },
             ]}
           />
           <p className="text-[12px] text-muted">
-            Publicações: uma vez por dia, de manhã, revendo os últimos {d.settings.lookbackDays} dias (o DJEN libera parte das publicações com atraso). Se a busca ficar parada por alguns dias, ou a OAB for nova, os dias que faltaram são lidos depois (até 30 dias para trás). Andamentos: o DataJud atualiza a cópia pública com 1 a 3 semanas de atraso; quem traz a intimação a tempo é o DJEN.
+            A busca roda uma vez por dia, de manhã, revendo os últimos {d.settings.lookbackDays} dias (o DJEN libera parte das publicações com atraso). Se a busca ficar parada por alguns dias, ou a OAB for nova, os dias que faltaram são lidos depois (até 30 dias para trás).
           </p>
           {d.canManage && <SettingsForm overview={d} onSaved={reload} />}
         </PanelBody>
@@ -153,7 +149,7 @@ export function JudicialSettingsPanel() {
       </Panel>
 
       <Panel>
-        <PanelHeader title="Últimas buscas" description="Rodada da manhã (publicações e andamentos), lotes extras do DataJud e buscas pedidas na tela." />
+        <PanelHeader title="Últimas buscas" description="As da manhã e as pedidas na tela." />
         {d.runs.length === 0 ? (
           <EmptyState compact title="Nenhuma busca ainda." />
         ) : (
@@ -171,8 +167,7 @@ export function JudicialSettingsPanel() {
                 <Tr key={r.id}>
                   <Td className="whitespace-nowrap text-[12.5px]">{formatEventTime(r.startedAt)}</Td>
                   <Td className="text-[12.5px]">
-                    {RUN_SCOPE_LABEL[r.scope]}
-                    {r.trigger === "MANUAL" ? " · pedida na tela" : ""}
+                    {r.trigger === "MANUAL" ? "Pedida na tela" : "Agendada"}
                   </Td>
                   <Td>
                     <StatusBadge status={r.status} labels={RUN_STATUS_LABEL} tones={RUN_STATUS_TONE} />
@@ -209,7 +204,6 @@ function SettingsForm({ overview, onSaved }: { overview: JudicialOverviewDTO; on
   const toast = useToast();
   const s = overview.settings;
   const [djen, setDjen] = useState(s.djenEnabled);
-  const [datajud, setDatajud] = useState(s.datajudEnabled);
   const [lookback, setLookback] = useState(String(s.lookbackDays));
   const [agent, setAgent] = useState(s.deadlineAgentId ?? "");
   // Banco anterior à 059 não devolve a opção: a tela não a mostra e nada muda.
@@ -223,13 +217,13 @@ function SettingsForm({ overview, onSaved }: { overview: JudicialOverviewDTO; on
   const timeoutN = Number(timeout);
   const timeoutOk = !hasTimeout || (Number.isInteger(timeoutN) && timeoutN >= 1 && timeoutN <= 72);
   const [saving, setSaving] = useState(false);
-  const dirty = djen !== s.djenEnabled || datajud !== s.datajudEnabled || Number(lookback) !== s.lookbackDays || agent !== (s.deadlineAgentId ?? "")
+  const dirty = djen !== s.djenEnabled || Number(lookback) !== s.lookbackDays || agent !== (s.deadlineAgentId ?? "")
     || (hasAuto && auto !== s.deadlineAutoApply) || (hasTask && task !== s.deadlineAutoTask) || (hasTimeout && timeoutN !== s.agentTimeoutHours);
 
   async function save() {
     if (!timeoutOk) return;
     setSaving(true);
-    const r = await callAction(() => saveJudicialSettingsAction({ djenEnabled: djen, datajudEnabled: datajud, lookbackDays: Number(lookback), deadlineAgentId: agent || null, ...(hasAuto ? { deadlineAutoApply: auto } : {}), ...(hasTask ? { deadlineAutoTask: task } : {}), ...(hasTimeout ? { agentTimeoutHours: timeoutN } : {}) }));
+    const r = await callAction(() => saveJudicialSettingsAction({ djenEnabled: djen, lookbackDays: Number(lookback), deadlineAgentId: agent || null, ...(hasAuto ? { deadlineAutoApply: auto } : {}), ...(hasTask ? { deadlineAutoTask: task } : {}), ...(hasTimeout ? { agentTimeoutHours: timeoutN } : {}) }));
     setSaving(false);
     if (!r.ok) return failed(r, "Não foi possível salvar.");
     toast({ tone: "success", title: "Configuração salva" });
@@ -241,8 +235,6 @@ function SettingsForm({ overview, onSaved }: { overview: JudicialOverviewDTO; on
       <div className="grid gap-4 md:grid-cols-[1fr_1fr_160px]">
         <div className="space-y-2">
           <Checkbox label="Publicações do DJEN" description="Busca diária pelas OABs acompanhadas." checked={djen} onChange={(e) => setDjen(e.target.checked)} />
-          <Checkbox label="Andamentos do DataJud" description="Dados e andamentos pelo número CNJ." checked={datajud} onChange={(e) => setDatajud(e.target.checked)} />
-          <DatajudSummary overview={overview} />
         </div>
         <div className="space-y-2">
           <Field
@@ -303,26 +295,6 @@ function SettingsForm({ overview, onSaved }: { overview: JudicialOverviewDTO; on
         </Button>
       </div>
     </div>
-  );
-}
-
-/**
- * Uma linha sob "Andamentos do DataJud" (074): quantos processos foram lidos nas últimas 24 h e,
- * desde a 075, quantos ainda não aparecem no DataJud (não é falha). Usa a configuração salva.
- */
-function DatajudSummary({ overview: d }: { overview: JudicialOverviewDTO }) {
-  const s = datajudSummaryDot({
-    datajudEnabled: d.settings.datajudEnabled,
-    tracked: d.processes.tracked,
-    withError: d.processes.withError,
-    syncedLast24h: d.processes.syncedLast24h,
-    notInDatajud: d.processes.notInDatajud,
-  });
-  return (
-    <p className="-mt-1.5 flex items-center gap-1.5 pl-[26px] text-[12px] text-muted">
-      <Dot tone={s.tone} label={s.label} />
-      {s.text}
-    </p>
   );
 }
 

@@ -288,7 +288,7 @@ export class Legalmail {
       } catch { fonte = {} }
     }
     const classe = String(no(fonte.classe).nome ?? '').trim()
-    if (!classe) throw new ErroAutos('FORA_DO_LEGALMAIL', 'Não deu para descobrir a classe do processo no DataJud. Importe este processo pela tela do Legalmail.')
+    if (!classe) throw new ErroAutos('FORA_DO_LEGALMAIL', 'Não deu para descobrir a classe do processo. Importe este processo pela tela do Legalmail.')
     const nome = igual(no(fonte.sistema).nome).replace(/[^a-z]/g, '')
     const sistema = sistemas.find((x) => igual(x).replace(/[^a-z]/g, '') === nome) ?? (sistemas.length === 1 ? sistemas[0] : null)
     if (!sistema) throw new ErroAutos('FORA_DO_LEGALMAIL', 'Não deu para saber em qual sistema o processo está. Importe este processo pela tela do Legalmail.')

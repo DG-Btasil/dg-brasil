@@ -163,9 +163,10 @@ await deve('agente de prazos [058/059]: a Diana vem cadastrada e ativa, chamando
 // Viabilidade recursal (080): a Vera entra no kit, ativa, chamando o agente de mesmo nome.
 const KIT080 = 'vera-viabilidade-dg'
 await deve('viabilidade recursal [080]: a Vera vem cadastrada e ativa, chamando o vera-viabilidade-dg, com a ficha de revisão; rodar de novo não duplica nem sobrescreve', async () => {
-  const a = await um(db, `select a.name, a.status, v.version_number, v.configuration ->> 'local_agent' local, v.instructions
+  const a = await um(db, `select a.name, a.status, a.description, v.version_number, v.configuration ->> 'local_agent' local, v.instructions
                             from agents a join agent_versions v on v.id = a.current_version_id where a.slug = $1 and a.deleted_at is null`, [KIT080])
   igual([a.name, a.status, a.version_number, a.local], ['Vera · Viabilidade recursal', 'ACTIVE', 1, KIT080], 'agente')
+  igual([/datajud/i.test(a.description), /julgados públicos oficiais/.test(a.description)], [false, true], 'descrição sem o DataJud (105)')
   if (!/FICHA_REVISAO_VIABILIDADE_/.test(a.instructions) || !/PARECER_VIABILIDADE_/.test(a.instructions)) throw new Error('orientações sem o parecer ou a ficha')
   await db.query(`update agents set name = 'Vera editada no site' where slug = $1`, [KIT080])
   await db.exec(await readFile(new URL('migrations/20261118000080_agente_viabilidade_recursal.sql', raiz), 'utf8'))
@@ -5009,6 +5010,7 @@ await deve('rodada com falha avisa os ADMIN uma vez', async () => {
 })
 
 await deve('lote extra do DataJud (agendador do banco): sem DJEN; DataJud desligado = nem abre rodada', async () => {
+  await rpc043(ids.barbara, `select public.save_judicial_settings('{"datajud_enabled":true}') r`) // desligado de fábrica desde a 105
   const r = await worker043(`select private.judicial_sync_begin('CRON', null, null, true) r`)
   igual([r.busy, r.idle, r.djen_enabled, r.oabs], [false, false, false, []], 'lote')
   igual((await um(db, `select scope from judicial_sync_runs where id = $1`, [r.run_id])).scope, 'DATAJUD', 'escopo')
@@ -12355,6 +12357,28 @@ await deve('catálogo [103, 104]: tabelas sem acesso direto; funções da tela s
   igual(f.filter((x) => x.a || (x.s === 'public' ? !x.u || x.w : x.u || x.w !== x.f.startsWith('executor_autos_'))), [], 'funções')
   await db.query(`update process_task_settings set orchestrator_agent_id = $1 where id`, [t103.orqAntes])
   await db.query(`delete from autos_connections`)
+})
+
+// ═════════════════════════════ 105 · DataJud fora ════════════════════════
+
+await deve('[105] DataJud desligado (também como padrão); somem só os avisos dele; andamentos antigos ficam; rodar de novo não muda nada', async () => {
+  const sql105 = await readFile(new URL('migrations/20261216000105_datajud_fora.sql', raiz), 'utf8')
+  await db.query(`update judicial_settings set datajud_enabled = true where id`)
+  const aviso = (chave, msg) => db.query(`insert into notifications (user_id, type, title, message, severity, event_key) values ($1, 'JUDICIAL_SYNC_FAILED', 'x', $2, 'WARNING', $3)`, [ids.barbara, msg, chave])
+  await aviso('t105:so', 'DataJud: HTTP 504\nDataJud: HTTP 429')
+  await aviso('t105:misto', 'OAB RJ 1: falha\nDataJud: HTTP 504\nOAB SP 2: falha')
+  await aviso('t105:djen', 'OAB RJ 1: falha')
+  const antes = (await um(db, `select count(*)::int n from process_events where external_provider = 'DATAJUD'`)).n
+  const djen = (await um(db, `select djen_enabled d from judicial_settings where id`)).d
+  for (let i = 0; i < 2; i++) {
+    await db.exec(sql105)
+    igual(await linhas(db, `select event_key k, message m from notifications where event_key like 't105:%' order by 1`),
+      [{ k: 't105:djen', m: 'OAB RJ 1: falha' }, { k: 't105:misto', m: 'OAB RJ 1: falha\nOAB SP 2: falha' }], 'avisos')
+  }
+  igual(await um(db, `select datajud_enabled a, djen_enabled b from judicial_settings where id`), { a: false, b: djen }, 'opções')
+  igual((await um(db, `select column_default d from information_schema.columns where table_name = 'judicial_settings' and column_name = 'datajud_enabled'`)).d, 'false', 'padrão')
+  igual((await um(db, `select count(*)::int n from process_events where external_provider = 'DATAJUD'`)).n, antes, 'andamentos')
+  await db.query(`delete from notifications where event_key like 't105:%'`)
 })
 
 // ═════════════════════════════ fim ═══════════════════════════════════════

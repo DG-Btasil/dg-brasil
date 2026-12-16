@@ -205,11 +205,7 @@ No PowerShell da conta do Windows que vai usar o Claude Code:
    - cliente PF "José da Silva Fictício", com CPF de **teste** válido (gerador de
      CPF de teste);
    - um caso bancário para ele;
-   - um processo de teste nesse caso, com um número CNJ fictício. O processo
-     nasce com o **acompanhamento automático ligado**, e isso é o comportamento
-     esperado: no uso real, o DataJud passa a acompanhar o processo assim que
-     ele é cadastrado. Logo depois de cadastrar, **pause o acompanhamento** no
-     quadro "Acompanhamento automático";
+   - um processo de teste nesse caso, com um número CNJ fictício;
    - os 4 PDFs de `pilotos\documentos\` enviados no caso:
      - `hiscon-ficticio.pdf` como **Extrato de benefício**;
      - `identidade-ficticia.pdf` como **Documento de identificação**;

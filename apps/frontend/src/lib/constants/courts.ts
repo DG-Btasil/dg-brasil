@@ -1,7 +1,6 @@
 /**
- * Tribunais do cadastro de processo. As siglas são as mesmas que a integração
- * judicial usa (índice do DataJud em maiúsculas: "tjsp" → "TJSP",
- * "tre-sp" → "TRE-SP") e passam na regra do calendário forense do sistema
+ * Tribunais do cadastro de processo. As siglas são as que o DJEN
+ * usa ("TJSP", "TRE-SP") e passam na regra do calendário forense do sistema
  * (`^[A-Z0-9-]{2,15}$`), para o tribunal do processo casar com os feriados
  * cadastrados por tribunal. O campo do processo é texto livre no sistema:
  * processo importado com outro texto continua como está.
