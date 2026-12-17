@@ -376,8 +376,14 @@ Decisão da dona do escritório em 17/12/2026 (terceira exceção do contrato, n
   aprovar ou rejeitar só registra que foi visto. `private.review_is_notice`.
 - `review_queue_rows` aceita `notice`: `ONLY` (só avisos) ou `EXCLUDE` (só o
   que muda alguma coisa); sem ele, tudo. Vale para lista, grupos, seleção e
-  contadores de agente/parceiro. Na tela, o Select "Avisos" (`?aviso=so|sem`).
-- O rótulo de `OTHER` passou de "Proposta do agente" para "Aviso do agente".
+  contadores de agente/parceiro.
+- Na tela, o filtro "Tipo" tem Análise, Documento, **Proposta** e **Aviso**
+  (`?tipo=PROPOSAL|NOTICE`, `reviewKindOf` em `features/reviews/list-query.ts`);
+  a coluna "Tipo" e o detalhe seguem a mesma separação. O rótulo de `OTHER` é
+  "Aviso do agente".
+- O nome do caso não muda por proposta de agente: `UPDATE_CASE` com `title` é
+  recusado na API do computador (`contract.ts`), e o orquestrador não sugere
+  renomear (decisão do escritório, 17/12/2026).
 
 ### Revisões: "Corrigir e aprovar" (069)
 

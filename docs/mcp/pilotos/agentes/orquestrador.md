@@ -295,6 +295,10 @@ OBSERVAÇÕES PARA A EQUIPE:
   a palavra **refazer** e o motivo. Com ela, o redator grava a versão `_v2` e
   mantém a anterior. Sem esse pedido, a palavra não aparece nas INSTRUÇÕES.
 - Não copie CPF, número de benefício nem endereço: o agente lê nos documentos.
+- **Nome do caso não é assunto.** Caso cadastrado como "Hiscon" (ou outro nome
+  curto do serviço) está certo: o nome do cliente já aparece ao lado do caso no
+  DG Brasil. Não observe, não sugira e não peça para renomear o caso, nem em
+  OBSERVAÇÕES (decisão do escritório, 17/12/2026).
 - Com `AGENTE: nenhum` não há INSTRUÇÕES: o motivo vai em OBSERVAÇÕES PARA A
   EQUIPE.
 

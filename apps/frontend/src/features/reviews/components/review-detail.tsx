@@ -31,7 +31,7 @@ import type { ReviewDetailDTO, ReviewRedoDTO, ReviewTargetDTO } from "@/server/d
 import { PROPOSAL_TYPE_LABEL } from "@/server/domain/reviews/labels";
 import { usePermission, useRole } from "@/features/auth/hooks";
 import { useDirectoryUserMap, useLawyerOptions } from "@/features/directory/directory-context";
-import { REVIEW_KIND_LABEL } from "../list-query";
+import { REVIEW_KIND_LABEL, reviewKindOf } from "../list-query";
 import { useReviewActions } from "../use-review-actions";
 import { canEditReview, isEditableMime } from "../manual-revision";
 import { correctionRows, PROPOSAL_FIELD_LABEL, proposalFieldText } from "../proposal-correction";
@@ -86,7 +86,7 @@ export function ReviewDetail({ review, office }: { review: ReviewDetailDTO; offi
     <PageContainer>
       <PageHeader
         breadcrumbs={[{ label: "Revisões", href: "/revisoes" }, { label: review.subject }]}
-        eyebrow={REVIEW_KIND_LABEL[review.targetKind]}
+        eyebrow={REVIEW_KIND_LABEL[reviewKindOf(review.targetKind, review.proposalType)]}
         title={review.subject}
         meta={
           <>
