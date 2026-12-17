@@ -179,7 +179,7 @@ function subjectOf(row: ReviewRow, kind: ReviewTargetKind, proposalType: string 
     const title = one(v?.documents)?.title;
     return title ? `${title} (v${v?.version_number})` : "Versão de documento";
   }
-  return (proposalType && PROPOSAL_TYPE_LABEL[proposalType]) ?? "Proposta do agente";
+  return (proposalType && PROPOSAL_TYPE_LABEL[proposalType]) ?? "Aviso do agente";
 }
 
 /** Tamanho da linha que descreve a proposta na fila. */

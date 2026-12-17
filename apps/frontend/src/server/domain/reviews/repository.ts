@@ -33,6 +33,8 @@ export interface ReviewFilters {
   legalCaseId?: string;
   processId?: string;
   targetKind?: "DOCUMENT_VERSION" | "ANALYSIS" | "AGENT_PROPOSAL";
+  /** Avisos dos agentes (proposta OTHER). Só pelas funções do banco (108). */
+  notice?: "ONLY" | "EXCLUDE";
   /** Prazo (`due_at`) antes deste instante. Revisão sem prazo não entra. */
   dueBefore?: string;
   /** Itens de um grupo da fila agrupada (067): de uma execução, ou os sem execução de um caso. */
@@ -79,11 +81,12 @@ export function filtersToRpc(filters: ReviewFilters): Record<string, unknown> {
   if (filters.search?.trim()) out.search = filters.search.trim();
   if (filters.agentId) out.agent_id = filters.agentId;
   if (filters.partnerId) out.partner_id = filters.partnerId;
+  if (filters.notice) out.notice = filters.notice;
   return out;
 }
 
 /** Filtros que só as funções do banco aplicam (a consulta direta não tem como). */
-const needsRpc = (filters: ReviewFilters) => !!filters.search?.trim() || !!filters.agentId || !!filters.partnerId;
+const needsRpc = (filters: ReviewFilters) => !!filters.search?.trim() || !!filters.agentId || !!filters.partnerId || !!filters.notice;
 
 export async function list(
   db: SupabaseClient,

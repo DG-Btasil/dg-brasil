@@ -416,7 +416,11 @@ function ProposalPanel({ target }: { target: Extract<ReviewTargetDTO, { kind: "A
   };
   return (
     <Panel>
-      <PanelHeader title={PROPOSAL_TYPE_LABEL[target.proposalType] ?? "Proposta do agente"} description={`Criada em ${formatDateTime(target.createdAt)}. Aprovar aplica a proposta automaticamente, em até um minuto.`} />
+      <PanelHeader title={PROPOSAL_TYPE_LABEL[target.proposalType] ?? "Proposta do agente"} description={
+          target.proposalType === "OTHER"
+            ? `Criado em ${formatDateTime(target.createdAt)}. É um aviso: aprovar ou rejeitar só registra que foi visto; nada muda no sistema.`
+            : `Criada em ${formatDateTime(target.createdAt)}. Aprovar aplica a proposta automaticamente, em até um minuto.`
+        } />
       <PanelBody className="space-y-4">
         {summary && (
           <Callout tone="warning" title={pending ? "Proposta da IA, ainda não aplicada" : "Resumo do agente"}>
