@@ -374,8 +374,8 @@ describe('ponte com os agentes da máquina', () => {
   }))
   const liberarTudo = (j: { id: string }, resultado = 'liberado') =>
     writeFile(join(pasta, j.id, 'saida', 'porteiro.json'), JSON.stringify({ arquivos: [{ arquivo: 'hiscon.pdf', resultado, motivo: 'lido' }] }))
-  const ate = async (etapa: string) => {
-    const j = dg.add()
+  const ate = async (etapa: string, kind: Job['kind'] = 'EXECUTE') => {
+    const j = dg.add(kind)
     await chamar('reservar_trabalho', { trabalho_id: j.id })
     await chamar('baixar_documentos', { trabalho_id: j.id })
     const etapas: Record<string, () => Promise<unknown>> = {
@@ -499,6 +499,36 @@ describe('ponte com os agentes da máquina', () => {
     expect(m.erro, m.texto).toBe(false)
   })
 
+  it('dano material (17/12/2026): o JSON da Clara não é entregue como documento, vai junto da análise; número escrito pelo agente não vale', async () => {
+    await ponte({ agentes: { 'kit-cliente-teste': { pasta: ['7. KIT DO CLIENTE'], trazer: ['ROTEIRO_CONSIGNADO_*.html', 'DANO_MATERIAL_*.json', 'FICHA_REVISAO_*.md'] } } })
+    const j = await ate('copiar', 'ANALYSIS')
+    const cliente = join(kit, 'JOSE DA SILVA FICTICIO')
+    const dano = (acoes: unknown[], nb: string | null = 'NB 1') => JSON.stringify({ versao: 1, calculado_em: '2026-12-17', data_base: '2026-12-17', piso: 500, nb, acoes })
+    await writeFile(join(cliente, 'ROTEIRO_CONSIGNADO_JOSE_2026-12-17.html'), '<html>fichas</html>')
+    await writeFile(join(cliente, 'DANO_MATERIAL_JOSE_NB_1_2026-12-17.json'), '\uFEFF' + dano([
+      { acao: 'B-1', bloco: 'B', banco: 'Banco Fictício', dano_material: 1200, abaixo_piso: false },
+      { acao: 'B-2', bloco: 'B', banco: 'Outro Banco', dano_material: 240, abaixo_piso: true },
+    ]))
+    await writeFile(join(cliente, 'DANO_MATERIAL_JOSE_NB_2_2026-12-17.json'), dano([{ acao: 'B-1', bloco: 'B', banco: 'X', dano_material: '1200' }]))
+    const t = await chamar('trazer_da_pasta_do_cliente', { trabalho_id: j.id })
+    expect(t.erro, t.texto).toBe(false)
+    expect((await readdir(join(pasta, j.id, 'saida'))).filter((x) => x.startsWith('DANO'))).toEqual([])
+    expect(t.texto).toContain('- DANO_MATERIAL_JOSE_NB_1_2026-12-17.json: 2 ação(ões), 1 com R$ 500,00 ou mais')
+    expect(t.texto).toContain('DANO_MATERIAL_JOSE_NB_2_2026-12-17.json (dano material fora do formato:')
+    // O Mensageiro tenta pôr números por conta própria: o conector descarta e usa só o arquivo do script.
+    const resultado = { summary: 'Viabilidade: sim.', recommendation: 'Seguir', findings: [], missing_information: [], recommendations: [],
+      proposed_actions: [], references_used: [], theses_considered: [], viabilidade: { inventado: true } }
+    await writeFile(join(pasta, j.id, 'saida', 'analise.json'), JSON.stringify(resultado))
+    const r = await chamar('entregar_analise', { trabalho_id: j.id, arquivo: 'analise.json' })
+    expect(r.erro, r.texto).toBe(false)
+    expect(r.texto).toContain('Resultado entregue com o dano material por ação (2 ação(ões))')
+    expect(dg.analyses.at(-1)).toMatchObject({ summary: 'Viabilidade: sim.', viabilidade: { versao: 1, beneficios: [{
+      arquivo: 'DANO_MATERIAL_JOSE_NB_1_2026-12-17.json', nb: 'NB 1', data_base: '2026-12-17', piso: 500,
+      acoes: [{ acao: 'B-1', dano_material: 1200, abaixo_piso: false }, { acao: 'B-2', dano_material: 240, abaixo_piso: true }],
+    }] } })
+    expect(JSON.stringify(dg.analyses.at(-1))).not.toContain('inventado')
+  })
+
   it('agentes clonados: pasta pelo NOME DO CLIENTE, cadastro completo, quem assina e a ficha de revisão', async () => {
     const raizDg = join(pasta, 'G', 'DG BRASIL')
     const bancario = join(raizDg, 'CLIENTE BANCÁRIO')
@@ -577,7 +607,7 @@ describe('ponte com os agentes da máquina', () => {
     const A1 = 'PROCESSO_0001001-20.2026.8.19.0999.txt', A3 = 'PROCESSO_0002002-20.2026.8.19.0999.txt', A4 = 'PROCESSO_0003003-20.2026.8.19.0999.txt'
     /** Todos os padrões de "trazer" que os instaladores gravam no ponte.json (agentes do escritório e clones). */
     const PADROES = ['MINUTA_*.docx', 'MINUTA_*.pdf', 'Memoria_Calculo_*.xlsx', 'MEMORIA_CALCULO_*.xlsx', 'FICHA_REVISAO_*.md', 'FICHA_*.md',
-      'ROTEIRO_CONSIGNADO_*.html', 'ROTEIRO_CONSIGNADO_*.pdf', 'TETO_NORMATIVO_*.html', 'TETO_NORMATIVO_*.pdf', 'Procuracao_*.pdf',
+      'ROTEIRO_CONSIGNADO_*.html', 'ROTEIRO_CONSIGNADO_*.pdf', 'TETO_NORMATIVO_*.html', 'TETO_NORMATIVO_*.pdf', 'DANO_MATERIAL_*.json', 'Procuracao_*.pdf',
       'Declaracao_Hipossuficiencia_*.pdf', 'Contrato_Honorarios_*.pdf', 'Declaracao_Residencia_*.pdf', 'PARECER_*.docx', 'TABELA_*.docx', 'TABELA_*.xlsx']
     const processo = (cnj: string, extra: Record<string, unknown> = {}) => ({
       id: P1, legal_case_id: 'c1', cnj_number: cnj, status: 'IN_PROGRESS', court: 'TJRJ', court_unit: '1ª Vara Cível Fictícia', district: 'Cidade Fictícia', state: 'RJ',

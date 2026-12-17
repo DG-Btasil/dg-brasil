@@ -8,7 +8,7 @@ import {
 } from './arquivos.js'
 import type { Log } from './log.js'
 import { registrarFerramentasPonte, type OpcoesPonte } from './ferramentas-ponte.js'
-import { ErroPonte } from './ponte.js'
+import { ErroPonte, type DanoMaterial } from './ponte.js'
 import { ROTEIRO_VIGIA, ROTEIRO_VIGIA_AVULSA } from './prompt.js'
 import { ErroTrabalho, type Trabalho, type Trabalhos } from './trabalhos.js'
 
@@ -311,10 +311,28 @@ export function registrarFerramentas(servidor: McpServer, o: OpcoesFerramentas) 
         return erro(`O arquivo não está no formato do resultado: ${e instanceof Error ? e.message.slice(0, 800) : e}`)
       }
     }
+    // Dano material por ação (17/12/2026): só o que o script gravou e o Mensageiro trouxe; o agente não escreve esses números.
+    // Um arquivo por benefício: refeito o cálculo, vale o mais recente (no máximo 10 benefícios).
+    const porNb = new Map<string, DanoMaterial>()
+    for (const d of t.ponte?.danoMaterial ?? []) {
+      const k = d.nb ?? d.arquivo
+      const antes = porNb.get(k)
+      if (!antes || d.calculado_em >= antes.calculado_em) porNb.set(k, d)
+    }
+    const dano = [...porNb.values()].slice(0, 10)
+    if (dano.length && resultado && typeof resultado === 'object') {
+      resultado = {
+        ...(resultado as Record<string, unknown>),
+        viabilidade: { versao: 1, beneficios: dano.map(({ arquivo, nb, data_base, calculado_em, piso, acoes }) => ({ arquivo, nb, data_base, calculado_em, piso, acoes })) },
+      }
+    }
     const r = await api.entregarAnalise(t.id, t.reserva, resultado)
     if (r.created) t.entregas++
+    const comDano = dano.length
+      ? `Resultado entregue com o dano material por ação (${dano.reduce((n, d) => n + d.acoes.length, 0)} ação(ões)). No caso de parceiro, o DG Brasil decide sozinho se cabe ação (R$ 500,00 ou mais por ação); se não puder decidir, fica em Revisões aguardando um advogado.`
+      : 'Resultado entregue. Está em DG Brasil → Revisões, aguardando um advogado. Ainda NÃO está aprovado.'
     return texto(r.created
-      ? 'Resultado entregue. Está em DG Brasil → Revisões, aguardando um advogado. Ainda NÃO está aprovado.'
+      ? comDano
       : 'Este trabalho já tinha um resultado entregue. Nada foi duplicado.')
   }))
 

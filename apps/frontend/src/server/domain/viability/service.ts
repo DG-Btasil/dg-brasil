@@ -42,7 +42,7 @@ export async function getCaseViability(ctx: ServiceContext, legalCaseId: string)
   const c = unwrap(
     await ctx.db
       .from("legal_cases")
-      .select("id, status, partner_organization_id, viability, viability_actions, viability_decided_at, viability_decided_by, rejection_reason_public")
+      .select("id, status, partner_organization_id, viability, viability_actions, viability_decided_at, viability_decided_by, viability_auto, rejection_reason_public")
       .eq("id", legalCaseId)
       .maybeSingle(),
   ) as {
@@ -53,13 +53,17 @@ export async function getCaseViability(ctx: ServiceContext, legalCaseId: string)
     viability_actions: string | null;
     viability_decided_at: string | null;
     viability_decided_by: string | null;
+    viability_auto: boolean | null;
     rejection_reason_public: string | null;
   } | null;
   if (!c) return { legalCaseId, partnerCase: false, status: "", hasApprovedAnalysis: false };
-  const [approved, open, request] = await Promise.all([
+  const [approved, open, request, internal] = await Promise.all([
     ctx.db.from("reviews").select("id", { count: "exact", head: true }).eq("legal_case_id", legalCaseId).eq("status", "APPROVED").not("legal_analysis_result_id", "is", null),
     ctx.db.from("reviews").select("id").eq("legal_case_id", legalCaseId).in("status", ["PENDING", "REOPENED"]).not("legal_analysis_result_id", "is", null).order("created_at", { ascending: false }).limit(1),
     ctx.db.from("partner_requests").select("id, status, due_at, answered_at").eq("legal_case_id", legalCaseId).eq("purpose", "CASE_DOCUMENTS").order("created_at", { ascending: false }).limit(1),
+    c.viability === "NOT_VIABLE"
+      ? ctx.db.from("legal_case_internal_details").select("rejection_reason_internal").eq("legal_case_id", legalCaseId).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
   const openReview = ((open.data ?? []) as { id: string }[])[0];
   const req = ((request.data ?? []) as { id: string; status: string; due_at: string | null; answered_at: string | null }[])[0];
@@ -71,6 +75,8 @@ export async function getCaseViability(ctx: ServiceContext, legalCaseId: string)
     actions: c.viability_actions ?? undefined,
     decidedAt: c.viability_decided_at ?? undefined,
     decidedBy: c.viability_decided_by ?? undefined,
+    automatic: c.viability_auto ?? false,
+    internalReason: ((internal.data ?? null) as { rejection_reason_internal: string | null } | null)?.rejection_reason_internal ?? undefined,
     rejectionReason: c.rejection_reason_public ?? undefined,
     hasApprovedAnalysis: (approved.count ?? 0) > 0,
     openAnalysisReviewId: openReview?.id,

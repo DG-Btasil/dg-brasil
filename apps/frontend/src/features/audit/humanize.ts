@@ -118,6 +118,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   AUTO_SEQUENCE_QUEUED: "Sequência automática: próximo agente acionado",
   AUTO_SEQUENCE_WAITING_VIABILITY: "Análise aprovada: esperando o advogado decidir se cabe ação",
   CASE_VIABILITY_DECIDED: "Decisão “cabe ação?” registrada",
+  CASE_VIABILITY_AUTO_SKIPPED: "“Cabe ação?” automático não decidiu: ficou com o advogado",
   PARTNER_DOCUMENTS_SUBMITTED: "Parceiro enviou os documentos para a ação",
   AUTO_SEQUENCE_SKIPPED: "Sequência automática: agente pulado",
   AUTO_SEQUENCE_FAILED: "Sequência automática: falha ao acionar agente",

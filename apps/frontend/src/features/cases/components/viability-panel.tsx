@@ -55,8 +55,9 @@ export function ViabilityPanel({ legalCaseId, reviewId, compact = false }: { leg
       {v.viability === "VIABLE" ? (
         <Viable v={v} onOpenList={() => setOpenRequest(true)} />
       ) : v.viability === "NOT_VIABLE" ? (
-        <Callout tone="neutral" title="Não cabe ação">
+        <Callout tone="neutral" title={v.automatic ? "Não cabe ação (decisão automática)" : "Não cabe ação"}>
           {v.rejectionReason ?? "Não tem viabilidade."} O parceiro foi avisado.
+          {v.internalReason && <span className="mt-1 block whitespace-pre-line text-[12.5px] opacity-80">{v.internalReason}</span>}
         </Callout>
       ) : canChoose ? (
         <Panel>
@@ -109,11 +110,11 @@ function Viable({ v, onOpenList }: { v: CaseViabilityDTO; onOpenList: () => void
   const who = useDirectoryUser(v.decidedBy);
   const r = v.documentsRequest;
   return (
-    <Callout tone="success" title="Cabe ação">
+    <Callout tone="success" title={v.automatic ? "Cabe ação (decisão automática)" : "Cabe ação"}>
       <span className="block whitespace-pre-line">{v.actions}</span>
       <span className="mt-1 block text-[12px] opacity-80">
         Decidido {v.decidedAt ? formatDateTime(v.decidedAt) : ""}
-        {who ? ` por ${who.name}` : ""}.
+        {v.automatic ? " pelo DG Brasil, pelo dano material de cada ação (R$ 500,00 ou mais segue)" : who ? ` por ${who.name}` : ""}.
       </span>
       {r && (
         <span className="mt-2 flex flex-wrap items-center gap-2">

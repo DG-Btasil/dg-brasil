@@ -78,6 +78,8 @@ export interface AnalysisResult {
   proposedActions?: { description: string; proposalType?: string }[];
   referencesUsed?: { referenceId: ID; title: string; howUsed: string }[];
   thesesConsidered?: { thesisId: ID; title?: string; applicable: boolean; rationale: string }[];
+  /** Dano material por ação, do script da Clara (106): no caso de parceiro decide o "cabe ação?". */
+  materialDamage?: { nb?: string; dataBase: string; actions: { action: string; bank: string; amount: number }[] }[];
 }
 
 export interface LegalAnalysis extends OfficeScoped, Timestamps {

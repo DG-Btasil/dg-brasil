@@ -1063,6 +1063,39 @@ export interface Trazido {
 
 const LIMITE_TRAZER = 20
 
+/**
+ * Dano material por ação (decisão do escritório de 17/12/2026): o JSON que a Clara
+ * grava pelo `mapa_consignado.py --json`. Não é documento a entregar: o conector o
+ * lê e anexa à análise (`viabilidade`), e o DG Brasil decide sozinho se cabe ação.
+ */
+export const E_DANO_MATERIAL = /^DANO_MATERIAL_.+\.json$/i
+const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+export const DanoMaterialArquivo = z.object({
+  versao: z.literal(1),
+  calculado_em: dataIso,
+  data_base: dataIso,
+  piso: z.number().finite().nonnegative(),
+  nb: z.string().trim().max(20).nullable(),
+  acoes: z.array(z.object({
+    acao: z.string().trim().min(1).max(40),
+    bloco: z.string().trim().min(1).max(20),
+    banco: z.string().trim().min(1).max(200),
+    dano_material: z.number().finite().min(0).max(1_000_000_000),
+    abaixo_piso: z.boolean(),
+  }).strict()).max(200),
+}).strict()
+export type DanoMaterial = z.infer<typeof DanoMaterialArquivo> & { arquivo: string }
+
+/** Lê um DANO_MATERIAL_*.json; fora do formato devolve o motivo (o arquivo não vale). */
+export async function lerDanoMaterial(caminho: string, nome: string): Promise<DanoMaterial | string> {
+  try {
+    const texto = (await readFile(caminho, 'utf8')).replace(/^\uFEFF/, '')
+    return { ...DanoMaterialArquivo.parse(JSON.parse(texto)), arquivo: nome }
+  } catch (e) {
+    return e instanceof z.ZodError ? e.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'arquivo'}: ${i.message}`).join('; ') : 'não é um JSON válido'
+  }
+}
+
 /** Texto (Markdown) → HTML só com o texto, escapado, para o Edge imprimir. */
 export function textoParaHtml(titulo: string, texto: string): string {
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -1131,11 +1164,12 @@ async function pdfsDosWord(
 export async function trazer(
   pasta: string, padroes: z.infer<typeof Trazer>[], desde: number, saida: string, htmlParaPdf: HtmlParaPdf,
   nomeLivre: (pasta: string, nome: string) => Promise<string>, profundidade = 3, word?: OpcoesWord,
-): Promise<{ trazidos: Trazido[]; ignorados: string[]; pendencias: PendenciaDaFicha[]; pdfs: { gerados: string[]; naoGerados: string[] } }> {
+): Promise<{ trazidos: Trazido[]; ignorados: string[]; pendencias: PendenciaDaFicha[]; pdfs: { gerados: string[]; naoGerados: string[] }; danoMaterial: DanoMaterial[] }> {
   const regras = padroes.map((p) => (typeof p === 'string' ? { padrao: p } : p)).map((p) => ({ ...p, re: globParaRegex(p.padrao) }))
   const trazidos: Trazido[] = []
   const ignorados: string[] = []
   const pendencias: PendenciaDaFicha[] = []
+  const danoMaterial: DanoMaterial[] = []
   let pdfs: { gerados: string[]; naoGerados: string[] } = { gerados: [], naoGerados: [] }
   // Os PDFs que o próprio conector gerou a partir de um Word (caminho → conteúdos): ficam só na pasta do cliente.
   const registro = word ? await lerRegistroPdf(word.registro) : []
@@ -1156,6 +1190,12 @@ export async function trazer(
       }
       if (info.mtimeMs < desde) { ignorados.push(`${item.relativo} (já existia antes deste trabalho)`); continue }
       if (info.size === 0 || info.size > LIMITE_MINUTA) { ignorados.push(`${item.relativo} (vazio ou maior que 50 MB)`); continue }
+      if (E_DANO_MATERIAL.test(item.nome)) {
+        const dm = info.size > 512 * 1024 ? 'maior que 512 KB' : await lerDanoMaterial(item.caminho, item.nome)
+        if (typeof dm === 'string') ignorados.push(`${item.relativo} (dano material fora do formato: ${dm})`)
+        else danoMaterial.push(dm)
+        continue
+      }
       if (trazidos.length >= LIMITE_TRAZER) { ignorados.push(`${item.relativo} (limite de ${LIMITE_TRAZER} arquivos)`); continue }
       const ext = extname(item.nome).toLowerCase()
       const corpo = basename(item.nome, extname(item.nome))
@@ -1184,5 +1224,5 @@ export async function trazer(
   } finally {
     await rm(temporaria, { recursive: true, force: true }).catch(() => undefined)
   }
-  return { trazidos, ignorados, pendencias, pdfs }
+  return { trazidos, ignorados, pendencias, pdfs, danoMaterial }
 }

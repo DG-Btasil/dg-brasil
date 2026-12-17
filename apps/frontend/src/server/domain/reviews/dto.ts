@@ -44,6 +44,8 @@ export interface ReviewListItem {
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
   decidedAt?: ISODateTime;
+  /** Aprovada sem pessoa, pela regra do dano material (106). */
+  decidedAutomatically?: boolean;
 }
 
 /**

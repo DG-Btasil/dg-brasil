@@ -26,6 +26,32 @@ const uuid = z.string().uuid();
 
 export const ANALYSIS_SCHEMA_VERSION = 1;
 
+const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data no formato AAAA-MM-DD.");
+
+/**
+ * Dano material por ação (17/12/2026): o conector anexa o DANO_MATERIAL_*.json
+ * que o script da Clara gravou. No caso de parceiro, o banco decide sozinho se
+ * cabe ação (migration 106: R$ 500,00 ou mais por ação); "abaixo_piso" é só
+ * informativo, o banco refaz a conta.
+ */
+export const viabilitySchema = z.object({
+  versao: z.literal(1),
+  beneficios: z.array(z.object({
+    arquivo: texto(200),
+    nb: z.string().trim().max(20).nullable(),
+    data_base: dataIso,
+    calculado_em: dataIso,
+    piso: z.number().finite().nonnegative(),
+    acoes: z.array(z.object({
+      acao: texto(40),
+      bloco: texto(20),
+      banco: texto(200),
+      dano_material: z.number().finite().min(0).max(1_000_000_000),
+      abaixo_piso: z.boolean(),
+    }).strict()).max(200),
+  }).strict()).min(1).max(10),
+}).strict();
+
 export const analysisResultSchema = z.object({
   summary: texto(4000),
   recommendation: texto(4000),
@@ -51,6 +77,7 @@ export const analysisResultSchema = z.object({
     applicable: z.boolean(),
     rationale: texto(2000),
   }).strict()).max(50),
+  viabilidade: viabilitySchema.optional(),
 }).strict();
 export type AnalysisResult = z.infer<typeof analysisResultSchema>;
 

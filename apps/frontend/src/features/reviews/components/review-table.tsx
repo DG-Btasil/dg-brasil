@@ -35,7 +35,7 @@ function Waiting({ review }: { review: ReviewListItem }) {
   if (!isOpen(review)) {
     return (
       <>
-        <span className="block text-[12.5px] text-muted">Decidida</span>
+        <span className="block text-[12.5px] text-muted">{review.decidedAutomatically && review.dbStatus === "APPROVED" ? "Aprovada sozinha" : "Decidida"}</span>
         {review.decidedAt && <span className="block text-[11.5px] text-subtle tabular">{formatDateTime(review.decidedAt)}</span>}
       </>
     );

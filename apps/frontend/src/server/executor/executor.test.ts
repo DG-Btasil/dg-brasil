@@ -244,6 +244,16 @@ describe("API do computador do escritório", () => {
     expect((stored.theses_considered as Array<{ title: string }>)[0].title).toBe("Migração sem benefício");
   });
 
+  it("análise com dano material (106): o bloco do conector passa inteiro; fora do formato → 422", async () => {
+    const { job, calls } = setup({ executor_list_theses: [{ id: THESIS, title: "Migração sem benefício" }], executor_submit_analysis: { created: true } });
+    const viabilidade = { versao: 1, beneficios: [{ arquivo: "DANO_MATERIAL_X.json", nb: "NB 1", data_base: "2026-12-17", calculado_em: "2026-12-17", piso: 500,
+      acoes: [{ acao: "B-1", bloco: "B", banco: "Banco Fictício", dano_material: 1200, abaixo_piso: false }] }] };
+    expect((await job("POST", "analysis", { result: { ...result, viabilidade } })).status).toBe(200);
+    expect((calls.find((c) => c.fn === "executor_submit_analysis")!.args[4] as Record<string, unknown>).viabilidade).toEqual(viabilidade);
+    const torto = { ...viabilidade, beneficios: [{ ...viabilidade.beneficios[0], acoes: [{ acao: "B-1", dano_material: "1200" }] }] };
+    expect((await job("POST", "analysis", { result: { ...result, viabilidade: torto } })).status).toBe(422);
+  });
+
   it("proposta: tipo estrutural e dados incompletos → 422; válida → chave determinística e processo", async () => {
     const { job, calls } = setup({ executor_create_proposal: { created: true } });
     expect((await job("POST", "proposals", { type: "UPDATE_AGENT", summary: "Mudar o agente aqui", data: {} })).status).toBe(422);

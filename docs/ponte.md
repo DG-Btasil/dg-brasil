@@ -193,7 +193,7 @@ Quais agentes entram na ponte:
 
   | Agente | O que trazer |
   |---|---|
-  | Clara | `ROTEIRO_CONSIGNADO_*.pdf` e `.html`, `TETO_NORMATIVO_*.pdf` e `.html` |
+  | Clara | `ROTEIRO_CONSIGNADO_*.pdf` e `.html`, `TETO_NORMATIVO_*.pdf` e `.html`, `DANO_MATERIAL_*.json` (lido pelo conector e anexado à análise, 106; não vira documento) |
   | Lucas | `Procuracao_*.pdf`, `Declaracao_Hipossuficiencia_*.pdf`, `Contrato_Honorarios_*.pdf`, `Declaracao_Residencia_*.pdf` |
   | Redatores | `MINUTA_*.docx` (e `.pdf`, da Teresa), `Memoria_Calculo_*.xlsx`, `MEMORIA_CALCULO_*.xlsx`, `FICHA_*.md`, na subpasta do banco ou da tese |
 

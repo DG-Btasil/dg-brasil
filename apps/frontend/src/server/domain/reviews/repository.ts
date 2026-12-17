@@ -20,7 +20,7 @@ import type { AnalysisTargetRow, DocumentVersionTargetRow, ProposalTargetRow, Re
  * payload não sai do servidor.
  */
 const REVIEW_COLUMNS = `id, legal_case_id, legal_process_id, document_version_id, legal_analysis_id, legal_analysis_result_id, agent_proposal_id,
-  agent_run_id, status, priority, assigned_reviewer_id, due_at, created_at, updated_at, decided_at,
+  agent_run_id, status, priority, assigned_reviewer_id, due_at, created_at, updated_at, decided_at, decided_automatically,
   agent_proposals(proposal_type, payload, agent_runs(agents(name))),
   legal_analyses(analysis_templates(name)),
   document_versions(version_number, documents(title)),
