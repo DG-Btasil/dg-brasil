@@ -1,3 +1,5 @@
+import { commandOrigin } from "@/lib/hosts";
+
 /**
  * Versões do conector, o programa do DG Brasil no computador do escritório
  * (apps/executor). Usado no servidor (recusa a versão antiga demais) e na tela
@@ -7,12 +9,13 @@
  *    computadores a atualizar. 1.3.4 é a primeira que entende a pasta do cliente
  *    com o escritório de origem (060); as anteriores gravariam na pasta errada.
  *  - RECOMMENDED: abaixo dela a tela avisa que há atualização. Só suba quando a
- *    versão nova trouxer algo que faça falta (1.6.0: "Baixar processo"); ajuste
+ *    versão nova trouxer algo que faça falta (1.6.0: "Baixar processo"; 1.7.0: o
+ *    dano material que decide o "cabe ação?", 106); ajuste
  *    de texto não vale incomodar ninguém.
  *  - LATEST: a que o instalador baixa hoje. Um teste confere com o conector publicado.
  */
 export const MIN_EXECUTOR_VERSION = "1.3.4";
-export const RECOMMENDED_EXECUTOR_VERSION = "1.6.0";
+export const RECOMMENDED_EXECUTOR_VERSION = "1.7.0";
 export const LATEST_EXECUTOR_VERSION = "1.7.0";
 
 /** "dg-executor/1.3.4" → [1, 3, 4]; qualquer outro formato → null. */
@@ -46,7 +49,8 @@ export function executorVersionState(header: string | null | undefined): Executo
  * oficial, diz ao instalador de onde baixar. `keepToken`: atualização, mantém o
  * token que o computador já tem, sem perguntar.
  */
-export function installerCommand(origin: string, opts: { keepToken?: boolean } = {}): string {
+export function installerCommand(rawOrigin: string, opts: { keepToken?: boolean } = {}): string {
+  const origin = commandOrigin(rawOrigin);
   const env = [
     ...(origin.endsWith("://app.dgbrasil.adv.br") ? [] : [`$env:DG_BRASIL_URL='${origin}'; `]),
     ...(opts.keepToken ? ["$env:DG_BRASIL_MANTER_TOKEN='1'; "] : []),

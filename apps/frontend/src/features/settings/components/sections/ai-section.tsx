@@ -12,6 +12,7 @@ import { DefinitionGrid, Panel, PanelBody, PanelHeader } from "@/components/ui/p
 import { TBody, THead, Table, Td, Th, Tr } from "@/components/ui/table";
 import { callAction, type ActionResult } from "@/lib/actions/result";
 import { useActionFeedback } from "@/lib/actions/use-action-feedback";
+import { commandOrigin } from "@/lib/hosts";
 import { LATEST_EXECUTOR_VERSION, executorVersionState, installerCommand, parseExecutorVersion } from "@/lib/constants/executor-version";
 import { formatDateTime, formatEventTime, formatNumber } from "@/lib/formatting";
 import { usePermission } from "@/features/auth/hooks";
@@ -332,7 +333,7 @@ function CreateExecutorDialog({ onClose, onCreated }: { onClose: () => void; onC
     onCreated();
   }
 
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const origin = typeof window !== "undefined" ? commandOrigin(window.location.origin) : "";
   const config = created ? JSON.stringify({ url: origin, token: created.token }, null, 2) : "";
   // Roadmap 2.0: um comando só no PowerShell do computador do escritório (public/executor/instalar.ps1).
   const installCommand = installerCommand(origin);
