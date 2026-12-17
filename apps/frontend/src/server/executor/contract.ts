@@ -130,7 +130,10 @@ export const PROPOSAL_DATA = {
     .refine((p) => Object.values(p).some((v) => v !== undefined), "informe ao menos um campo")
     .refine((p) => p.case_value === undefined || (p.case_value_evidence !== undefined && p.title === undefined && p.summary === undefined && p.status === undefined),
       "o valor da causa vai sozinho, com o trecho em case_value_evidence")
-    .refine((p) => p.case_value_evidence === undefined || p.case_value !== undefined, "case_value_evidence só acompanha case_value"),
+    .refine((p) => p.case_value_evidence === undefined || p.case_value !== undefined, "case_value_evidence só acompanha case_value")
+    // O nome do caso não muda por proposta de agente (decisão do escritório, 17/12/2026): "Hiscon"
+    // está certo, o nome do cliente já aparece ao lado do caso. Quem quiser, renomeia na tela.
+    .refine((p) => p.title === undefined, "o nome do caso não muda por proposta de agente: o nome do cliente já aparece ao lado do caso"),
   CREATE_PROCESS: z.object({
     cnj_number: z.string().regex(/^[0-9]{20}$/, "CNJ só com os 20 dígitos").optional(),
     court: z.string().max(200).optional(),

@@ -27,8 +27,6 @@ import {
   REVIEW_DUE_FILTERS,
   REVIEW_DUE_LABEL,
   REVIEW_KIND_LABEL,
-  REVIEW_NOTICE_LABEL,
-  REVIEW_NOTICES,
   REVIEW_KINDS,
   REVIEW_MODE_LABEL,
   REVIEW_MODES,
@@ -56,7 +54,6 @@ import { DB_STATUS_LABEL, ReviewTable } from "./review-table";
 import { ReviewSummaryStrip, useReviewSummary } from "./review-summary-strip";
 
 const KIND_OPTIONS = REVIEW_KINDS.map((k) => ({ value: k, label: REVIEW_KIND_LABEL[k] }));
-const NOTICE_OPTIONS = REVIEW_NOTICES.map((n) => ({ value: n, label: REVIEW_NOTICE_LABEL[n] }));
 const STATUS_OPTIONS = REVIEW_DB_STATUSES.map((s) => ({ value: s, label: DB_STATUS_LABEL[s] }));
 const DUE_OPTIONS = REVIEW_DUE_FILTERS.map((d) => ({ value: d, label: REVIEW_DUE_LABEL[d] }));
 const MODE_ICON = { grupos: Rows3, lista: LayoutList } as const;
@@ -253,14 +250,6 @@ export function ReviewQueue({
               value={query.kind}
               onChange={(e) => setQuery({ ...query, kind: e.target.value as ReviewListQuery["kind"], page: 1 })}
               className="h-8 w-[200px] text-[12.5px]"
-            />
-            <Select
-              aria-label="Avisos"
-              placeholder="Avisos e o resto"
-              options={NOTICE_OPTIONS}
-              value={query.notice}
-              onChange={(e) => setQuery({ ...query, notice: e.target.value as ReviewListQuery["notice"], page: 1 })}
-              className="h-8 w-[240px] text-[12.5px]"
             />
             {query.view === "todas" && (
               <Select

@@ -16,6 +16,7 @@ import {
   REVIEW_TOP_PRIORITY,
   reviewGroupItemsInput,
   reviewQueryFitsUrl,
+  reviewKindOf,
   reviewQueryFromSearchParams,
   reviewQueryToGroupInput,
   reviewQueryToInput,
@@ -33,17 +34,21 @@ const UUID = "8f6c1f0e-3b7a-4d2c-9a51-2f4e5d6c7b8a";
 
 describe("fila de revisões — URL e entrada da action", () => {
   it("ida e volta pela URL", () => {
-    const q: ReviewListQuery = { mode: "lista", view: "todas", search: "maria da silva", priority: "URGENT", kind: "ANALYSIS", notice: "sem", status: "APPROVED", due: "NEXT_7_DAYS", agent: "2aba7202-ae21-4385-923f-f63721f69eeb", partner: "5c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d4e5", unassigned: true, page: 2 };
+    const q: ReviewListQuery = { mode: "lista", view: "todas", search: "maria da silva", priority: "URGENT", kind: "NOTICE", status: "APPROVED", due: "NEXT_7_DAYS", agent: "2aba7202-ae21-4385-923f-f63721f69eeb", partner: "5c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d4e5", unassigned: true, page: 2 };
     expect(reviewQueryFromSearchParams(Object.fromEntries(reviewQueryToSearchParams(q)))).toEqual(q);
     const top: ReviewListQuery = { ...DEFAULT_REVIEW_QUERY, priority: REVIEW_TOP_PRIORITY };
     expect(reviewQueryToSearchParams(top).toString()).toBe("prioridade=URGENT_HIGH");
     expect(reviewQueryFromSearchParams(Object.fromEntries(reviewQueryToSearchParams(top)))).toEqual(top);
   });
-  it("avisos (108): ?aviso=so|sem vira ONLY|EXCLUDE no servidor; sem o filtro, tudo; valor desconhecido é ignorado", () => {
-    expect(listReviewsSchema.parse(reviewQueryToInput(reviewQueryFromSearchParams({ aviso: "so" })))).toMatchObject({ notice: "ONLY" });
-    expect(listReviewsSchema.parse(reviewQueryToInput(reviewQueryFromSearchParams({ aviso: "sem" })))).toMatchObject({ notice: "EXCLUDE" });
+  it("tipo (108): Proposta e Aviso separados; viram proposta do agente com ou sem os avisos no servidor", () => {
+    expect(listReviewsSchema.parse(reviewQueryToInput(reviewQueryFromSearchParams({ tipo: "NOTICE" })))).toMatchObject({ targetKind: "AGENT_PROPOSAL", notice: "ONLY" });
+    expect(listReviewsSchema.parse(reviewQueryToInput(reviewQueryFromSearchParams({ tipo: "PROPOSAL" })))).toMatchObject({ targetKind: "AGENT_PROPOSAL", notice: "EXCLUDE" });
+    const analise = listReviewsSchema.parse(reviewQueryToInput(reviewQueryFromSearchParams({ tipo: "ANALYSIS" })));
+    expect([analise.targetKind, analise.notice]).toEqual(["ANALYSIS", undefined]);
     expect(listReviewsSchema.parse(reviewQueryToInput(reviewQueryFromSearchParams({}))).notice).toBeUndefined();
-    expect(reviewQueryFromSearchParams({ aviso: "talvez" }).notice).toBe("");
+    // Link antigo com o tipo de antes: ignorado, mostra tudo.
+    expect(reviewQueryFromSearchParams({ tipo: "AGENT_PROPOSAL" }).kind).toBe("");
+    expect([reviewKindOf("AGENT_PROPOSAL", "OTHER"), reviewKindOf("AGENT_PROPOSAL", "CREATE_DEADLINE"), reviewKindOf("ANALYSIS")]).toEqual(["NOTICE", "PROPOSAL", "ANALYSIS"]);
   });
   it("prazo: ?prazo=7dias vira o filtro do servidor; valor desconhecido é ignorado", () => {
     const q = reviewQueryFromSearchParams({ prazo: "7dias" });
@@ -99,11 +104,12 @@ describe("fila agrupada por execução, lista e busca (067)", () => {
     expect(isReviewCounterActive(q, "open")).toBe(false);
   });
   it("grupos: mesmos filtros da lista, passam no schema real; abertas = mais antigos primeiro, todas = mais recentes", () => {
-    const q: ReviewListQuery = { ...DEFAULT_REVIEW_QUERY, priority: REVIEW_TOP_PRIORITY, kind: "AGENT_PROPOSAL", due: "NEXT_7_DAYS", unassigned: true, page: 3 };
+    const q: ReviewListQuery = { ...DEFAULT_REVIEW_QUERY, priority: REVIEW_TOP_PRIORITY, kind: "PROPOSAL", due: "NEXT_7_DAYS", unassigned: true, page: 3 };
     expect(listReviewGroupsSchema.parse(reviewQueryToGroupInput(q))).toMatchObject({
       status: "OPEN",
       priority: ["URGENT", "HIGH"],
       targetKind: "AGENT_PROPOSAL",
+      notice: "EXCLUDE",
       due: "NEXT_7_DAYS",
       assignee: "unassigned",
       sortDirection: "asc",
@@ -114,7 +120,7 @@ describe("fila agrupada por execução, lista e busca (067)", () => {
     expect(listReviewGroupsSchema.parse(reviewQueryToGroupInput({ ...DEFAULT_REVIEW_QUERY, view: "minhas" }))).toMatchObject({ assignee: "me" });
   });
   it("itens de um grupo: execução ou caso, com os filtros da fila e a página própria do grupo", () => {
-    const q = { ...DEFAULT_REVIEW_QUERY, kind: "AGENT_PROPOSAL" as const, page: 4 };
+    const q = { ...DEFAULT_REVIEW_QUERY, kind: "PROPOSAL" as const, page: 4 };
     const run = listReviewsSchema.parse(reviewGroupItemsInput(q, { agentRunId: UUID, legalCaseId: UUID2 }));
     expect(run).toMatchObject({ groupRunId: UUID, status: "OPEN", targetKind: "AGENT_PROPOSAL", page: 1, pageSize: REVIEW_GROUP_ITEMS_PAGE_SIZE, column: "created_at", ascending: true });
     expect(run.groupCaseId).toBeUndefined();

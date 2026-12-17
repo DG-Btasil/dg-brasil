@@ -12,7 +12,7 @@ import { TBody, Td, Th, THead, Tr } from "@/components/ui/table";
 import type { DbReviewStatus } from "@/repositories/api/db-mappings";
 import type { ReviewListItem } from "@/server/domain/reviews/dto";
 import { useDirectoryUserMap } from "@/features/directory/directory-context";
-import type { ReviewKind } from "../list-query";
+import { REVIEW_KIND_LABEL, reviewKindOf } from "../list-query";
 import { PriorityBadge } from "./priority-badge";
 
 /** Revisão aguardando há mais que isto aparece destacada. */
@@ -27,7 +27,6 @@ export const DB_STATUS_LABEL: Record<DbReviewStatus, string> = {
 };
 
 /** Rótulo curto do tipo, para a coluna estreita da tabela (o filtro usa o rótulo completo). */
-const KIND_SHORT_LABEL: Record<ReviewKind, string> = { ANALYSIS: "Análise", DOCUMENT_VERSION: "Documento", AGENT_PROPOSAL: "Proposta" };
 
 export const isOpen = (r: Pick<ReviewListItem, "dbStatus">) => r.dbStatus === "PENDING" || r.dbStatus === "REOPENED";
 
@@ -161,7 +160,7 @@ export function ReviewTable({
                   {r.agentName && <p className="mt-0.5 truncate text-[12px] text-muted">Gerado por {r.agentName}</p>}
                   {reason && <p className="mt-0.5 truncate text-[12px] text-subtle">{reason}</p>}
                 </Td>
-                <Td className="truncate text-[12.5px] text-muted">{KIND_SHORT_LABEL[r.targetKind]}</Td>
+                <Td className="truncate text-[12.5px] text-muted">{REVIEW_KIND_LABEL[reviewKindOf(r.targetKind, r.proposalType)]}</Td>
                 {showCase && (
                   <Td>
                     <div className="truncate text-[12.5px] text-foreground" title={r.caseTitle}>

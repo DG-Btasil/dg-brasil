@@ -16,14 +16,28 @@ export const REVIEW_VIEWS = ["abertas", "minhas", "todas"] as const;
 export type ReviewView = (typeof REVIEW_VIEWS)[number];
 export const REVIEW_VIEW_LABEL: Record<ReviewView, string> = { abertas: "Aguardando decisão", minhas: "Atribuídas a mim", todas: "Todas" };
 
-export const REVIEW_KINDS = ["ANALYSIS", "DOCUMENT_VERSION", "AGENT_PROPOSAL"] as const;
+/**
+ * Tipos da fila. O item do agente se divide em dois (108): PROPOSTA muda alguma coisa
+ * quando aprovada (prazo, caso, processo, pedido de documento); AVISO (proposta OTHER)
+ * só informa, e aprovar ou rejeitar só registra que foi visto.
+ */
+export const REVIEW_KINDS = ["ANALYSIS", "DOCUMENT_VERSION", "PROPOSAL", "NOTICE"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
-export const REVIEW_KIND_LABEL: Record<ReviewKind, string> = { ANALYSIS: "Análise", DOCUMENT_VERSION: "Documento", AGENT_PROPOSAL: "Proposta ou aviso do agente" };
-/** Avisos dos agentes (108): "so" = só avisos; "sem" = só o que muda alguma coisa. */
-export const REVIEW_NOTICES = ["so", "sem"] as const;
-export type ReviewNoticeQuery = (typeof REVIEW_NOTICES)[number];
-export const REVIEW_NOTICE_LABEL: Record<ReviewNoticeQuery, string> = { so: "Só avisos", sem: "Sem avisos (só o que muda algo)" };
-const NOTICE_TO_INPUT = { so: "ONLY", sem: "EXCLUDE" } as const;
+export const REVIEW_KIND_LABEL: Record<ReviewKind, string> = { ANALYSIS: "Análise", DOCUMENT_VERSION: "Documento", PROPOSAL: "Proposta", NOTICE: "Aviso" };
+
+/** O tipo de um item da fila, separando proposta de aviso. */
+export function reviewKindOf(targetKind: "ANALYSIS" | "DOCUMENT_VERSION" | "AGENT_PROPOSAL", proposalType?: string | null): ReviewKind {
+  if (targetKind !== "AGENT_PROPOSAL") return targetKind;
+  return proposalType === "OTHER" ? "NOTICE" : "PROPOSAL";
+}
+
+/** Tipo da tela → filtros do servidor (o banco separa aviso de proposta pelo `notice`, 108). */
+const KIND_TO_INPUT: Record<ReviewKind, { targetKind: string; notice?: "ONLY" | "EXCLUDE" }> = {
+  ANALYSIS: { targetKind: "ANALYSIS" },
+  DOCUMENT_VERSION: { targetKind: "DOCUMENT_VERSION" },
+  PROPOSAL: { targetKind: "AGENT_PROPOSAL", notice: "EXCLUDE" },
+  NOTICE: { targetKind: "AGENT_PROPOSAL", notice: "ONLY" },
+};
 
 /** Situação na visão "Todas" (banco). */
 export const REVIEW_DB_STATUSES = ["PENDING", "REOPENED", "CHANGES_REQUESTED", "APPROVED", "REJECTED"] as const;
@@ -48,8 +62,6 @@ export interface ReviewListQuery {
   search: string;
   priority: ReviewPriorityFilter | "";
   kind: ReviewKind | "";
-  /** Avisos dos agentes (108). */
-  notice: ReviewNoticeQuery | "";
   status: ReviewDbStatusFilter | "";
   due: ReviewDueQuery | "";
   /** Itens das execuções de um agente (id do agente; 086). */
@@ -64,7 +76,7 @@ export const REVIEW_PAGE_SIZE = 25;
 /** Itens carregados ao abrir um grupo (o teto de uma página no servidor; também o teto da decisão em conjunto). */
 export const REVIEW_GROUP_ITEMS_PAGE_SIZE = 50;
 export const REVIEW_SEARCH_MAX = 120;
-export const DEFAULT_REVIEW_QUERY: ReviewListQuery = { mode: "grupos", view: "abertas", search: "", priority: "", kind: "", notice: "", status: "", due: "", agent: "", partner: "", unassigned: false, page: 1 };
+export const DEFAULT_REVIEW_QUERY: ReviewListQuery = { mode: "grupos", view: "abertas", search: "", priority: "", kind: "", status: "", due: "", agent: "", partner: "", unassigned: false, page: 1 };
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const oneOf = <T extends string>(list: readonly T[], v: string): T | "" => ((list as readonly string[]).includes(v) ? (v as T) : "");
@@ -82,7 +94,6 @@ export function reviewQueryFromSearchParams(params: Record<string, string | stri
     search: isUrlSafe(search) ? search : "",
     priority: oneOf(REVIEW_PRIORITY_FILTERS, first(params.prioridade)),
     kind: oneOf(REVIEW_KINDS, first(params.tipo)),
-    notice: oneOf(REVIEW_NOTICES, first(params.aviso)),
     status: view === "todas" ? oneOf(REVIEW_DB_STATUSES, first(params.situacao)) : "",
     due,
     agent: UUID.test(first(params.agente)) ? first(params.agente) : "",
@@ -99,7 +110,6 @@ export function reviewQueryToSearchParams(q: ReviewListQuery): URLSearchParams {
   if (q.search && isUrlSafe(q.search)) p.set("busca", q.search);
   if (q.priority) p.set("prioridade", q.priority);
   if (q.kind) p.set("tipo", q.kind);
-  if (q.notice) p.set("aviso", q.notice);
   if (q.view === "todas" && q.status) p.set("situacao", q.status);
   if (q.due) p.set("prazo", DUE_PARAM[q.due]);
   if (q.agent) p.set("agente", q.agent);
@@ -115,8 +125,8 @@ function filterInput(q: ReviewListQuery): Record<string, unknown> {
   return {
     status: open ? "OPEN" : q.status || undefined,
     priority: q.priority === REVIEW_TOP_PRIORITY ? ["URGENT", "HIGH"] : q.priority || undefined,
-    targetKind: q.kind || undefined,
-    notice: q.notice ? NOTICE_TO_INPUT[q.notice] : undefined,
+    targetKind: q.kind ? KIND_TO_INPUT[q.kind].targetKind : undefined,
+    notice: q.kind ? KIND_TO_INPUT[q.kind].notice : undefined,
     due: q.due || undefined,
     agentId: q.agent || undefined,
     partnerId: q.partner || undefined,
@@ -183,7 +193,7 @@ export function reviewQueryFitsUrl(q: ReviewListQuery): boolean {
 }
 
 export function countReviewFilters(q: ReviewListQuery): number {
-  return [q.search.trim(), q.priority, q.kind, q.notice, q.status, q.due, q.agent, q.partner, q.unassigned].filter(Boolean).length;
+  return [q.search.trim(), q.priority, q.kind, q.status, q.due, q.agent, q.partner, q.unassigned].filter(Boolean).length;
 }
 
 /** Sem filtros, mantendo o modo (agrupado ou lista) e a visão escolhidos. */
