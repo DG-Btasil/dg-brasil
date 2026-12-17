@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Hourglass } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { daysSince } from "@/lib/clock";
 import { REVIEW_STATUS_LABEL, REVIEW_STATUS_TONE } from "@/lib/constants/status";
 import { formatDateTime, formatWaitingTime } from "@/lib/formatting";
@@ -69,6 +70,8 @@ export interface ReviewSelection {
  * 1366 px (sobram 1.285 px dentro do painel) e o texto longo é cortado com
  * reticências, em vez de empurrar a última coluna para fora. Em tela mais
  * estreita que a largura mínima, a tabela rola de lado dentro do painel.
+ * No modo de seleção toda linha tem o quadradinho (apagado no que é decidido um
+ * a um) e o clique na linha também marca.
  * As larguras fixas somam 720 px (764 com a caixa de marcar); "Status" tem
  * 200 px porque o maior rótulo ("Alterações solicitadas") não quebra.
  */
@@ -118,21 +121,32 @@ export function ReviewTable({
         <TBody>
           {rows.map((r) => {
             const reason = selection && isOpen(r) ? selection.blocked(r) : undefined;
+            const markable = !!selection && isOpen(r) && !reason;
+            const marked = markable && selection.selected.has(r.id);
             const responsible = r.assignedReviewerId ? users.get(r.assignedReviewerId)?.name : undefined;
             return (
-              <Tr key={r.id} className={selection?.selected.has(r.id) ? "bg-navy-50" : "hover:bg-navy-50/40"}>
+              <Tr
+                key={r.id}
+                className={cn(marked ? "bg-navy-50" : "hover:bg-navy-50/40", markable && "cursor-pointer")}
+                onClick={
+                  markable && !selection.disabled
+                    ? (e) => {
+                        // O link abre a revisão; o próprio quadradinho já cuida do clique dele.
+                        if (!(e.target as HTMLElement).closest("a, label")) selection.onToggle(r, !marked);
+                      }
+                    : undefined
+                }
+              >
                 {selection && (
                   <Td className="pr-0">
-                    {isOpen(r) && !reason && (
-                      <Checkbox
-                        label={<span className="sr-only">Marcar {r.detail ? `${r.subject}: ${r.detail}` : r.subject}</span>}
-                        // A área de toque é maior que o quadradinho (celular).
-                        className="-m-2 p-2"
-                        checked={selection.selected.has(r.id)}
-                        disabled={selection.disabled}
-                        onChange={(e) => selection.onToggle(r, e.target.checked)}
-                      />
-                    )}
+                    <Checkbox
+                      label={<span className="sr-only">Marcar {r.detail ? `${r.subject}: ${r.detail}` : r.subject}</span>}
+                      // A área de toque é maior que o quadradinho (celular).
+                      className={cn("animate-fade-in -m-2 p-2 [&>input]:size-[18px]", !markable && "cursor-not-allowed [&>input]:cursor-not-allowed")}
+                      checked={marked}
+                      disabled={selection.disabled || !markable}
+                      onChange={(e) => selection.onToggle(r, e.target.checked)}
+                    />
                   </Td>
                 )}
                 <Td>

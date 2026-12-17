@@ -12,13 +12,16 @@ import { allState, clearGroup, emptySelection, groupKeyOf, groupState, selectAll
 /**
  * Os quadradinhos da fila: um conjunto só para linhas, grupos e "Selecionar
  * tudo", que continua valendo ao trocar de página ou entre grupos e lista.
- * Mudar um filtro desmarca tudo.
+ * Mudar um filtro desmarca tudo. Os quadradinhos só aparecem no modo de
+ * seleção (`active`), que começa em "Selecionar múltiplos" e termina ao
+ * cancelar ou depois da decisão.
  */
 export function useReviewSelection(query: ReviewListQuery, isAdmin: boolean) {
   const failed = useActionFeedback();
   const toast = useToast();
   const key = JSON.stringify(reviewQueryToSelectionInput(query));
   const [stored, setStored] = useState<SelectionState>(() => emptySelection(key));
+  const [active, setActive] = useState(false);
   /** "all" ou a chave do grupo que está sendo lido do servidor. */
   const [loading, setLoading] = useState<string | null>(null);
   const state = stored.key === key ? stored : emptySelection(key);
@@ -47,7 +50,12 @@ export function useReviewSelection(query: ReviewListQuery, isAdmin: boolean) {
   return {
     state,
     loading,
-    clear: () => setStored(emptySelection(key)),
+    active,
+    start: () => setActive(true),
+    cancel: () => {
+      setActive(false);
+      setStored(emptySelection(key));
+    },
     toggle: (item: ReviewListItem, checked: boolean) => update((s) => toggleItems(s, [item], checked, isAdmin)),
     async toggleGroup(group: ReviewGroupDTO) {
       if (groupState(state, group) === "all") return update((s) => clearGroup(s, group.key));

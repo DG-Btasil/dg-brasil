@@ -2,7 +2,7 @@
 
 import { useRefresh } from "@/lib/hooks/use-refresh";
 import { useEffect, useState } from "react";
-import { CheckCircle2, LayoutList, Rows3, SearchX } from "lucide-react";
+import { CheckCircle2, LayoutList, ListChecks, Rows3, SearchX } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { pluralize } from "@/lib/formatting";
 import { callAction, type ActionResult } from "@/lib/actions/result";
@@ -162,6 +162,9 @@ export function ReviewQueue({
   const canDecide = usePermission("reviews.decide");
   const isAdmin = useRole() === "ADMIN";
   const selection = useReviewSelection(query, isAdmin);
+  // Em "Todas" a lista mistura o que já foi decidido: não há seleção.
+  const canSelect = canDecide && query.view !== "todas";
+  const marking = canSelect && selection.active ? selection : undefined;
   const [deciding, setDeciding] = useState<BulkDecision | null>(null);
   /** Muda depois de uma decisão em conjunto: filtros e grupos abertos leem de novo. */
   const [version, setVersion] = useState(0);
@@ -185,7 +188,7 @@ export function ReviewQueue({
   /** Depois de uma decisão em conjunto: a fila, os indicadores e os contadores do menu são lidos de novo. */
   function changed() {
     retry();
-    selection.clear();
+    selection.cancel();
     setVersion((v) => v + 1);
     if (reviewQueryFitsUrl(query)) refresh();
   }
@@ -285,6 +288,11 @@ export function ReviewQueue({
             {query.view !== "minhas" && (
               <Checkbox label="Sem responsável" checked={query.unassigned} onChange={(e) => setQuery({ ...query, unassigned: e.target.checked, page: 1 })} className="items-center" />
             )}
+            {canSelect && !selection.active && page && page.total > 0 && (
+              <Button size="sm" variant="secondary" className="ml-auto" icon={<ListChecks className="size-3.5" aria-hidden />} onClick={selection.start}>
+                Selecionar múltiplos
+              </Button>
+            )}
           </div>
         </div>
         <div aria-busy={pending || undefined} className={cn("transition-opacity", pending && "opacity-60")}>
@@ -314,22 +322,21 @@ export function ReviewQueue({
             )
           ) : (
             <>
-              {canDecide && (
+              {marking && (
                 <SelectionBar
                   state={selection.state}
                   total={grouped ? totalItems : page.total}
-                  showAll={query.view !== "todas"}
                   loading={selection.loading === "all"}
                   disabled={pending || selection.loading !== null}
                   onToggleAll={() => void selection.toggleAll()}
-                  onClear={selection.clear}
+                  onCancel={selection.cancel}
                   onDecide={setDeciding}
                 />
               )}
               {groups.length > 0 ? (
-                <ReviewGroupList groups={groups} query={query} selection={canDecide ? selection : undefined} disabled={pending} version={version} />
+                <ReviewGroupList groups={groups} query={query} selection={marking} disabled={pending} version={version} />
               ) : (
-                <ReviewTable rows={reviews} selection={canDecide ? tableSelection(selection, isAdmin, pending) : undefined} />
+                <ReviewTable rows={reviews} selection={marking && tableSelection(marking, isAdmin, pending)} />
               )}
               <Pagination
                 page={page.page}
