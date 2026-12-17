@@ -20,3 +20,18 @@ export function audienceForHost(hostname: string | undefined): Audience | undefi
   if (host === HOSTS.OWNER || host.startsWith("app.")) return "OWNER";
   return undefined;
 }
+
+/**
+ * Endereço que vai nos comandos do PowerShell (conector e setup). Endereço da
+ * Vercel (*.vercel.app: cópia de uma versão, protegida por login) devolve a
+ * página de login no lugar do script, e o "irm | iex" quebra: troca pelo
+ * endereço oficial. localhost e os domínios do escritório ficam como estão.
+ */
+export function commandOrigin(origin: string): string {
+  try {
+    if (new URL(origin).hostname.toLowerCase().endsWith(".vercel.app")) return `https://${HOSTS.OWNER}`;
+  } catch {
+    /* endereço ilegível: quem chama valida */
+  }
+  return origin;
+}

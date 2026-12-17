@@ -40,6 +40,8 @@ describe("setup do escritório (072): código e comando", () => {
     expect(setupOrigin("app.dgbrasil.adv.br", "https")).toBe("https://app.dgbrasil.adv.br");
     expect(setupOrigin("app.dgbrasil.adv.br", "http")).toBe("https://app.dgbrasil.adv.br");
     expect(setupOrigin("localhost:3000", "http")).toBe("http://localhost:3000");
+    // Cópia na Vercel (protegida por login): o comando vai para o endereço oficial.
+    expect(setupOrigin("dg-brasil-66asu7kmc-dgb-dev.vercel.app", "https")).toBe("https://app.dgbrasil.adv.br");
     expect(() => setupOrigin("x.com'; calc", "https")).toThrow();
     expect(() => setupOrigin(null, "https")).toThrow();
   });

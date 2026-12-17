@@ -3,6 +3,7 @@ import type { ServiceContext } from "@/server/core/context";
 import { fromDbError } from "@/server/core/db-errors";
 import { DomainError } from "@/server/core/errors";
 import { enforceAccountSecurityLimit } from "@/server/core/rate-limit";
+import { commandOrigin } from "@/lib/hosts";
 
 /**
  * Setup do escritório (072): os agentes do kit, os scripts e os dados de quem
@@ -31,7 +32,7 @@ export function setupOrigin(host: string | null | undefined, proto: string | nul
   if (!/^[a-z0-9.-]{1,200}(:\d{1,5})?$/.test(h)) throw new DomainError("VALIDATION", "Endereço do site inválido.");
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(h);
   const p = (proto ?? "").split(",")[0].trim();
-  return `${local && p !== "https" ? "http" : "https"}://${h}`;
+  return commandOrigin(`${local && p !== "https" ? "http" : "https"}://${h}`);
 }
 
 /**

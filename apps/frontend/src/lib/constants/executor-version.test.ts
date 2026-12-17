@@ -11,7 +11,7 @@ describe("versão do conector na tela Computador", () => {
     expect(executorVersionAccepted(`dg-executor/${LATEST_EXECUTOR_VERSION}`, RECOMMENDED_EXECUTOR_VERSION)).toBe(true);
   });
   it("situação: nunca conectou, obrigatória, disponível, em dia", () => {
-    expect([undefined, "dg-executor/1.3.3", "lixo", "dg-executor/1.4.0", "dg-executor/1.6.0", "dg-executor/1.10.0"].map(executorVersionState))
+    expect([undefined, "dg-executor/1.3.3", "lixo", "dg-executor/1.6.0", "dg-executor/1.7.0", "dg-executor/1.10.0"].map(executorVersionState))
       .toEqual(["UNKNOWN", "REQUIRED", "REQUIRED", "AVAILABLE", "CURRENT", "CURRENT"]);
   });
   it("comando: curto no endereço oficial; atualização mantém o token; outro endereço vai junto", () => {
@@ -20,6 +20,8 @@ describe("versão do conector na tela Computador", () => {
     expect(installerCommand(oficial, { keepToken: true })).toBe("$env:DG_BRASIL_MANTER_TOKEN='1'; irm https://app.dgbrasil.adv.br/executor/instalar.ps1 | iex");
     expect(installerCommand("http://localhost:3000", { keepToken: true })).toBe(
       "$env:DG_BRASIL_URL='http://localhost:3000'; $env:DG_BRASIL_MANTER_TOKEN='1'; irm http://localhost:3000/executor/instalar.ps1 | iex");
+    expect(installerCommand("https://dg-brasil-abc123-dgb-dev.vercel.app", { keepToken: true }))
+      .toBe("$env:DG_BRASIL_MANTER_TOKEN='1'; irm https://app.dgbrasil.adv.br/executor/instalar.ps1 | iex");
     expect(readFileSync("public/executor/instalar.ps1", "utf8")).toContain("$env:DG_BRASIL_MANTER_TOKEN -eq '1'");
   });
 });
