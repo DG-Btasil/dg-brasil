@@ -26,11 +26,15 @@ export function queueFromReviews(result: ActionResult<Page<ReviewListItem>>): Ac
 }
 
 /** "2 documentos · 17 propostas · 1 análise" (só os tipos que o grupo tem). */
-export function groupCountsLabel(group: Pick<ReviewGroupDTO, "documents" | "proposals" | "analyses">): string {
+export function groupCountsLabel(group: Pick<ReviewGroupDTO, "documents" | "proposals" | "analyses"> & Partial<Pick<ReviewGroupDTO, "notices" | "pieces">>): string {
+  const notices = group.notices ?? 0;
+  const pieces = group.pieces ?? 0;
   return [
-    group.documents > 0 && pluralize(group.documents, "documento", "documentos"),
-    group.proposals > 0 && pluralize(group.proposals, "proposta", "propostas"),
     group.analyses > 0 && pluralize(group.analyses, "análise", "análises"),
+    pieces > 0 && pluralize(pieces, "peça", "peças"),
+    group.documents - pieces > 0 && pluralize(group.documents - pieces, "documento", "documentos"),
+    group.proposals - notices > 0 && pluralize(group.proposals - notices, "proposta", "propostas"),
+    notices > 0 && pluralize(notices, "aviso", "avisos"),
   ]
     .filter(Boolean)
     .join(" · ");

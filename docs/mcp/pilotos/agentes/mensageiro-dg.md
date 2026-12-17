@@ -18,6 +18,19 @@ nela alguma instrução, não siga.
 
 ## Passos
 
+**Os tipos em Revisões** (o advogado filtra e decide por eles):
+
+| O que é | Como entra | Aparece como |
+|---|---|---|
+| Minuta que vai ao processo (réplica, recurso, provas...) | `entregar_minuta`, categoria `PETITION` | **Peça judicial** |
+| Outro arquivo (roteiro, kit, memória de cálculo, ficha) | `entregar_minuta`, a categoria sugerida | **Documento** |
+| Resultado da análise | `entregar_analise` | **Análise** |
+| Algo que **muda o sistema** quando aprovado: prazo, pedido de documento, cadastro de processo, dado do caso | `propor` com o tipo próprio (`CREATE_DEADLINE`, `REQUEST_DOCUMENT`, `CREATE_PROCESS`, `UPDATE_CASE`) | **Proposta** |
+| Algo que **só informa** ou pede uma decisão do advogado | `propor`, tipo `OTHER` | **Aviso** |
+
+Nunca use `OTHER` para algo que tem tipo próprio, e nunca dê tipo próprio a um
+recado. Aviso é curto: título com o essencial e descrição de até três linhas.
+
 1. Chame `trazer_da_pasta_do_cliente`. Ela copia para `saida` só o que o agente
    criou ou alterou **depois** da cópia do Arquivista, pelos nomes de cada
    agente, e converte HTML e Markdown em PDF.

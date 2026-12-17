@@ -21,20 +21,44 @@ export const REVIEW_VIEW_LABEL: Record<ReviewView, string> = { abertas: "Aguarda
  * quando aprovada (prazo, caso, processo, pedido de documento); AVISO (proposta OTHER)
  * só informa, e aprovar ou rejeitar só registra que foi visto.
  */
-export const REVIEW_KINDS = ["ANALYSIS", "DOCUMENT_VERSION", "PROPOSAL", "NOTICE"] as const;
+export const REVIEW_KINDS = ["ANALYSIS", "PIECE", "DOCUMENT_VERSION", "PROPOSAL", "NOTICE"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
-export const REVIEW_KIND_LABEL: Record<ReviewKind, string> = { ANALYSIS: "Análise", DOCUMENT_VERSION: "Documento", PROPOSAL: "Proposta", NOTICE: "Aviso" };
+export const REVIEW_KIND_LABEL: Record<ReviewKind, string> = { ANALYSIS: "Análise", PIECE: "Peça judicial", DOCUMENT_VERSION: "Documento", PROPOSAL: "Proposta", NOTICE: "Aviso" };
 
-/** O tipo de um item da fila, separando proposta de aviso. */
-export function reviewKindOf(targetKind: "ANALYSIS" | "DOCUMENT_VERSION" | "AGENT_PROPOSAL", proposalType?: string | null): ReviewKind {
+/**
+ * O tipo de um item da fila: separa proposta de aviso (108) e, entre os
+ * documentos, a peça judicial (minuta que vai ao processo, categoria PETITION, 109).
+ */
+export function reviewKindOf(
+  targetKind: "ANALYSIS" | "DOCUMENT_VERSION" | "AGENT_PROPOSAL",
+  proposalType?: string | null,
+  documentCategory?: string | null,
+): ReviewKind {
+  if (targetKind === "DOCUMENT_VERSION") return documentCategory === "PETITION" ? "PIECE" : "DOCUMENT_VERSION";
   if (targetKind !== "AGENT_PROPOSAL") return targetKind;
   return proposalType === "OTHER" ? "NOTICE" : "PROPOSAL";
 }
 
+/** Ordem dos blocos dentro de um grupo: primeiro o que exige leitura, por último os avisos. */
+const KIND_ORDER: readonly ReviewKind[] = ["ANALYSIS", "PIECE", "DOCUMENT_VERSION", "PROPOSAL", "NOTICE"];
+
+/** Os itens de um grupo separados por tipo, na ordem dos blocos; a ordem da fila vale dentro de cada bloco. */
+export function groupItemsByKind<T extends { targetKind: "ANALYSIS" | "DOCUMENT_VERSION" | "AGENT_PROPOSAL"; proposalType?: string; documentCategory?: string }>(
+  items: T[],
+): { kind: ReviewKind; items: T[] }[] {
+  const by = new Map<ReviewKind, T[]>();
+  for (const item of items) {
+    const kind = reviewKindOf(item.targetKind, item.proposalType, item.documentCategory);
+    by.set(kind, [...(by.get(kind) ?? []), item]);
+  }
+  return KIND_ORDER.flatMap((kind) => (by.has(kind) ? [{ kind, items: by.get(kind)! }] : []));
+}
+
 /** Tipo da tela → filtros do servidor (o banco separa aviso de proposta pelo `notice`, 108). */
-const KIND_TO_INPUT: Record<ReviewKind, { targetKind: string; notice?: "ONLY" | "EXCLUDE" }> = {
+const KIND_TO_INPUT: Record<ReviewKind, { targetKind: string; notice?: "ONLY" | "EXCLUDE"; piece?: "ONLY" | "EXCLUDE" }> = {
   ANALYSIS: { targetKind: "ANALYSIS" },
-  DOCUMENT_VERSION: { targetKind: "DOCUMENT_VERSION" },
+  PIECE: { targetKind: "DOCUMENT_VERSION", piece: "ONLY" },
+  DOCUMENT_VERSION: { targetKind: "DOCUMENT_VERSION", piece: "EXCLUDE" },
   PROPOSAL: { targetKind: "AGENT_PROPOSAL", notice: "EXCLUDE" },
   NOTICE: { targetKind: "AGENT_PROPOSAL", notice: "ONLY" },
 };
@@ -127,6 +151,7 @@ function filterInput(q: ReviewListQuery): Record<string, unknown> {
     priority: q.priority === REVIEW_TOP_PRIORITY ? ["URGENT", "HIGH"] : q.priority || undefined,
     targetKind: q.kind ? KIND_TO_INPUT[q.kind].targetKind : undefined,
     notice: q.kind ? KIND_TO_INPUT[q.kind].notice : undefined,
+    piece: q.kind ? KIND_TO_INPUT[q.kind].piece : undefined,
     due: q.due || undefined,
     agentId: q.agent || undefined,
     partnerId: q.partner || undefined,

@@ -43,7 +43,7 @@ export interface ReviewRow {
   decided_automatically?: boolean | null;
   agent_proposals?: Many<{ proposal_type: string; payload?: unknown; agent_runs?: Many<{ agents?: Many<{ name: string }> }> }>;
   legal_analyses?: Many<{ analysis_templates?: Many<{ name: string }> }>;
-  document_versions?: Many<{ version_number: number; documents?: Many<{ title: string }> }>;
+  document_versions?: Many<{ version_number: number; documents?: Many<{ title: string; category?: string }> }>;
   legal_cases?: Many<{
     title: string;
     clients?: Many<{ individual_client_details?: Many<{ full_name: string }>; company_client_details?: Many<{ legal_name: string }> }>;
@@ -200,6 +200,24 @@ export function proposalDetail(payload: unknown): string | undefined {
   return line.length > PROPOSAL_DETAIL_MAX ? `${line.slice(0, PROPOSAL_DETAIL_MAX - 1)}…` : line;
 }
 
+/** Tamanho máximo do texto explicativo da proposta na lista. */
+export const PROPOSAL_BODY_MAX = 1500;
+
+/**
+ * O texto explicativo da proposta, para decidir na lista sem abrir o item: a
+ * descrição escrita pelo agente (aviso, prazo, pedido) ou, na falta, o resumo.
+ * Fica de fora quando repete a linha do `detail`.
+ */
+export function proposalBody(payload: unknown): string | undefined {
+  if (!isObject(payload)) return undefined;
+  const data = isObject(payload.data) ? payload.data : {};
+  const text = [data.description, payload.summary].find((v): v is string => typeof v === "string" && v.trim() !== "");
+  if (!text) return undefined;
+  const body = text.trim();
+  if (body.replace(/\s+/g, " ") === proposalDetail(payload)) return undefined;
+  return body.length > PROPOSAL_BODY_MAX ? `${body.slice(0, PROPOSAL_BODY_MAX - 1)}…` : body;
+}
+
 /**
  * A proposta, se aprovada, manda um texto ao parceiro do caso? Hoje, só o
  * pedido de documento com `message_to_partner` (018: vira solicitação ao
@@ -227,6 +245,8 @@ export function listItemFromRow(row: ReviewRow): ReviewListItem {
     proposalType,
     subject: subjectOf(row, target.kind, proposalType),
     detail: target.kind === "AGENT_PROPOSAL" ? proposalDetail(proposal?.payload) : undefined,
+    body: target.kind === "AGENT_PROPOSAL" ? proposalBody(proposal?.payload) : undefined,
+    documentCategory: target.kind === "DOCUMENT_VERSION" ? (one(one(row.document_versions)?.documents)?.category ?? undefined) : undefined,
     sendsToPartner: target.kind === "AGENT_PROPOSAL" && proposalSendsToPartner(proposalType, proposal?.payload) ? true : undefined,
     agentName: one(one(proposal?.agent_runs)?.agents)?.name,
     caseTitle: one(row.legal_cases)?.title,
@@ -259,6 +279,8 @@ export interface ReviewGroupRow {
   documents: number;
   proposals: number;
   analyses: number;
+  notices?: number | null;
+  pieces?: number | null;
   open: number;
   unassigned: number;
   top_priority: DbReviewPriority;
@@ -279,6 +301,8 @@ export function groupFromRow(row: ReviewGroupRow): ReviewGroupDTO {
     documents: Number(row.documents),
     proposals: Number(row.proposals),
     analyses: Number(row.analyses),
+    notices: Number(row.notices ?? 0),
+    pieces: Number(row.pieces ?? 0),
     open: Number(row.open),
     unassigned: Number(row.unassigned),
     topPriority: row.top_priority,

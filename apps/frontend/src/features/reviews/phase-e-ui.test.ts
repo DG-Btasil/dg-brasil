@@ -16,6 +16,7 @@ import {
   REVIEW_TOP_PRIORITY,
   reviewGroupItemsInput,
   reviewQueryFitsUrl,
+  groupItemsByKind,
   reviewKindOf,
   reviewQueryFromSearchParams,
   reviewQueryToGroupInput,
@@ -49,6 +50,21 @@ describe("fila de revisões — URL e entrada da action", () => {
     // Link antigo com o tipo de antes: ignorado, mostra tudo.
     expect(reviewQueryFromSearchParams({ tipo: "AGENT_PROPOSAL" }).kind).toBe("");
     expect([reviewKindOf("AGENT_PROPOSAL", "OTHER"), reviewKindOf("AGENT_PROPOSAL", "CREATE_DEADLINE"), reviewKindOf("ANALYSIS")]).toEqual(["NOTICE", "PROPOSAL", "ANALYSIS"]);
+    // 109: a minuta que vai ao processo é Peça; o resto é Documento.
+    expect([reviewKindOf("DOCUMENT_VERSION", undefined, "PETITION"), reviewKindOf("DOCUMENT_VERSION", undefined, "OTHER"), reviewKindOf("DOCUMENT_VERSION")]).toEqual(["PIECE", "DOCUMENT_VERSION", "DOCUMENT_VERSION"]);
+    expect(listReviewsSchema.parse(reviewQueryToInput(reviewQueryFromSearchParams({ tipo: "PIECE" })))).toMatchObject({ targetKind: "DOCUMENT_VERSION", piece: "ONLY" });
+    expect(listReviewsSchema.parse(reviewQueryToInput(reviewQueryFromSearchParams({ tipo: "DOCUMENT_VERSION" })))).toMatchObject({ targetKind: "DOCUMENT_VERSION", piece: "EXCLUDE" });
+  });
+  it("grupo como lista: blocos por tipo (análise, documento, proposta, aviso), mantendo a ordem da fila dentro de cada um", () => {
+    const it = (id: string, targetKind: "ANALYSIS" | "DOCUMENT_VERSION" | "AGENT_PROPOSAL", proposalType?: string) => ({ id, targetKind, proposalType });
+    const blocos = groupItemsByKind([it("a1", "AGENT_PROPOSAL", "OTHER"), it("p1", "AGENT_PROPOSAL", "CREATE_DEADLINE"), it("a2", "AGENT_PROPOSAL", "OTHER"), it("d1", "DOCUMENT_VERSION"), it("n1", "ANALYSIS")]);
+    expect(blocos.map((b) => [b.kind, b.items.map((i) => i.id)])).toEqual([
+      ["ANALYSIS", ["n1"]],
+      ["DOCUMENT_VERSION", ["d1"]],
+      ["PROPOSAL", ["p1"]],
+      ["NOTICE", ["a1", "a2"]],
+    ]);
+    expect(groupItemsByKind([])).toEqual([]);
   });
   it("prazo: ?prazo=7dias vira o filtro do servidor; valor desconhecido é ignorado", () => {
     const q = reviewQueryFromSearchParams({ prazo: "7dias" });
@@ -143,7 +159,7 @@ describe("fila agrupada por execução, lista e busca (067)", () => {
       total: 3,
       documents: 1,
       proposals: 2,
-      analyses: 0,
+      analyses: 0, notices: 0, pieces: 0,
       open: 3,
       unassigned: 0,
       topPriority: "HIGH" as const,
@@ -178,7 +194,10 @@ describe("fila agrupada por execução, lista e busca (067)", () => {
     expect(groupTitle({ agentRunId: UUID, agentName: "Laura" })).toBe("Trabalho de Laura");
     expect(groupTitle({ agentRunId: UUID })).toBe("Trabalho de agente");
     expect(groupTitle({ agentName: undefined })).toBe("Enviado pela equipe");
-    expect(groupCountsLabel({ documents: 2, proposals: 17, analyses: 1 })).toBe("2 documentos · 17 propostas · 1 análise");
+    expect(groupCountsLabel({ documents: 2, proposals: 17, analyses: 1 })).toBe("1 análise · 2 documentos · 17 propostas");
+    // 109: avisos e peças contados à parte (estão contidos em propostas e documentos).
+    expect(groupCountsLabel({ documents: 3, proposals: 10, analyses: 0, notices: 7, pieces: 2 })).toBe("2 peças · 1 documento · 3 propostas · 7 avisos");
+    expect(groupCountsLabel({ documents: 0, proposals: 4, analyses: 0, notices: 4, pieces: 0 })).toBe("4 avisos");
     expect(groupCountsLabel({ documents: 1, proposals: 0, analyses: 0 })).toBe("1 documento");
     expect(groupCountsLabel({ documents: 0, proposals: 1, analyses: 0 })).toBe("1 proposta");
   });

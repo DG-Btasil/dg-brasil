@@ -283,10 +283,9 @@ describe("API do computador do escritório", () => {
     expect((await post({ case_value: 0, case_value_evidence: "p. 12" })).status).toBe(422);
     expect((await post({ case_value: -1, case_value_evidence: "p. 12" })).status).toBe(422);
     expect((await post({ case_value_evidence: "p. 12" })).status).toBe(422);
-    // O UPDATE_CASE de sempre continua igual; renomear o caso não é mais proposta de agente (17/12/2026).
+    // O UPDATE_CASE de sempre continua igual (renomear um caso com nome errado continua possível).
     expect((await post({ status: "READY_FOR_ANALYSIS" })).status).toBe(200);
-    expect((await post({ title: "Caso do consignado" })).status).toBe(422);
-    expect((await post({ title: "Caso do consignado", status: "READY_FOR_ANALYSIS" })).status).toBe(422);
+    expect((await post({ title: "Caso do consignado" })).status).toBe(200);
   });
 
   it("minuta: extensão e tipo precisam combinar; envio assinado no caminho do banco", async () => {

@@ -334,7 +334,7 @@ export function ReviewQueue({
                 />
               )}
               {groups.length > 0 ? (
-                <ReviewGroupList groups={groups} query={query} selection={marking} disabled={pending} version={version} />
+                <ReviewGroupList groups={groups} query={query} selection={marking} disabled={pending} version={version} onChanged={changed} />
               ) : (
                 <ReviewTable rows={reviews} selection={marking && tableSelection(marking, isAdmin, pending)} />
               )}

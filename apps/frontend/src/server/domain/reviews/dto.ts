@@ -23,6 +23,10 @@ export interface ReviewListItem {
   subject: string;
   /** Só em proposta do agente: o que ela pede, em uma linha (documento pedido, título ou resumo). */
   detail?: string;
+  /** Só em proposta do agente: o texto explicativo inteiro (para decidir na lista, sem abrir). */
+  body?: string;
+  /** Só em versão de documento: a categoria (PETITION = peça judicial, 109). */
+  documentCategory?: string;
   /** Só em proposta do agente: se aprovada, manda um texto ao parceiro do caso (não entra na aprovação em conjunto). */
   sendsToPartner?: boolean;
   /** Agente que gerou a proposta (quando houver). */
@@ -81,6 +85,10 @@ export interface ReviewGroupDTO {
   documents: number;
   proposals: number;
   analyses: number;
+  /** Avisos (propostas OTHER), contados também em `proposals` (109). */
+  notices: number;
+  /** Peças judiciais, contadas também em `documents` (109). */
+  pieces: number;
   /** Quantos ainda aguardam decisão. */
   open: number;
   unassigned: number;
