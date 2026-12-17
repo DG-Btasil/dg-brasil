@@ -14,12 +14,13 @@ import type { Page } from "@/server/core/pagination";
 import { listReviewsAction } from "@/server/domain/reviews/actions";
 import { bulkBlock, bulkBlockMessage } from "@/server/domain/reviews/bulk-rules";
 import type { ReviewGroupDTO, ReviewListItem } from "@/server/domain/reviews/dto";
-import { useRole } from "@/features/auth/hooks";
+import { usePermission, useRole } from "@/features/auth/hooks";
 import { useDirectoryUserMap } from "@/features/directory/directory-context";
 import { REVIEW_GROUP_ITEMS_PAGE_SIZE, reviewGroupItemsInput, type ReviewListQuery } from "../list-query";
 import { groupCountsLabel, groupTitle } from "../queue-entries";
 import { groupSelectable, groupState } from "../selection";
 import { PriorityBadge } from "./priority-badge";
+import { ReviewGroupCards } from "./review-group-cards";
 import { ReviewTable, type ReviewSelection } from "./review-table";
 import type { ReviewSelectionControl } from "./use-review-selection";
 
@@ -39,9 +40,11 @@ export interface ReviewGroupListProps {
   disabled?: boolean;
   /** Muda depois de uma decisão: os grupos abertos leem os itens de novo. */
   version?: number;
+  /** Decidiu-se um item dentro do grupo: a fila e os indicadores são lidos de novo. */
+  onChanged?: () => void;
 }
 
-export function ReviewGroupList({ groups, query, selection, disabled, version = 0 }: ReviewGroupListProps) {
+export function ReviewGroupList({ groups, query, selection, disabled, version = 0, onChanged }: ReviewGroupListProps) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (key: string) =>
     setOpen((current) => {
@@ -53,7 +56,7 @@ export function ReviewGroupList({ groups, query, selection, disabled, version = 
     <div className="overflow-x-auto">
       <ul aria-label="Revisões agrupadas por execução" className="min-w-[1024px] divide-y divide-line">
         {groups.map((group) => (
-          <ReviewGroup key={group.key} group={group} query={query} open={open.has(group.key)} onToggle={() => toggle(group.key)} selection={selection} disabled={disabled} version={version} />
+          <ReviewGroup key={group.key} group={group} query={query} open={open.has(group.key)} onToggle={() => toggle(group.key)} selection={selection} disabled={disabled} version={version} onChanged={onChanged} />
         ))}
       </ul>
     </div>
@@ -92,7 +95,7 @@ interface ReviewGroupProps extends Omit<ReviewGroupListProps, "groups"> {
   onToggle: () => void;
 }
 
-function ReviewGroup({ group, query, open, onToggle, selection, disabled, version }: ReviewGroupProps) {
+function ReviewGroup({ group, query, open, onToggle, selection, disabled, version, onChanged }: ReviewGroupProps) {
   const panelId = `grupo-${group.key.replace(/[^a-zA-Z0-9-]/g, "-")}`;
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
@@ -131,7 +134,7 @@ function ReviewGroup({ group, query, open, onToggle, selection, disabled, versio
       </div>
       {open && (
         <div id={panelId} className="border-t border-line bg-surface">
-          <ReviewGroupItems group={group} query={query} selection={selection} disabled={disabled} version={version} />
+          <ReviewGroupItems group={group} query={query} selection={selection} disabled={disabled} version={version} onChanged={onChanged} />
         </div>
       )}
     </li>
@@ -139,8 +142,9 @@ function ReviewGroup({ group, query, open, onToggle, selection, disabled, versio
 }
 
 /** Itens de um grupo, lidos do servidor ao abrir. */
-function ReviewGroupItems({ group, query, selection, disabled, version }: Omit<ReviewGroupProps, "open" | "onToggle">) {
+function ReviewGroupItems({ group, query, selection, disabled, version, onChanged }: Omit<ReviewGroupProps, "open" | "onToggle">) {
   const isAdmin = useRole() === "ADMIN";
+  const canDecide = usePermission("reviews.decide");
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<ActionResult<Page<ReviewListItem>> | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -156,6 +160,11 @@ function ReviewGroupItems({ group, query, selection, disabled, version }: Omit<R
   }, [inputKey, version, attempt]);
 
   const reload = useCallback(() => setAttempt((v) => v + 1), []);
+  // Decidiu na própria lista: relê o grupo e avisa a fila (contadores e grupos).
+  const changed = useCallback(() => {
+    reload();
+    onChanged?.();
+  }, [reload, onChanged]);
 
   if (!result) return <SkeletonRows rows={3} />;
   if (!result.ok) return <ActionErrorState error={result} onRetry={reload} title="Não foi possível carregar os itens." />;
@@ -178,7 +187,12 @@ function ReviewGroupItems({ group, query, selection, disabled, version }: Omit<R
           )}
         </div>
       )}
-      <ReviewTable rows={items} showCase={false} caption={`Itens: ${groupTitle(group)}`} selection={selection && tableSelection(selection, isAdmin, disabled)} />
+      {/* Marcando vários: a tabela com os quadradinhos. Fora disso: a lista por tipo, com os botões na linha. */}
+      {selection ? (
+        <ReviewTable rows={items} showCase={false} caption={`Itens: ${groupTitle(group)}`} selection={tableSelection(selection, isAdmin, disabled)} />
+      ) : (
+        <ReviewGroupCards group={group} items={items} canDecide={canDecide} isAdmin={isAdmin} onChanged={changed} />
+      )}
       {result.data.total > REVIEW_GROUP_ITEMS_PAGE_SIZE && (
         <Pagination page={result.data.page} pageSize={REVIEW_GROUP_ITEMS_PAGE_SIZE} total={result.data.total} onPageChange={setPage} noun={{ one: "item", many: "itens" }} />
       )}

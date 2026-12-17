@@ -381,9 +381,22 @@ Decisão da dona do escritório em 17/12/2026 (terceira exceção do contrato, n
   (`?tipo=PROPOSAL|NOTICE`, `reviewKindOf` em `features/reviews/list-query.ts`);
   a coluna "Tipo" e o detalhe seguem a mesma separação. O rótulo de `OTHER` é
   "Aviso do agente".
-- O nome do caso não muda por proposta de agente: `UPDATE_CASE` com `title` é
-  recusado na API do computador (`contract.ts`), e o orquestrador não sugere
-  renomear (decisão do escritório, 17/12/2026).
+- Nome do caso: "Hiscon" é o nome certo (o cliente aparece ao lado). O
+  orquestrador só sugere renomear quando o nome está errado (outra pessoa,
+  outro serviço, texto de teste); `UPDATE_CASE` com `title` segue aceito.
+
+### Revisões: tipo "Peça" e o grupo como lista de decisão (109)
+
+- Peça judicial = revisão de versão de documento da categoria `PETITION`
+  (`private.review_is_piece`). `review_queue_rows` aceita `piece` (`ONLY` /
+  `EXCLUDE`); o "Tipo" da tela fica Análise, Peça judicial, Documento, Proposta
+  e Aviso. `list_review_groups` devolve também `notices` e `pieces`.
+- Ao abrir um grupo (fora do "Selecionar múltiplos"), os itens aparecem em
+  blocos por tipo (`review-group-cards.tsx`, `groupItemsByKind`), cada um com
+  o texto inteiro (`ReviewListItem.body`) e os botões na linha: Aprovar e
+  Rejeitar (as mesmas regras de `bulk-rules`), "Aprovar todos" por bloco e
+  "Pedir para refazer" no trabalho inteiro. Análise, peça e o que exige
+  conferência maior continuam com "Abrir para decidir".
 
 ### Revisões: "Corrigir e aprovar" (069)
 

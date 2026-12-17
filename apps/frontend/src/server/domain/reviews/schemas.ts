@@ -42,6 +42,8 @@ const reviewFilterShape = {
   targetKind: z.enum(REVIEW_TARGET_KINDS).optional(),
   /** Avisos (108): ONLY = só avisos; EXCLUDE = só o que muda alguma coisa. */
   notice: z.enum(REVIEW_NOTICE_FILTERS).optional(),
+  /** Peças judiciais (109): ONLY = só peças; EXCLUDE = documentos que não são peça. */
+  piece: z.enum(REVIEW_NOTICE_FILTERS).optional(),
   /** Itens das execuções de um agente (086). */
   agentId: zUuid().optional(),
   /** Itens dos casos de um parceiro (100). */

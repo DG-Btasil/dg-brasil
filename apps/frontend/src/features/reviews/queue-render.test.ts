@@ -7,6 +7,7 @@ import { bulkBlock, bulkBlockMessage } from "@/server/domain/reviews/bulk-rules"
 import type { ReviewGroupDTO } from "@/server/domain/reviews/dto";
 import { listItemFromRow, type ReviewRow } from "@/server/domain/reviews/mappers";
 import { ReviewGroupList } from "./components/review-group-list";
+import { ReviewGroupCards } from "./components/review-group-cards";
 import { ReviewTable, type ReviewSelection } from "./components/review-table";
 import type { ReviewSelectionControl } from "./components/use-review-selection";
 import { DEFAULT_REVIEW_QUERY } from "./list-query";
@@ -18,7 +19,8 @@ import { emptySelection, toggleItems } from "./selection";
  */
 
 // As Server Actions não rodam aqui (só no servidor do Next): a tela é desenhada sem chamá-las.
-vi.mock("@/server/domain/reviews/actions", () => ({ listReviewsAction: vi.fn(), decideReviewsBulkAction: vi.fn() }));
+vi.mock("@/server/domain/reviews/actions", () => ({ listReviewsAction: vi.fn(), decideReviewsBulkAction: vi.fn(), getReviewAction: vi.fn() }));
+vi.mock("@/lib/hooks/use-refresh", () => ({ useRefresh: () => () => undefined }));
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const LUCAS = id(900);
@@ -107,7 +109,7 @@ describe("fila agrupada — cabeçalho do grupo", () => {
     total: 21,
     documents: 1,
     proposals: 20,
-    analyses: 0,
+    analyses: 0, notices: 0, pieces: 0,
     open: 21,
     unassigned: 0,
     topPriority: "URGENT",
@@ -148,5 +150,41 @@ describe("fila agrupada — cabeçalho do grupo", () => {
     expect(out).toContain("Tudo decidido");
     expect(out).toContain("Sem responsável");
     expect(count(out, "<li")).toBe(2);
+  });
+});
+
+describe("grupo como lista de decisão — blocos por tipo e botões na linha", () => {
+  const group = { key: `run:${id(600)}`, agentRunId: id(600), agentName: "Clara", total: 5, documents: 1, proposals: 4, analyses: 0, notices: 2, pieces: 1, open: 5, unassigned: 0, topPriority: "NORMAL", firstCreatedAt: "2026-11-13T10:00:00Z", lastCreatedAt: "2026-11-13T10:00:00Z", reviewerIds: [] } as ReviewGroupDTO;
+  const aviso = (n: number, title: string, description: string) =>
+    listItemFromRow(row(n, { agent_proposals: { proposal_type: "OTHER", payload: { summary: title, data: { description } }, agent_runs: { agents: { name: "Clara" } } } }));
+  const lista = [
+    aviso(11, "Conferir: se a cliente tem outro benefício", "Este extrato só mostra um benefício."),
+    listItemFromRow(row(12, { agent_proposals: { proposal_type: "CREATE_DEADLINE", payload: { summary: "Prazo", data: { title: "Réplica", description: "15 dias úteis." } } } })),
+    aviso(13, "Decidir: segunda rodada", "Opções: gerar agora ou esperar."),
+    listItemFromRow(row(14, { agent_proposal_id: null, agent_proposals: null, document_version_id: id(814), document_versions: { version_number: 1, documents: { title: "Minuta da réplica", category: "PETITION" } } })),
+  ];
+  const out = (canDecide = true) => html(createElement(ReviewGroupCards, { group, items: lista, canDecide, isAdmin: false, onChanged: () => undefined }));
+
+  it("um bloco por tipo, na ordem (peça, proposta, aviso), com o texto inteiro de cada aviso na própria lista", () => {
+    const o = out();
+    const blocos = [...o.matchAll(/<section aria-label="([^"]+)"/g)].map((m) => m[1]);
+    expect(blocos).toEqual(["Peças judiciais", "Propostas", "Avisos"]);
+    expect(o).toContain("Este extrato só mostra um benefício.");
+    expect(o).toContain("Opções: gerar agora ou esperar.");
+    expect(o).toContain("15 dias úteis.");
+  });
+  it("aviso e prazo: Aprovar e Rejeitar na linha; peça: só abrir para ler; avisos: aprovar todos de uma vez; refazer no trabalho inteiro", () => {
+    const o = out();
+    expect(count(o, ">Aprovar</button>")).toBe(3);
+    expect(count(o, ">Rejeitar</button>")).toBe(3);
+    expect(o).toContain("Abrir para decidir");
+    expect(o).toContain("Aprovar todos (2)");
+    expect(o).toContain("Pedir para refazer");
+  });
+  it("sem permissão de decidir: só os links para abrir", () => {
+    const o = out(false);
+    expect(o).not.toContain(">Aprovar</button>");
+    expect(o).not.toContain("Pedir para refazer");
+    expect(o).not.toContain("Aprovar todos");
   });
 });

@@ -12594,6 +12594,48 @@ await deve('catálogo [108]: review_is_notice é interna (search_path fixo, fech
   igual([r.usr, r.anon], [false, false], 'fechada')
 })
 
+// ═════════════════════════════ 109 · Tipo "Peça" ════════════════════════
+
+secao('Revisões: tipo "Peça" (documento PETITION) e contagem de avisos e peças no grupo [109]')
+const sql109 = await readFile(new URL('migrations/20261217000109_revisoes_tipo_peca.sql', raiz), 'utf8')
+const m109 = {}
+await deve('a 109 roda duas vezes sem erro; o caso da 108 ganha uma peça e um documento comum enviados pela equipe', async () => {
+  await db.exec(sql109)
+  await db.exec(sql109)
+  const peca = await versaoDePessoa067(m108.caso, 'Minuta da réplica 109')
+  await db.query(`update documents set category = 'PETITION' where id = (select document_id from document_versions where id = $1)`, [peca])
+  const comum = await versaoDePessoa067(m108.caso, 'Procuração 109')
+  const rev = async (v) => (await como(ids.barbara, (tx) => um(tx, `insert into reviews (legal_case_id, document_version_id) values ($1, $2) returning id`, [m108.caso, v]))).id
+  m109.peca = await rev(peca)
+  m109.comum = await rev(comum)
+})
+
+await deve('piece ONLY traz só a peça; documento sem peça traz só o comum; os outros filtros continuam valendo', async () => {
+  const base = { statuses: ABERTAS, legal_case_id: m108.caso }
+  igual((await fila067(ids.lucas, { ...base, piece: 'ONLY' })).ids, [m109.peca], 'só peças')
+  igual((await fila067(ids.lucas, { ...base, target_kind: 'DOCUMENT_VERSION', piece: 'EXCLUDE' })).ids, [m109.comum], 'documentos que não são peça')
+  igual((await fila067(ids.lucas, { ...base, target_kind: 'DOCUMENT_VERSION' })).total, 2, 'sem o filtro: os dois documentos')
+  igual((await fila067(ids.lucas, { ...base, piece: 'TALVEZ' })).total, (await fila067(ids.lucas, base)).total, 'desconhecido = sem filtro')
+  igual((await fila067(ids.lucas, { ...base, piece: 'ONLY', notice: 'ONLY' })).total, 0, 'peça e aviso juntos: nada')
+})
+
+await deve('grupos: avisos e peças contados à parte, dentro de propostas e documentos', async () => {
+  const g = await grupos067(ids.lucas, { statuses: ABERTAS, legal_case_id: m108.caso })
+  const run = g.groups.find((x) => x.agent_run_id)
+  const equipe = g.groups.find((x) => !x.agent_run_id)
+  igual([run.proposals, run.notices, run.documents, run.pieces], [3, 1, 0, 0], 'trabalho do agente: 3 propostas, 1 é aviso')
+  igual([equipe.documents, equipe.pieces, equipe.proposals, equipe.notices], [2, 1, 0, 0], 'enviados pela equipe: 2 documentos, 1 é peça')
+})
+
+await deve('catálogo [109]: review_is_piece é interna (search_path fixo, fechada); uma versão de cada função da fila', async () => {
+  const r = await um(db, `select coalesce(array_to_string(p.proconfig, ','), '') cfg, has_function_privilege('authenticated', p.oid, 'execute') usr
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = 'review_is_piece'`)
+  igual([r.cfg.includes('search_path='), r.usr], [true, false], 'interna')
+  const v = await linhas(db, `select p.proname, count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname in ('review_queue_rows', 'list_review_groups') group by 1 order by 1`)
+  igual(v.map((x) => [x.proname, x.n]), [['list_review_groups', 1], ['review_queue_rows', 1]], 'uma versão de cada')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

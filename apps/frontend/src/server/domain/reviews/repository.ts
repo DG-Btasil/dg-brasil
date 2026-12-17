@@ -23,7 +23,7 @@ const REVIEW_COLUMNS = `id, legal_case_id, legal_process_id, document_version_id
   agent_run_id, status, priority, assigned_reviewer_id, due_at, created_at, updated_at, decided_at, decided_automatically,
   agent_proposals(proposal_type, payload, agent_runs(agents(name))),
   legal_analyses(analysis_templates(name)),
-  document_versions(version_number, documents(title)),
+  document_versions(version_number, documents(title, category)),
   legal_cases(title, clients!legal_cases_client_id_fkey(individual_client_details(full_name), company_client_details(legal_name)))`;
 
 export interface ReviewFilters {
@@ -35,6 +35,8 @@ export interface ReviewFilters {
   targetKind?: "DOCUMENT_VERSION" | "ANALYSIS" | "AGENT_PROPOSAL";
   /** Avisos dos agentes (proposta OTHER). Só pelas funções do banco (108). */
   notice?: "ONLY" | "EXCLUDE";
+  /** Peças judiciais (documento da categoria PETITION). Só pelas funções do banco (109). */
+  piece?: "ONLY" | "EXCLUDE";
   /** Prazo (`due_at`) antes deste instante. Revisão sem prazo não entra. */
   dueBefore?: string;
   /** Itens de um grupo da fila agrupada (067): de uma execução, ou os sem execução de um caso. */
@@ -82,11 +84,12 @@ export function filtersToRpc(filters: ReviewFilters): Record<string, unknown> {
   if (filters.agentId) out.agent_id = filters.agentId;
   if (filters.partnerId) out.partner_id = filters.partnerId;
   if (filters.notice) out.notice = filters.notice;
+  if (filters.piece) out.piece = filters.piece;
   return out;
 }
 
 /** Filtros que só as funções do banco aplicam (a consulta direta não tem como). */
-const needsRpc = (filters: ReviewFilters) => !!filters.search?.trim() || !!filters.agentId || !!filters.partnerId || !!filters.notice;
+const needsRpc = (filters: ReviewFilters) => !!filters.search?.trim() || !!filters.agentId || !!filters.partnerId || !!filters.notice || !!filters.piece;
 
 export async function list(
   db: SupabaseClient,

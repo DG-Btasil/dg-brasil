@@ -160,7 +160,7 @@ export function ReviewTable({
                   {r.agentName && <p className="mt-0.5 truncate text-[12px] text-muted">Gerado por {r.agentName}</p>}
                   {reason && <p className="mt-0.5 truncate text-[12px] text-subtle">{reason}</p>}
                 </Td>
-                <Td className="truncate text-[12.5px] text-muted">{REVIEW_KIND_LABEL[reviewKindOf(r.targetKind, r.proposalType)]}</Td>
+                <Td className="truncate text-[12.5px] text-muted">{REVIEW_KIND_LABEL[reviewKindOf(r.targetKind, r.proposalType, r.documentCategory)]}</Td>
                 {showCase && (
                   <Td>
                     <div className="truncate text-[12.5px] text-foreground" title={r.caseTitle}>

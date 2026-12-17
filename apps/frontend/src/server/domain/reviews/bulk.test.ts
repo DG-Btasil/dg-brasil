@@ -14,7 +14,7 @@ import {
   PROPOSAL_CHANGES_MESSAGE,
   type BulkCandidate,
 } from "./bulk-rules";
-import { groupFromRow, listItemFromRow, PROPOSAL_DETAIL_MAX, proposalDetail, proposalSendsToPartner, type ReviewGroupRow, type ReviewRow } from "./mappers";
+import { groupFromRow, listItemFromRow, PROPOSAL_BODY_MAX, PROPOSAL_DETAIL_MAX, proposalBody, proposalDetail, proposalSendsToPartner, type ReviewGroupRow, type ReviewRow } from "./mappers";
 import { decideReviewsBulkSchema, listReviewGroupsSchema, listReviewsSchema } from "./schemas";
 
 // Nada chega ao banco: o repositório é simulado. A regra testada é a do service.
@@ -170,6 +170,10 @@ describe("leitura — grupo, execução e descrição da proposta", () => {
     expect(listItemFromRow(row(1))).toMatchObject({ agentRunId: id(600), subject: "Pedido de documento", detail: "Extrato 1" });
     expect(listItemFromRow(row(1, { agent_run_id: null })).agentRunId).toBeUndefined();
     expect(listItemFromRow(documentRow(1)).detail).toBeUndefined();
+    // 109: a categoria do documento vai junto (peça judicial = PETITION); proposta não tem.
+    expect(listItemFromRow(documentRow(1)).documentCategory).toBeUndefined();
+    expect(listItemFromRow(row(5, { agent_proposal_id: null, agent_proposals: null, document_version_id: id(805), document_versions: { version_number: 1, documents: { title: "Réplica", category: "PETITION" } } })).documentCategory).toBe("PETITION");
+    expect(listItemFromRow(row(1)).documentCategory).toBeUndefined();
   });
   it("descrição da proposta: documento pedido, depois título, depois resumo; uma linha, com tamanho máximo", () => {
     expect(proposalDetail({ summary: "Resumo", data: { label: "RG", title: "Título" } })).toBe("RG");
@@ -181,6 +185,15 @@ describe("leitura — grupo, execução e descrição da proposta", () => {
     const long = proposalDetail({ summary: "a".repeat(500) });
     expect(long).toHaveLength(PROPOSAL_DETAIL_MAX);
     expect(long?.endsWith("…")).toBe(true);
+  });
+  it("texto da proposta para decidir na lista: a descrição inteira (ou o resumo), sem repetir a linha do detalhe", () => {
+    expect(proposalBody({ summary: "Conferir: outro benefício", data: { description: "Se há outro benefício:\neste extrato só mostra um." } })).toBe("Se há outro benefício:\neste extrato só mostra um.");
+    expect(proposalBody({ summary: "Resumo do agente", data: { title: "Réplica" } })).toBe("Resumo do agente");
+    expect(proposalBody({ summary: "Ligar para a cliente", data: {} })).toBeUndefined();
+    expect(proposalBody({ data: { description: "   " } })).toBeUndefined();
+    expect(proposalBody(null)).toBeUndefined();
+    const long = proposalBody({ data: { title: "x", description: "b".repeat(3000) } });
+    expect(long).toHaveLength(PROPOSAL_BODY_MAX);
   });
   it("grupo do banco → DTO (nulo vira ausente; números como número)", () => {
     const base: ReviewGroupRow = {
@@ -194,6 +207,8 @@ describe("leitura — grupo, execução e descrição da proposta", () => {
       documents: 1,
       proposals: 20,
       analyses: 0,
+      notices: 12,
+      pieces: null,
       open: 21,
       unassigned: 0,
       top_priority: "HIGH",
@@ -212,6 +227,8 @@ describe("leitura — grupo, execução e descrição da proposta", () => {
       documents: 1,
       proposals: 20,
       analyses: 0,
+      notices: 12,
+      pieces: 0,
       open: 21,
       unassigned: 0,
       topPriority: "HIGH",

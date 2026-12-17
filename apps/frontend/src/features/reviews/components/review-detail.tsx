@@ -86,7 +86,7 @@ export function ReviewDetail({ review, office }: { review: ReviewDetailDTO; offi
     <PageContainer>
       <PageHeader
         breadcrumbs={[{ label: "Revisões", href: "/revisoes" }, { label: review.subject }]}
-        eyebrow={REVIEW_KIND_LABEL[reviewKindOf(review.targetKind, review.proposalType)]}
+        eyebrow={REVIEW_KIND_LABEL[reviewKindOf(review.targetKind, review.proposalType, review.documentCategory)]}
         title={review.subject}
         meta={
           <>
