@@ -44,3 +44,42 @@ export interface DocumentsRequestDTO {
   /** O que ainda falta para "Enviar ao escritório". */
   pending: { documents: string[]; clientFields: ClientField[] };
 }
+
+/** Uma ação na conta do dano material (106/107). */
+export interface ViabilityActionDTO {
+  nb?: string;
+  acao: string;
+  bloco?: string;
+  banco?: string;
+  dano: number;
+}
+
+/** A conta da última análise do caso, para o advogado conferir e confirmar (107). */
+export interface ViabilitySuggestionDTO {
+  available: boolean;
+  /** Sem conta: NO_ANALYSIS, NO_DATA (análise sem o dano material) ou FORMAT. */
+  reason?: "NO_ANALYSIS" | "NO_DATA" | "FORMAT";
+  viable?: boolean;
+  floor?: number;
+  pass?: ViabilityActionDTO[];
+  fail?: ViabilityActionDTO[];
+  /** Texto pronto para "Ações que vão seguir". */
+  actionsText?: string;
+  /** Nota interna pronta para o "não cabe". */
+  internalNote?: string;
+  /** O automático está ligado (DG Brasil → Automações). */
+  automatic?: boolean;
+}
+
+/** DG Brasil → Automações (107). */
+export interface AutomationSettingsDTO {
+  viabilityAuto: boolean;
+  viabilityFloor: number;
+  viabilityAutoChangedBy?: string;
+  viabilityAutoChangedAt?: string;
+  canManage: boolean;
+  /** Últimos 30 dias. */
+  viability: { autoViable: number; autoNotViable: number; manual: number; skipped: number };
+  /** Análises com o dano material esperando decisão (ligar decide estas na hora). */
+  waiting: number;
+}

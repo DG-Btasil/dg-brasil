@@ -179,6 +179,9 @@ quando:
 
 Fora disso a decisão fica com o advogado, como antes. O que vem depois (o
 envio dos documentos, o orquestrador, as minutas) continua preso à revisão.
+A automação tem interruptor em DG Brasil → Automações (migration 107) e nasce
+**desligada**: até o escritório conferir os valores, o advogado vê a conta
+pronta no caso e só confirma.
 
 "Sem prazo", minutas, as outras análises e todas as outras propostas continuam
 presas à revisão. Não crie outra exceção sem decisão expressa da dona,
