@@ -33,7 +33,7 @@ import type { ReviewSelectionControl } from "./use-review-selection";
 export interface ReviewGroupListProps {
   groups: ReviewGroupDTO[];
   query: ReviewListQuery;
-  /** Sem ela (quem não decide), os quadradinhos não aparecem. */
+  /** Só no modo de seleção; sem ela, os quadradinhos não aparecem. */
   selection?: ReviewSelectionControl;
   /** A fila está sendo relida: não dá para marcar agora. */
   disabled?: boolean;
@@ -76,7 +76,7 @@ function GroupCheckbox({ group, selection, disabled }: { group: ReviewGroupDTO; 
     <span className="shrink-0 self-center pl-2" title={selectable ? undefined : "Estes itens são decididos um a um: abra cada um para ler."}>
       <Checkbox
         label={<span className="sr-only">Marcar todos os itens: {[groupTitle(group), group.caseTitle].filter(Boolean).join(", ")}</span>}
-        className={cn("items-center gap-0 p-3 [&>input]:mt-0", !selectable && "opacity-40")}
+        className={cn("animate-fade-in items-center gap-0 p-3 [&>input]:mt-0 [&>input]:size-[18px]", !selectable && "cursor-not-allowed [&>input]:cursor-not-allowed")}
         checked={check === "all"}
         indeterminate={check === "some"}
         disabled={disabled || !selectable || selection.loading !== null}

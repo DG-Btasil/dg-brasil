@@ -300,7 +300,9 @@ na agenda.
   rótulos vêm da tabela, com a RLS, em lotes de 100. Com
   `groupRunId`/`groupCaseId`, só os de um grupo. Na tela são quadradinhos (linha,
   grupo e "Selecionar tudo" no mesmo conjunto, `features/reviews/selection.ts`);
-  mudar o filtro desmarca. A confirmação mostra o que entra
+  mudar o filtro desmarca. Só aparecem depois do botão "Selecionar múltiplos",
+  em todas as linhas e grupos (apagados no que se decide um a um); "Cancelar" ou
+  a decisão sai do modo. A confirmação mostra o que entra
   e o que fica de fora (agrupado pelo motivo) e manda em lotes de 50 para a
   mesma `decideReviewsBulkAction`. Dá para parar no meio; o que foi decidido
   fica decidido. Nada novo grava: a decisão continua item a item.

@@ -72,7 +72,7 @@ describe("tabela da fila — colunas e conteúdo", () => {
     expect(out).toContain(`href="/revisoes/${id(1)}"`);
     expect(out).not.toContain('type="checkbox"');
   });
-  it("dentro de um grupo: sem a coluna do caso; só proposta que a pessoa decide ganha caixa de marcar; o resto diz por quê", () => {
+  it("dentro de um grupo: sem a coluna do caso; no modo de seleção toda linha tem quadradinho, apagado no que é decidido um a um", () => {
     const selection: ReviewSelection = {
       selected: new Set([id(1)]),
       blocked: (review) => {
@@ -85,8 +85,9 @@ describe("tabela da fila — colunas e conteúdo", () => {
     const headers = [...out.matchAll(/<th [^>]*>(.*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
     expect(headers.slice(1)).toEqual(["Revisão", "Tipo", "Responsável", "Aguardando há", "Prioridade", "Status"]);
     expect(out).not.toContain("Caso Maria x Banco");
-    // Duas propostas em aberto (pedido de documento e prazo). Documento e item decidido: sem caixa.
-    expect(count(out, 'type="checkbox"')).toBe(2);
+    // As quatro linhas têm quadradinho; o do documento e o do item já decidido ficam apagados.
+    expect(count(out, 'type="checkbox"')).toBe(4);
+    expect([...out.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map((m) => m[0].includes("disabled"))).toEqual([false, false, true, true]);
     expect(count(out, "checked")).toBe(1);
     expect(out).toContain("Marcar Pedido de documento: Extrato do benefício 1");
     expect(out).toContain("Marcar Proposta de prazo: Réplica");
@@ -129,7 +130,7 @@ describe("fila agrupada — cabeçalho do grupo", () => {
   });
   it("quadradinho do grupo: vazio, traço ou marcado; só documento = apagado; quem não decide não vê", () => {
     const control = (selected: typeof items): ReviewSelectionControl =>
-      ({ state: toggleItems(emptySelection("k"), selected, true, false), loading: null, clear: vi.fn(), toggle: vi.fn(), toggleGroup: vi.fn(), toggleAll: vi.fn() }) as ReviewSelectionControl;
+      ({ state: toggleItems(emptySelection("k"), selected, true, false), loading: null, active: true, start: vi.fn(), cancel: vi.fn(), toggle: vi.fn(), toggleGroup: vi.fn(), toggleAll: vi.fn() }) as ReviewSelectionControl;
     const render = (g: ReviewGroupDTO, selection?: ReviewSelectionControl) => html(createElement(ReviewGroupList, { groups: [g], query: DEFAULT_REVIEW_QUERY, selection }));
     const box = (out: string) => /<input[^>]*type="checkbox"[^>]*>/.exec(out)?.[0] ?? "";
     expect(render(group())).not.toContain('type="checkbox"');
