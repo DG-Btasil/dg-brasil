@@ -1,9 +1,11 @@
 "use server";
 
+import { z } from "zod";
 import { runAction } from "@/server/core/action";
 import * as service from "./service";
 import {
   attachItemSchema,
+  automationSettingsSchema,
   caseIdSchema,
   completeClientSchema,
   decideViabilitySchema,
@@ -19,6 +21,19 @@ export async function decideCaseViabilityAction(input: unknown) {
 
 export async function getCaseViabilityAction(input: unknown) {
   return runAction({ name: "cases.viability_get", permission: "cases.view", schema: caseIdSchema, input, handler: (ctx, v) => service.getCaseViability(ctx, v.legalCaseId) });
+}
+
+export async function getViabilitySuggestionAction(input: unknown) {
+  return runAction({ name: "cases.viability_suggestion", permission: "cases.view", schema: caseIdSchema, input, handler: (ctx, v) => service.getViabilitySuggestion(ctx, v.legalCaseId) });
+}
+
+/** DG Brasil → Automações (107). */
+export async function getAutomationSettingsAction() {
+  return runAction({ name: "dg.automations_get", permission: "dgbrasil.view", schema: z.object({}).strict(), input: {}, handler: (ctx) => service.getAutomationSettings(ctx) });
+}
+
+export async function saveAutomationSettingsAction(input: unknown) {
+  return runAction({ name: "dg.automations_save", permission: "dgbrasil.manage", schema: automationSettingsSchema, input, handler: service.saveAutomationSettings });
 }
 
 export async function getCaseClientMissingAction(input: unknown) {

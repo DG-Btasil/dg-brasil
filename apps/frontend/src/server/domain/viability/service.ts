@@ -3,7 +3,7 @@ import "server-only";
 import { requireAnyPermission, requireInternal, requirePermission, type ServiceContext } from "@/server/core/context";
 import { unwrap } from "@/server/core/db-errors";
 import { camel } from "@/server/domain/judicial/service";
-import type { CaseViabilityDTO, ClientMissingDTO, DocumentsRequestDTO } from "./dto";
+import type { AutomationSettingsDTO, CaseViabilityDTO, ClientMissingDTO, DocumentsRequestDTO, ViabilitySuggestionDTO } from "./dto";
 import type { CompleteClientInput, DecideViabilityInput } from "./schemas";
 
 /**
@@ -134,4 +134,58 @@ export async function submitDocuments(ctx: ServiceContext, input: { requestId: s
   const r = await rpc<{ queued: number; agent_run_id?: string }>(ctx, "submit_partner_documents", { p_request_id: input.requestId, p_note: input.note || null });
   ctx.log.info("partner_documents.submitted", { requestId: input.requestId, queued: r.queued });
   return { queued: Number(r.queued ?? 0) };
+}
+
+/** A conta do dano material da última análise do caso (107): o advogado confere e confirma. */
+export async function getViabilitySuggestion(ctx: ServiceContext, legalCaseId: string): Promise<ViabilitySuggestionDTO> {
+  requireInternal(ctx);
+  const r = await rpc<Record<string, unknown>>(ctx, "get_case_viability_suggestion", { p_legal_case_id: legalCaseId });
+  const num = (v: unknown) => (typeof v === "number" ? v : Number(v));
+  const acts = (v: unknown) =>
+    (Array.isArray(v) ? v : []).map((a: Record<string, unknown>) => ({
+      nb: typeof a.nb === "string" ? a.nb : undefined,
+      acao: String(a.acao ?? ""),
+      bloco: typeof a.bloco === "string" && a.bloco ? a.bloco : undefined,
+      banco: typeof a.banco === "string" && a.banco ? a.banco : undefined,
+      dano: num(a.dano),
+    }));
+  if (r.available !== true) return { available: false, reason: r.reason as ViabilitySuggestionDTO["reason"] };
+  return {
+    available: true,
+    viable: r.viable === true,
+    floor: num(r.floor),
+    pass: acts(r.pass),
+    fail: acts(r.fail),
+    actionsText: typeof r.actions_text === "string" ? r.actions_text : undefined,
+    internalNote: typeof r.internal_note === "string" ? r.internal_note : undefined,
+    automatic: r.automatic === true,
+  };
+}
+
+/** DG Brasil → Automações (107): advogado e ADMIN leem; o banco confere. */
+export async function getAutomationSettings(ctx: ServiceContext): Promise<AutomationSettingsDTO> {
+  requireInternal(ctx);
+  const r = camel<AutomationSettingsDTO>(await rpc(ctx, "get_automation_settings", {}));
+  return {
+    ...r,
+    viabilityAuto: r.viabilityAuto === true,
+    viabilityFloor: Number(r.viabilityFloor ?? 500),
+    canManage: r.canManage === true,
+    waiting: Number(r.waiting ?? 0),
+    viability: {
+      autoViable: Number(r.viability?.autoViable ?? 0),
+      autoNotViable: Number(r.viability?.autoNotViable ?? 0),
+      manual: Number(r.viability?.manual ?? 0),
+      skipped: Number(r.viability?.skipped ?? 0),
+    },
+  };
+}
+
+/** Só ADMIN liga ou desliga. Ao ligar, o banco decide na hora os casos que esperam. */
+export async function saveAutomationSettings(ctx: ServiceContext, v: { viabilityAuto: boolean }): Promise<{ decided: number }> {
+  requireInternal(ctx);
+  requirePermission(ctx, "dgbrasil.manage");
+  const r = await rpc<{ decided?: number }>(ctx, "save_automation_settings", { p_settings: { viability_auto: v.viabilityAuto } });
+  ctx.log.info("dg.automation_viability", { enabled: v.viabilityAuto, decided: r.decided ?? 0 });
+  return { decided: Number(r.decided ?? 0) };
 }

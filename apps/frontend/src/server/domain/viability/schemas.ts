@@ -95,3 +95,5 @@ export const completeClientSchema = z.object({
 export type CompleteClientInput = z.infer<typeof completeClientSchema>;
 
 export const submitDocumentsSchema = z.object({ requestId: zUuid(), note: z.string().trim().max(2000).optional() });
+
+export const automationSettingsSchema = z.object({ viabilityAuto: z.boolean() }).strict();

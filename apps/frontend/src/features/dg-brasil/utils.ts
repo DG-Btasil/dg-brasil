@@ -5,7 +5,7 @@ import type { ID } from "@/types";
  * se a integração do escritório está de pé; "Computador do escritório" e
  * "Integrações" vieram de Configurações.
  */
-export const DG_SECTIONS = ["conexoes", "agentes", "execucoes", "computador", "integracoes", "teses", "referencias", "historico"] as const;
+export const DG_SECTIONS = ["conexoes", "agentes", "execucoes", "computador", "integracoes", "automacoes", "teses", "referencias", "historico"] as const;
 export type DgSection = (typeof DG_SECTIONS)[number];
 
 export const DG_SECTION_LABEL: Record<DgSection, string> = {
@@ -14,6 +14,7 @@ export const DG_SECTION_LABEL: Record<DgSection, string> = {
   execucoes: "Execuções",
   computador: "Computador do escritório",
   integracoes: "Integrações",
+  automacoes: "Automações",
   teses: "Teses",
   referencias: "Referências",
   historico: "Histórico de alterações",

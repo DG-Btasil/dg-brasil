@@ -12408,6 +12408,7 @@ const estado106 = async (c) => um(db, `select lc.status, lc.viability v, lc.viab
     (select count(*)::int from notifications n where n.event_key = 'viability-pending:' || rv.id) decida,
     (select count(*)::int from notifications n where n.type = 'REVIEW_ASSIGNED' and n.related_id = rv.id and n.read_at is null) atribuida
   from legal_cases lc join reviews rv on rv.id = $2 where lc.id = $1`, [c.caso, c.revisao])
+await db.query(`update process_task_settings set viability_auto = true where id`)
 const pulou106 = async (caso) => (await linhas(db, `select metadata ->> 'reason' m from audit_events where action = 'CASE_VIABILITY_AUTO_SKIPPED' and entity_id = $1 order by created_at`, [caso])).map((x) => x.m)
 
 await deve('CABE: B-1 com R$ 1.200,00 segue e B-2 com R$ 240,00 fica de fora; análise aprovada sem pessoa; caso aceito; lista de documentos ao parceiro; ninguém precisa decidir', async () => {
@@ -12474,6 +12475,77 @@ await deve('catálogo [106]: funções privadas, search_path fixo, sem acesso de
     [['auto_case_viability', 'reviews_auto_case_viability', 'viability_actions_text', 'viability_floor', 'viability_from_result']])
   igual(r.length, 5, 'cinco funções')
   igual(r.filter((x) => !x.cfg.includes('search_path=') || x.usr || x.anon || x.w).map((x) => x.f), [], 'fechadas')
+})
+
+// ═════════════════════════════ 107 · Automações ══════════════════════════
+
+secao('Automações: o "cabe ação?" automático começa DESLIGADO; a conta fica pronta para o advogado confirmar; só ADMIN liga, e ao ligar os que esperam são decididos [107]')
+const sql107 = await readFile(new URL('migrations/20261217000107_automacoes_cabe_acao.sql', raiz), 'utf8')
+const sugestao107 = (uid, caso) => como(uid, async (tx) => (await um(tx, `select public.get_case_viability_suggestion($1) r`, [caso])).r)
+const automacoes107 = (uid) => como(uid, async (tx) => (await um(tx, `select public.get_automation_settings() r`)).r)
+const salvar107 = (uid, s) => como(uid, async (tx) => (await um(tx, `select public.save_automation_settings($1) r`, [JSON.stringify(s)])).r)
+const s107 = {}
+
+await deve('desligado (padrão): a análise com o dano material fica em Revisões, nada é decidido; a conta fica pronta para o advogado', async () => {
+  await db.exec(sql107)
+  await db.query(`update process_task_settings set viability_auto = false where id`)
+  await db.exec(sql107)
+  igual((await um(db, `select viability_auto v from process_task_settings where id`)).v, false, 'desligado')
+  const c = s107.a = await caso106('99910700001', 'Fictícia Confere 107', viab106(['B-1', 1200], ['B-2', 240]))
+  const e = await estado106(c)
+  igual([e.v, e.auto, e.rs, e.ra, e.listas], [null, false, 'PENDING', false, 0], 'nada decidido')
+  igual(await pulou106(c.caso), [], 'desligado não enche a auditoria')
+  const s = await sugestao107(ids.lucas, c.caso)
+  igual([s.available, s.viable, Number(s.floor), s.automatic, s.pass.length, s.fail.length], [true, true, 500, false, 1, 1], 'sugestão')
+  for (const t of ['Seguem: B-1 (Banco B-1): R$ 1.200,00.', 'Ficam de fora (abaixo de R$ 500,00): B-2 (Banco B-2): R$ 240,00.'])
+    if (!s.actions_text.includes(t)) throw new Error(`sugestão sem "${t}": ${s.actions_text}`)
+  // O advogado confere e confirma pela decisão de sempre (088), com o texto pronto.
+  await decidir088(ids.lucas, c.caso, true, { actions: s.actions_text }, c.revisao)
+  const d = await estado106(c)
+  igual([d.status, d.v, d.auto, d.por, d.rs, d.ra, d.listas], ['ACCEPTED', 'VIABLE', false, ids.lucas, 'APPROVED', false, 1], 'confirmado pelo advogado')
+})
+
+await deve('sugestão: "não cabe" traz a nota com os valores; sem o número ou fora do formato, diz por quê; parceiro e assistente não leem', async () => {
+  const c = await caso106('99910700002', 'Fictício Não Cabe 107', viab106(['B-1', 300]))
+  const s = await sugestao107(ids.lucas, c.caso)
+  igual([s.viable, s.actions_text ?? null, s.internal_note.includes('nenhuma ação chega a R$ 500,00') && s.internal_note.includes('R$ 300,00')], [false, null, true], 'não cabe')
+  const sem = await caso106('99910700003', 'Fictícia Sem Número 107', resultado039)
+  igual([(await sugestao107(ids.lucas, sem.caso)).available, (await sugestao107(ids.lucas, sem.caso)).reason], [false, 'NO_DATA'], 'sem número')
+  await deveFalhar('parceiro', () => sugestao107(ids.almeidaAdm, c.caso), /Somente advogado ou ADMIN/)
+  await deveFalhar('assistente', () => sugestao107(ids.ana, c.caso), /Somente advogado ou ADMIN/)
+  s107.b = c
+})
+
+await deve('DG Brasil → Automações: advogado lê, só ADMIN liga; ao ligar, os casos que esperam com o número são decididos na hora; ligar de novo não repete; desligar volta ao manual', async () => {
+  const antes = await automacoes107(ids.lucas)
+  igual([antes.viability_auto, antes.can_manage, antes.waiting >= 1], [false, false, true], 'advogado lê')
+  await deveFalhar('advogado não liga', () => salvar107(ids.lucas, { viability_auto: true }), /Somente ADMIN/)
+  const r = await salvar107(ids.barbara, { viability_auto: true })
+  igual(r.decided >= 1, true, 'decidiu os que esperavam')
+  const e = await estado106(s107.b)
+  igual([e.status, e.v, e.auto, e.rs, e.ra], ['REJECTED', 'NOT_VIABLE', true, 'APPROVED', true], 'o "não cabe" que esperava')
+  igual((await salvar107(ids.barbara, { viability_auto: true })).decided, 0, 'ligar de novo não faz nada')
+  const depois = await automacoes107(ids.barbara)
+  igual([depois.viability_auto, depois.can_manage, depois.viability_auto_changed_by, depois.waiting], [true, true, ids.barbara, 0], 'ligado')
+  igual((await linhas(db, `select metadata ->> 'enabled' v from audit_events where action = 'AUTOMATION_VIABILITY_TOGGLED' order by created_at`)).map((x) => x.v), ['true'], 'auditoria')
+  // Ligado: a análise nova decide sozinha.
+  const novo = await caso106('99910700004', 'Fictício Ligado 107', viab106(['G-1', 5000]))
+  igual(Object.values(await estado106(novo)).slice(0, 3), ['ACCEPTED', 'VIABLE', true], 'ligado decide')
+  await salvar107(ids.barbara, { viability_auto: false })
+  const manual = await caso106('99910700005', 'Fictícia Desligado 107', viab106(['G-1', 5000]))
+  igual((await estado106(manual)).v, null, 'desligado de novo: manual')
+})
+
+await deve('catálogo [107]: portas da tela só para usuário logado; blocos internos fechados', async () => {
+  const r = await linhas(db, `select n.nspname || '.' || p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg,
+      has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('authenticated', p.oid, 'execute') usr
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('private', 'public') and p.proname = any ($1) order by 1`,
+    [['viability_plan', 'auto_case_viability', 'get_case_viability_suggestion', 'get_automation_settings', 'save_automation_settings']])
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.anon).map((x) => x.f), [], 'search_path fixo, sem visitante')
+  igual(r.filter((x) => x.usr && x.f.startsWith('public.')).map((x) => x.f),
+    ['public.get_automation_settings', 'public.get_case_viability_suggestion', 'public.save_automation_settings'], 'telas')
+  igual(r.filter((x) => x.usr && ['private.viability_plan', 'private.auto_case_viability'].includes(x.f)).length, 0, 'internas fechadas')
 })
 
 // ═════════════════════════════ fim ═══════════════════════════════════════

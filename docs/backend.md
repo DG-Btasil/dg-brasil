@@ -356,6 +356,20 @@ Decisão da dona do escritório em 17/12/2026 (terceira exceção do contrato, n
   nota interna; o resultado da análise traz a tabela "Dano material por ação";
   em Revisões a linha fica "Aprovada sozinha".
 
+### Automações: interruptor do "cabe ação?" (107)
+
+- `process_task_settings.viability_auto`, **desligado** por padrão. Desligado,
+  `auto_case_viability` devolve `SKIP_DISABLED` sem auditoria e a revisão fica em
+  Revisões.
+- `get_case_viability_suggestion` (advogado e ADMIN): a conta da última análise
+  do caso (`viability_plan`: ações que seguem e que ficam de fora, texto pronto
+  e nota interna). O painel do caso mostra a tabela e preenche a decisão da 088;
+  o advogado confere e confirma.
+- DG Brasil → Automações (`features/dg-brasil/components/automations`):
+  `get_automation_settings` / `save_automation_settings` (só ADMIN, auditoria
+  `AUTOMATION_VIABILITY_TOGGLED`). Ao ligar, os casos que já esperam com o dano
+  material válido são decididos na hora.
+
 ### Revisões: "Corrigir e aprovar" (069)
 
 - **O que é.** Na proposta do agente de prazo, pedido de documento,
