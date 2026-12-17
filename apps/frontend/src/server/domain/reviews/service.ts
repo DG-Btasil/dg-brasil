@@ -102,6 +102,7 @@ function queueFilters(ctx: ServiceContext, input: ListReviewAgentsInput): repo.R
     search: input.search || undefined,
     agentId: input.agentId,
     partnerId: input.partnerId,
+    notice: input.notice,
   };
 }
 

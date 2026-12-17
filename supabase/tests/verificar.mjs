@@ -12548,6 +12548,52 @@ await deve('catálogo [107]: portas da tela só para usuário logado; blocos int
   igual(r.filter((x) => x.usr && ['private.viability_plan', 'private.auto_case_viability'].includes(x.f)).length, 0, 'internas fechadas')
 })
 
+// ═════════════════════════════ 108 · Filtro "Aviso" ═════════════════════
+
+secao('Revisões: filtro "Aviso" (proposta OTHER) — só avisos, só o que muda algo, ou tudo [108]')
+const sql108 = await readFile(new URL('migrations/20261217000108_revisoes_filtro_aviso.sql', raiz), 'utf8')
+const m108 = {}
+await deve('a 108 roda duas vezes sem erro; um caso com um aviso e dois prazos', async () => {
+  await db.exec(sql108)
+  await db.exec(sql108)
+  const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '99910800001', $1) returning id`, [ids.owner])).id
+  await db.query(`insert into individual_client_details (client_id, full_name) values ($1, 'Cliente Fictício Aviso 108')`, [cli])
+  m108.caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, assigned_lawyer_id)
+    values ($1, $2, 'Caso fictício 108', 'IN_PROGRESS', $3, $3, $4) returning id`, [cli, ids.banking, ids.owner, ids.lucas])).id
+  const t = await trabalho060(m108.caso, 'Trabalho 108: avisos')
+  const p = async (tipo, dados, chave) => (await proposta067(t, tipo, { summary: `Resumo ${chave}`, data: dados }, chave)).proposal_id
+  m108.aviso = await p('OTHER', { title: 'Conferir 108' }, 'k-108-aviso')
+  m108.prazos = [
+    await p('CREATE_DEADLINE', { title: 'Réplica 108', due_at: '2027-03-10T12:00:00Z' }, 'k-108-prazo-1'),
+    await p('CREATE_DEADLINE', { title: 'Embargos 108', due_at: '2027-03-11T12:00:00Z' }, 'k-108-prazo-2'),
+  ]
+  const todas = (await ids086(ids.lucas, { legal_case_id: m108.caso })).ids
+  igual(todas.length >= 3, true, `sem filtro, tudo (${todas.length})`)
+  m108.todas = todas.length
+})
+
+await deve('ONLY traz só o aviso; EXCLUDE traz o resto; os dois somam o total; valor desconhecido não filtra', async () => {
+  const revDe = async (prop) => (await um(db, `select id from reviews where agent_proposal_id = $1`, [prop])).id
+  const aviso = await revDe(m108.aviso)
+  const so = (await ids086(ids.lucas, { legal_case_id: m108.caso, notice: 'ONLY' })).ids
+  const sem = (await ids086(ids.lucas, { legal_case_id: m108.caso, notice: 'EXCLUDE' })).ids
+  igual(so, [aviso], 'só avisos')
+  igual(!sem.includes(aviso), true, 'sem avisos não traz o aviso')
+  for (const pr of m108.prazos) igual(sem.includes(await revDe(pr)), true, 'prazo fica no "muda algo"')
+  igual(so.length + sem.length, m108.todas, 'somam o total')
+  igual((await ids086(ids.lucas, { legal_case_id: m108.caso, notice: 'TALVEZ' })).ids.length, m108.todas, 'desconhecido = sem filtro')
+  const ag = await agentes086(ids.lucas, { legal_case_id: m108.caso, notice: 'ONLY' })
+  igual(JSON.stringify(ag).length > 2, true, 'filtro de agentes aceita o aviso')
+})
+
+await deve('catálogo [108]: review_is_notice é interna (search_path fixo, fechada)', async () => {
+  const r = await um(db, `select coalesce(array_to_string(p.proconfig, ','), '') cfg, has_function_privilege('authenticated', p.oid, 'execute') usr,
+      has_function_privilege('anon', p.oid, 'execute') anon
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = 'review_is_notice'`)
+  igual(r.cfg.includes('search_path='), true, 'search_path fixo')
+  igual([r.usr, r.anon], [false, false], 'fechada')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

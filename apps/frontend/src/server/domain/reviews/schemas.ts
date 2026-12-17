@@ -13,6 +13,9 @@ import { REDO_MESSAGE_MAX, REDO_MESSAGE_MIN } from "./redo-rules";
 
 export const REVIEW_SORT_FIELDS = { createdAt: "created_at", updatedAt: "updated_at", dueAt: "due_at" } as const;
 export const REVIEW_TARGET_KINDS = ["DOCUMENT_VERSION", "ANALYSIS", "AGENT_PROPOSAL"] as const;
+/** Avisos dos agentes (proposta OTHER, 108): só eles, ou tudo menos eles. */
+export const REVIEW_NOTICE_FILTERS = ["ONLY", "EXCLUDE"] as const;
+export type ReviewNoticeFilter = (typeof REVIEW_NOTICE_FILTERS)[number];
 /** Status do banco + "OPEN" (PENDING ou REOPENED: aguardando decisão). */
 export const REVIEW_STATUS_FILTERS = ["OPEN", "PENDING", "REOPENED", "CHANGES_REQUESTED", "APPROVED", "REJECTED"] as const;
 /**
@@ -37,6 +40,8 @@ const reviewFilterShape = {
   legalCaseId: zUuid().optional(),
   processId: zUuid().optional(),
   targetKind: z.enum(REVIEW_TARGET_KINDS).optional(),
+  /** Avisos (108): ONLY = só avisos; EXCLUDE = só o que muda alguma coisa. */
+  notice: z.enum(REVIEW_NOTICE_FILTERS).optional(),
   /** Itens das execuções de um agente (086). */
   agentId: zUuid().optional(),
   /** Itens dos casos de um parceiro (100). */

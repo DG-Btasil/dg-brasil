@@ -8,5 +8,5 @@ export const PROPOSAL_TYPE_LABEL: Record<string, string> = {
   CREATE_PROCESS: "Cadastro de processo",
   UPDATE_SKILL: "Alteração de skill",
   UPDATE_AGENT: "Alteração de agente",
-  OTHER: "Proposta do agente",
+  OTHER: "Aviso do agente",
 };

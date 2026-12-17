@@ -370,6 +370,15 @@ Decisão da dona do escritório em 17/12/2026 (terceira exceção do contrato, n
   `AUTOMATION_VIABILITY_TOGGLED`). Ao ligar, os casos que já esperam com o dano
   material válido são decididos na hora.
 
+### Revisões: filtro "Aviso" (108)
+
+- Aviso = revisão de proposta `OTHER` do agente ("Conferir", "Decidir"...):
+  aprovar ou rejeitar só registra que foi visto. `private.review_is_notice`.
+- `review_queue_rows` aceita `notice`: `ONLY` (só avisos) ou `EXCLUDE` (só o
+  que muda alguma coisa); sem ele, tudo. Vale para lista, grupos, seleção e
+  contadores de agente/parceiro. Na tela, o Select "Avisos" (`?aviso=so|sem`).
+- O rótulo de `OTHER` passou de "Proposta do agente" para "Aviso do agente".
+
 ### Revisões: "Corrigir e aprovar" (069)
 
 - **O que é.** Na proposta do agente de prazo, pedido de documento,
