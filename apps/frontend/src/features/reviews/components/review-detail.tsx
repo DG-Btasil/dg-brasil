@@ -175,7 +175,10 @@ export function ReviewDetail({ review, office }: { review: ReviewDetailDTO; offi
               ) : undefined
             }
           >
-            {last?.notes ?? "Sem justificativa registrada."}
+            {last?.notes ??
+              (review.decidedAutomatically
+                ? "Aprovada automaticamente pelo DG Brasil, pelo dano material de cada ação (regra do escritório de 17/12/2026). A decisão “cabe ação?” está no caso."
+                : "Sem justificativa registrada.")}
           </Callout>
         )}
         <RedoNotices redo={redo} open={open} allowed={allowed} />
@@ -199,7 +202,7 @@ export function ReviewDetail({ review, office }: { review: ReviewDetailDTO; offi
             <PanelHeader title="Histórico de decisões" />
             <PanelBody>
               {review.decisions.length === 0 ? (
-                <EmptyState compact title="Nenhuma decisão ainda." />
+                <EmptyState compact title={review.decidedAutomatically ? "Aprovada automaticamente, sem decisão de pessoa." : "Nenhuma decisão ainda."} />
               ) : (
                 <Timeline
                   items={[...review.decisions].reverse().map((d) => ({

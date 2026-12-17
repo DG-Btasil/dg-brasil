@@ -200,7 +200,8 @@ $Ponte = Join-Path $env:APPDATA 'DGBrasil\ponte.json'
 $ficha = 'FICHA_REVISAO_*.md'
 $minuta = @('MINUTA_*.docx', 'MINUTA_*.pdf', 'Memoria_Calculo_*.xlsx', 'MEMORIA_CALCULO_*.xlsx', $ficha)
 $trazer = @{
-  'clara-hiscon-dg'     = @('ROTEIRO_CONSIGNADO_*.html', 'ROTEIRO_CONSIGNADO_*.pdf', 'TETO_NORMATIVO_*.html', 'TETO_NORMATIVO_*.pdf', $ficha)
+  # DANO_MATERIAL_*.json (17/12/2026): o conector lê e anexa à análise; não vira documento.
+  'clara-hiscon-dg'     = @('ROTEIRO_CONSIGNADO_*.html', 'ROTEIRO_CONSIGNADO_*.pdf', 'TETO_NORMATIVO_*.html', 'TETO_NORMATIVO_*.pdf', 'DANO_MATERIAL_*.json', $ficha)
   'lucas-procuracao-dg' = @('Procuracao_*.pdf', 'Declaracao_Hipossuficiencia_*.pdf', 'Contrato_Honorarios_*.pdf', 'Declaracao_Residencia_*.pdf', $ficha)
   'alice-inicial-dg'    = $minuta + @('PARECER_*.docx', 'TABELA_*.docx', 'TABELA_*.xlsx')
   'vera-viabilidade-dg' = @('PARECER_VIABILIDADE_*.html', 'PARECER_VIABILIDADE_*.pdf', $ficha)

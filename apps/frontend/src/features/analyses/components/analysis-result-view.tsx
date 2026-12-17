@@ -70,6 +70,7 @@ export function AnalysisResultView({ result, reviewStatus }: { result: AnalysisR
               </ul>
             </Block>
           )}
+          {!!result.materialDamage?.length && <MaterialDamage benefits={result.materialDamage} />}
           <TextList title="Informações ou documentos que faltam" items={result.missingInformation} empty="Nenhuma falta apontada." />
           <TextList title="Recomendações complementares" items={result.recommendations} />
           {!!result.proposedActions?.length && (
@@ -117,6 +118,45 @@ export function AnalysisResultView({ result, reviewStatus }: { result: AnalysisR
         <p className="text-[12.5px] text-muted">Teses identificadas: {result.identifiedThesisIds.length}</p>
       )}
     </section>
+  );
+}
+
+/** Piso por ação da decisão automática do "cabe ação?" (migration 106; o banco é quem decide). */
+const VIABILITY_FLOOR = 500;
+const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+function MaterialDamage({ benefits }: { benefits: NonNullable<AnalysisResult["materialDamage"]> }) {
+  return (
+    <Block title="Dano material por ação (calculado pelo script)">
+      <div className="space-y-2">
+        {benefits.map((b, i) => (
+          <table key={`${i}-${b.nb ?? ""}`} className="w-full text-[13px]">
+            {(benefits.length > 1 || b.nb) && (
+              <caption className="pb-1 text-left text-[12px] text-subtle">{b.nb ?? "Benefício"}{b.dataBase ? ` · data-base ${b.dataBase.split("-").reverse().join("/")}` : ""}</caption>
+            )}
+            <thead className="sr-only">
+              <tr><th>Ação</th><th>Banco</th><th>Dano material</th><th>Segue?</th></tr>
+            </thead>
+            <tbody>
+              {b.actions.length ? (
+                b.actions.map((a, j) => (
+                  <tr key={`${j}-${a.action}`} className="border-t border-border first:border-t-0">
+                    <td className="py-1 pr-3 font-medium text-foreground">{a.action}</td>
+                    <td className="py-1 pr-3 text-muted">{a.bank}</td>
+                    <td className="py-1 pr-3 text-right tabular-nums text-foreground">{brl(a.amount)}</td>
+                    <td className="py-1 text-right">
+                      {a.amount >= VIABILITY_FLOOR ? <Badge tone="success">Segue</Badge> : <Badge tone="neutral">Abaixo de {brl(VIABILITY_FLOOR)}</Badge>}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr><td className="py-1 text-muted">Nenhuma ação no roteiro.</td></tr>
+              )}
+            </tbody>
+          </table>
+        ))}
+      </div>
+    </Block>
   );
 }
 

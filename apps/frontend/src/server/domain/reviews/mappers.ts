@@ -40,6 +40,7 @@ export interface ReviewRow {
   created_at: string;
   updated_at: string;
   decided_at: string | null;
+  decided_automatically?: boolean | null;
   agent_proposals?: Many<{ proposal_type: string; payload?: unknown; agent_runs?: Many<{ agents?: Many<{ name: string }> }> }>;
   legal_analyses?: Many<{ analysis_templates?: Many<{ name: string }> }>;
   document_versions?: Many<{ version_number: number; documents?: Many<{ title: string }> }>;
@@ -242,6 +243,7 @@ export function listItemFromRow(row: ReviewRow): ReviewListItem {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     decidedAt: opt(row.decided_at),
+    decidedAutomatically: row.decided_automatically === true,
   };
 }
 

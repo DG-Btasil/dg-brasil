@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 
-export const VERSAO = '1.6.1'
+export const VERSAO = '1.7.0'
 
 /**
  * Configuração do executor. Ordem: variáveis de ambiente, depois o arquivo

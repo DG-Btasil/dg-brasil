@@ -12381,6 +12381,101 @@ await deve('[105] DataJud desligado (também como padrão); somem só os avisos 
   await db.query(`delete from notifications where event_key like 't105:%'`)
 })
 
+// ═════════════════════════════ 106 · "Cabe ação?" automático ═════════════
+
+secao('"Cabe ação?" automático pelo dano material: ação com R$ 500,00 ou mais segue; nenhuma, o caso é recusado; sem o número, fica com o advogado [106]')
+const s106 = {}
+const sql106 = await readFile(new URL('migrations/20261217000106_cabe_acao_automatico.sql', raiz), 'utf8')
+// O bloco que o conector anexa ao resultado da análise (DANO_MATERIAL_*.json da Clara).
+const viab106 = (...acoes) => ({ ...resultado039, viabilidade: { versao: 1, beneficios: [{ arquivo: 'DANO_MATERIAL_X.json', nb: 'NB 1', data_base: '2026-12-17',
+  calculado_em: '2026-12-17T10:00:00-03:00', piso: 500, acoes: acoes.map(([acao, dano, abaixo]) => ({ acao, bloco: acao.split('-')[0], banco: `Banco ${acao}`, dano_material: dano, abaixo_piso: abaixo ?? dano < 500 })) }] } })
+// Caso de parceiro (status à escolha) com a análise do HISCON entregue pelo computador.
+async function caso106(cpf, nome, resultado, { status = 'SUBMITTED', advogado = ids.lucas } = {}) {
+  const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', $1, $2) returning id`, [cpf, ids.almeida])).id
+  await db.query(`insert into individual_client_details (client_id, full_name) values ($1, $2)`, [cli, nome])
+  const caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id, assigned_lawyer_id)
+    values ($1, $2, $3, 'SUBMITTED', $4, $4, $4, $5) returning id`, [cli, ids.banking, `Caso ${nome}`, ids.almeida, advogado])).id
+  if (status !== 'SUBMITTED') await db.query(`update legal_cases set status = $2 where id = $1`, [caso, status])
+  const r = await iniciar(ids.lucas, randomUUID(), caso, ids.tpl039, {}, true, 'Analise o HISCON')
+  await reservar039(r.agent_run_id, 'worker-106')
+  const e = await entregarAnalise(r.agent_run_id, 'worker-106', 'Viabilidade: sim.', resultado)
+  return { cli, caso, revisao: e.review_id, analise: r.analysis_id }
+}
+const estado106 = async (c) => um(db, `select lc.status, lc.viability v, lc.viability_auto auto, lc.viability_decided_by por, lc.viability_actions acoes,
+    lc.rejection_reason_public motivo, lc.assigned_lawyer_id adv, rv.status rs, rv.decided_automatically ra,
+    (select count(*)::int from review_decisions d where d.review_id = rv.id) decisoes,
+    (select count(*)::int from partner_requests q where q.legal_case_id = lc.id and q.purpose = 'CASE_DOCUMENTS') listas,
+    (select count(*)::int from notifications n where n.event_key = 'viability-pending:' || rv.id) decida,
+    (select count(*)::int from notifications n where n.type = 'REVIEW_ASSIGNED' and n.related_id = rv.id and n.read_at is null) atribuida
+  from legal_cases lc join reviews rv on rv.id = $2 where lc.id = $1`, [c.caso, c.revisao])
+const pulou106 = async (caso) => (await linhas(db, `select metadata ->> 'reason' m from audit_events where action = 'CASE_VIABILITY_AUTO_SKIPPED' and entity_id = $1 order by created_at`, [caso])).map((x) => x.m)
+
+await deve('CABE: B-1 com R$ 1.200,00 segue e B-2 com R$ 240,00 fica de fora; análise aprovada sem pessoa; caso aceito; lista de documentos ao parceiro; ninguém precisa decidir', async () => {
+  const c = s106.a = await caso106('99910600001', 'Fictícia Cabe 106', viab106(['B-1', 1200], ['B-2', 240, false]))
+  const e = await estado106(c)
+  igual([e.status, e.v, e.auto, e.por, e.adv, e.rs, e.ra, e.decisoes, e.listas, e.decida, e.atribuida],
+    ['ACCEPTED', 'VIABLE', true, null, ids.lucas, 'APPROVED', true, 0, 1, 0, 0], 'decidido sozinho')
+  for (const t of ['17/12/2026', 'Seguem: B-1 (Banco B-1): R$ 1.200,00.', 'Ficam de fora (abaixo de R$ 500,00): B-2 (Banco B-2): R$ 240,00.', '2ª rodada'])
+    if (!e.acoes.includes(t)) throw new Error(`ações sem "${t}": ${e.acoes}`)
+  igual((await um(db, `select status from legal_analyses where id = $1`, [c.analise])).status, 'COMPLETED', 'a análise conclui')
+  const q = await um(db, `select status, checklist from partner_requests where legal_case_id = $1`, [c.caso])
+  igual([q.status, q.checklist.documents.length, q.checklist.client_fields.includes('email')], ['OPEN', 6, true], 'os 6 documentos e os dados que faltam')
+  const a = (await um(db, `select metadata m from audit_events where action = 'CASE_VIABILITY_DECIDED' and entity_id = $1`, [c.caso])).m
+  igual([a.viable, a.automatic, Number(a.floor), a.actions, a.actions_passing], [true, true, 500, 2, 1], 'auditoria')
+})
+
+await deve('NÃO CABE: nenhuma ação chega a R$ 500,00 (o "abaixo_piso" do arquivo não manda); recusado com "Não tem viabilidade.", os valores na nota interna; o parceiro vê só o motivo', async () => {
+  const c = await caso106('99910600002', 'Fictício Não Cabe 106', viab106(['B-1', 499.99, false], ['C-1', 0]))
+  const e = await estado106(c)
+  igual([e.status, e.v, e.auto, e.motivo, e.rs, e.ra, e.listas, e.decida], ['REJECTED', 'NOT_VIABLE', true, 'Não tem viabilidade.', 'APPROVED', true, 0, 0], 'recusado sozinho')
+  const nota = (await um(db, `select rejection_reason_internal n from legal_case_internal_details where legal_case_id = $1`, [c.caso])).n
+  igual(nota.includes('B-1 (Banco B-1): R$ 499,99') && nota.includes('C-1 (Banco C-1): R$ 0,00'), true, 'nota interna com os valores')
+  igual((await como(ids.almeidaAdm, (tx) => um(tx, `select rejection_reason_public m from legal_cases where id = $1`, [c.caso]))).m, 'Não tem viabilidade.', 'o parceiro lê o motivo')
+})
+
+await deve('caso sem advogado: segue com o advogado padrão do parceiro ou com quem pediu a análise', async () => {
+  const c = await caso106('99910600003', 'Fictícia Sem Advogado 106', viab106(['G-1', 3000]), { advogado: null })
+  const e = await estado106(c)
+  igual([e.status, e.v, e.adv], ['ACCEPTED', 'VIABLE', ids.lucas], 'aceito, com advogado')
+})
+
+await deve('fica com o advogado: resultado sem o dano material, fora do formato, ou caso já aceito que não cabe; nada muda e o aviso "cabe ação?" segue como antes', async () => {
+  const sem = await caso106('99910600004', 'Fictício Sem Número 106', resultado039)
+  const torto = await caso106('99910600005', 'Fictícia Formato 106', { ...viab106(['B-1', 900]), viabilidade: { versao: 1, beneficios: [{ acoes: [{ acao: 'B-1', dano_material: '900' }] }] } })
+  const aceito = await caso106('99910600006', 'Fictício Aceito 106', viab106(['B-1', 100]), { status: 'ACCEPTED' })
+  for (const c of [sem, torto, aceito]) {
+    const e = await estado106(c)
+    igual([e.v, e.auto, e.rs, e.ra, e.listas], [null, false, 'PENDING', false, 0], 'nada decidido')
+  }
+  igual([await pulou106(sem.caso), await pulou106(torto.caso), await pulou106(aceito.caso)], [[], ['FORMAT'], ['STATUS']], 'motivo na auditoria')
+  igual((await estado106(aceito)).status, 'ACCEPTED', 'aceito continua aceito')
+  // Aprovada à mão: o aviso da 088 sai como sempre para o advogado do caso.
+  await decidir(ids.barbara, aceito.revisao, 'APPROVE')
+  igual((await estado106(aceito)).decida, 1, '"Análise aprovada: cabe ação?"')
+  // Caso aceito que CABE: a automação segue (ACCEPTED continua ACCEPTED).
+  const aceitoCabe = await caso106('99910600007', 'Fictícia Aceita Cabe 106', viab106(['B-1', 800]), { status: 'ACCEPTED' })
+  igual(Object.values(await estado106(aceitoCabe)).slice(0, 3), ['ACCEPTED', 'VIABLE', true], 'aceito legado que cabe')
+})
+
+await deve('nada derruba a entrega: um erro dentro da regra deixa a revisão pendente e fica na auditoria; rodar a 106 de novo restaura e não duplica', async () => {
+  await db.query(`create or replace function private.viability_floor() returns numeric language sql immutable set search_path = '' as $$ select 1 / 0 $$`)
+  const c = await caso106('99910600008', 'Fictício Erro 106', viab106(['B-1', 900]))
+  igual([(await estado106(c)).rs, await pulou106(c.caso)], ['PENDING', ['ERROR']], 'entregue, sem decisão')
+  await db.exec(sql106)
+  await db.exec(sql106)
+  igual((await um(db, `select private.viability_floor() p`)).p, '500.00', 'piso de volta')
+  igual((await um(db, `select count(*)::int n from pg_trigger where tgname = 'reviews_viability_auto' and not tgisinternal`)).n, 1, 'um gatilho')
+})
+
+await deve('catálogo [106]: funções privadas, search_path fixo, sem acesso de usuário nem do computador', async () => {
+  const r = await linhas(db, `select p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg, has_function_privilege('authenticated', p.oid, 'execute') usr,
+      has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('dg_worker', p.oid, 'execute') w
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = any ($1) order by 1`,
+    [['auto_case_viability', 'reviews_auto_case_viability', 'viability_actions_text', 'viability_floor', 'viability_from_result']])
+  igual(r.length, 5, 'cinco funções')
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.usr || x.anon || x.w).map((x) => x.f), [], 'fechadas')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

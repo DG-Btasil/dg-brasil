@@ -176,6 +176,15 @@ export function resultFromRow(summary: string | null, resultData: unknown): Anal
     thesesConsidered: list(data.theses_considered)
       .filter((t) => typeof t.thesis_id === "string" && UUID.test(t.thesis_id))
       .map((t) => ({ thesisId: t.thesis_id as string, title: typeof t.title === "string" ? t.title.slice(0, 300) : undefined, applicable: t.applicable === true, rationale: text(t.rationale, 2000) })),
+    materialDamage: isObject(data.viabilidade)
+      ? list(data.viabilidade.beneficios).slice(0, 10).map((b) => ({
+          nb: text(b.nb, 20) || undefined,
+          dataBase: text(b.data_base, 10),
+          actions: list(b.acoes)
+            .filter((a) => typeof a.dano_material === "number" && Number.isFinite(a.dano_material))
+            .map((a) => ({ action: text(a.acao, 40), bank: text(a.banco, 200), amount: a.dano_material as number })),
+        }))
+      : undefined,
   };
 }
 

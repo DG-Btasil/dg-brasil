@@ -11,6 +11,10 @@ export interface CaseViabilityDTO {
   actions?: string;
   decidedAt?: ISODateTime;
   decidedBy?: ID;
+  /** Decidido sozinho pelo dano material (106): sem pessoa. */
+  automatic?: boolean;
+  /** Não cabe: o detalhe interno (no automático, os valores de cada ação). */
+  internalReason?: string;
   rejectionReason?: string;
   /** Há análise aprovada (o advogado já pode decidir). */
   hasApprovedAnalysis: boolean;

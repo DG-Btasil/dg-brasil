@@ -328,6 +328,34 @@ na agenda.
   procuração, contrato e declaração assinados vieram → o recado manda não
   gerar o kit do Lucas, só a inicial.
 
+### "Cabe ação?" automático (106)
+
+Decisão da dona do escritório em 17/12/2026 (terceira exceção do contrato, no
+[README](../README.md)). No caso de parceiro o "cabe ação?" passa a ser uma conta:
+
+- **De onde vem o número**: a Clara roda `mapa_consignado.py --json` (Passo 5-B)
+  e grava `DANO_MATERIAL_*.json` (dano material de cada ação, restituição dos
+  últimos 5 anos, simples até 29/03/2021 e dobro depois). O conector traz o
+  arquivo (`trazer_da_pasta_do_cliente`, sem copiar para a `saida`) e o anexa ao
+  resultado em `entregar_analise` como `result.viabilidade`
+  (`viabilitySchema` em `server/executor/contract.ts`). O que o agente escrever
+  nessa chave é descartado; vale o arquivo mais recente de cada benefício.
+- **O banco decide** (`private.auto_case_viability`, gatilho
+  `reviews_viability_auto` quando nasce a revisão do resultado): ação com
+  R$ 500,00 ou mais (`private.viability_floor()`) segue; nenhuma → recusado com
+  "Não tem viabilidade." e os valores na nota interna. A revisão é aprovada sem
+  pessoa (`reviews.decided_automatically`, sem linha em `review_decisions`) e o
+  caso fica com `viability_auto = true` e `viability_decided_by` vazio. Cabendo,
+  nasce a mesma lista de documentos da 088.
+- **Fica com o advogado** (auditoria `CASE_VIABILITY_AUTO_SKIPPED` com o motivo):
+  resultado sem o bloco ou fora do formato (`FORMAT`), sem advogado para o caso
+  (`NO_LAWYER`), caso que não pode ir para o status (`STATUS`: aceito que não
+  cabe, em andamento, encerrado), lista de documentos já aberta, erro (`ERROR`;
+  a entrega da análise nunca cai).
+- **Tela**: o painel do caso diz "decisão automática" e, no "não cabe", mostra a
+  nota interna; o resultado da análise traz a tabela "Dano material por ação";
+  em Revisões a linha fica "Aprovada sozinha".
+
 ### Revisões: "Corrigir e aprovar" (069)
 
 - **O que é.** Na proposta do agente de prazo, pedido de documento,

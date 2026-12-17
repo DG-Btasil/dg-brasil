@@ -161,8 +161,28 @@ Fora disso o banco recusa a proposta. O valor é dado jurídico (não é honorá
 nem entra em divisão), e a equipe pode editá-lo a qualquer momento. O valor
 lido no texto das publicações do DJEN entra pelo banco, sem agente.
 
-"Sem prazo", minutas, análises e todas as outras propostas continuam presas à
-revisão. Não crie outra exceção sem decisão expressa da dona, registrada aqui.
+**Terceira exceção, decidida pela dona do escritório em 17/12/2026: o "cabe
+ação?" do caso de parceiro** (migration 106, [docs/backend.md](docs/backend.md),
+"Cabe ação? automático"). O escritório firmou a métrica do dano material: a ação
+com R$ 500,00 ou mais segue; o caso sem nenhuma ação assim não tem viabilidade.
+A revisão do resultado da análise é aprovada sem pessoa e o caso é aceito (com
+a lista de documentos ao parceiro) ou recusado ("Não tem viabilidade."), só
+quando:
+
+- o caso veio de parceiro e ainda não tem decisão de viabilidade;
+- o resultado traz o dano material por ação no formato do conector, que o lê do
+  arquivo gravado pelo script da Clara (`mapa_consignado.py --json`); o número
+  escrito por um agente é descartado, e o banco refaz a conta pelo piso;
+- cabendo, há advogado para seguir com o caso (o do caso, o padrão do parceiro
+  ou quem pediu a análise); não cabendo, o caso ainda pode ir para "recusado"
+  (caso já aceito não volta).
+
+Fora disso a decisão fica com o advogado, como antes. O que vem depois (o
+envio dos documentos, o orquestrador, as minutas) continua preso à revisão.
+
+"Sem prazo", minutas, as outras análises e todas as outras propostas continuam
+presas à revisão. Não crie outra exceção sem decisão expressa da dona,
+registrada aqui.
 
 **O que o prazo lançado dispara, também por decisão da dona do escritório em
 13/11/2026** (migration 061, [docs/judicial.md](docs/judicial.md)): quando o

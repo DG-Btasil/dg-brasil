@@ -13,7 +13,7 @@
  */
 export const MIN_EXECUTOR_VERSION = "1.3.4";
 export const RECOMMENDED_EXECUTOR_VERSION = "1.6.0";
-export const LATEST_EXECUTOR_VERSION = "1.6.1";
+export const LATEST_EXECUTOR_VERSION = "1.7.0";
 
 /** "dg-executor/1.3.4" → [1, 3, 4]; qualquer outro formato → null. */
 export function parseExecutorVersion(header: string | null | undefined): [number, number, number] | null {
