@@ -1030,9 +1030,13 @@ export function categoriaSugerida(nome: string): string {
 /** FICHA_REVISAO_*.md (contrato dos clones, seção 6): o que o agente deixou para o advogado. */
 export const E_FICHA_DE_REVISAO = /^ficha_revisao_.*\.md$/i
 
-export interface PendenciaDaFicha { tipo: 'COMPLETAR' | 'DECIDIR' | 'CONFERIR'; texto: string }
+export interface PendenciaDaFicha { tipo: 'COMPLETAR' | 'DECIDIR' | 'CONFERIR' | 'SEGUNDA_RODADA'; texto: string }
 
-/** Itens das seções COMPLETAR, DECIDIR e CONFERIR da ficha ("- nada" não conta). */
+/**
+ * Itens das seções COMPLETAR, DECIDIR e CONFERIR da ficha ("- nada" não conta).
+ * A seção "2ª RODADA" (ou "SEGUNDA RODADA") lista as ações que esperam a ordem
+ * do advogado: viram UMA proposta NEXT_ROUND (111), não avisos soltos.
+ */
 export function pendenciasDaFicha(texto: string): PendenciaDaFicha[] {
   const itens: PendenciaDaFicha[] = []
   let secao: PendenciaDaFicha['tipo'] | null = null
@@ -1040,8 +1044,9 @@ export function pendenciasDaFicha(texto: string): PendenciaDaFicha[] {
     const linha = bruta.trim()
     const titulo = /^#{1,6}\s*(.+?)\s*$/.exec(linha)
     if (titulo) {
-      const t = semAcento(titulo[1]).toUpperCase()
-      secao = t === 'COMPLETAR' || t === 'DECIDIR' || t === 'CONFERIR' ? t : null
+      const t = semAcento(titulo[1]).toUpperCase().replace(/[ªº]/g, 'A').replace(/\s+/g, ' ')
+      secao = t === 'COMPLETAR' || t === 'DECIDIR' || t === 'CONFERIR' ? t
+        : t === '2A RODADA' || t === 'SEGUNDA RODADA' ? 'SEGUNDA_RODADA' : null
       continue
     }
     const item = /^[-*]\s+(.+)$/.exec(linha)

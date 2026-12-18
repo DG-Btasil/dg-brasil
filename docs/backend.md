@@ -403,6 +403,20 @@ também começa pela Clara rápida (o orquestrador pede `ANÁLISE: clara-rapida-
   painel do caso mostra a tese achada; Automações fala da triagem. O dano
   material da 106 (`viabilidade`) continua aceito e aparece só para consulta.
 
+### Proposta "Gerar a 2ª rodada" (111)
+
+- Tipo `NEXT_ROUND` em `agent_proposals` (data: `actions`, 1 a 30 linhas, e
+  `note`). É Proposta (muda algo), não Aviso.
+- Quem propõe: a Alice lista a 2ª rodada (C e Caixa) na seção `## 2ª RODADA` da
+  ficha; o conector (`pendenciasDaFicha`, tipo `SEGUNDA_RODADA`) manda o
+  mensageiro registrar **uma** proposta `NEXT_ROUND` com as linhas.
+- Aprovada: o aplicador de sempre (`maintenance_tick` → `apply_proposal_effect`,
+  ramo `NEXT_ROUND`) pede um trabalho novo ao **mesmo agente**, no mesmo caso,
+  em nome de quem aprovou (`request_agent_run_as`), com "SEGUNDA RODADA (DG
+  Brasil) ... PODE GERAR as ações abaixo, e só elas" e o pedido da 1ª rodada.
+  `applied_entity_type = 'agent_runs'`. Rejeitada, nada acontece.
+- O contrato não muda: o trabalho novo entrega minutas, que passam por Revisões.
+
 ### Revisões: filtro "Aviso" (108)
 
 - Aviso = revisão de proposta `OTHER` do agente ("Conferir", "Decidir"...):

@@ -266,6 +266,15 @@ describe("API do computador do escritório", () => {
     expect((await job("POST", "analysis", { result: { ...result, viabilidade: torto } })).status).toBe(422);
   });
 
+  it("proposta da 2ª rodada (111): lista de 1 a 30 ações; sem lista → 422", async () => {
+    const { job, calls } = setup({ executor_create_proposal: { created: true } });
+    expect((await job("POST", "proposals", { type: "NEXT_ROUND", summary: "Gerar a 2ª rodada: 1 ação", data: { actions: [] } })).status).toBe(422);
+    expect((await job("POST", "proposals", { type: "NEXT_ROUND", summary: "Gerar a 2ª rodada: 1 ação", data: { actions: ["Bloco C · PAN"], extra: 1 } })).status).toBe(422);
+    const r = await job("POST", "proposals", { type: "NEXT_ROUND", summary: "Gerar a 2ª rodada: 1 ação", data: { actions: ["Bloco C · PAN · contrato 1"] } });
+    expect(r.status).toBe(200);
+    expect(calls.find((x) => x.fn === "executor_create_proposal")!.args[3]).toBe("NEXT_ROUND");
+  });
+
   it("proposta: tipo estrutural e dados incompletos → 422; válida → chave determinística e processo", async () => {
     const { job, calls } = setup({ executor_create_proposal: { created: true } });
     expect((await job("POST", "proposals", { type: "UPDATE_AGENT", summary: "Mudar o agente aqui", data: {} })).status).toBe(422);

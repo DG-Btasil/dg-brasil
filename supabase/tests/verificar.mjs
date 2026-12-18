@@ -12789,6 +12789,60 @@ await deve('catálogo [110]: funções novas privadas e fechadas, search_path fi
   igual(r.filter((x) => x.usr).map((x) => x.f), ['public.submit_partner_documents'], 'só a tela do parceiro')
 })
 
+// ═════════════════════════════ 111 · 2ª rodada ══════════════════════════
+
+secao('Proposta "Gerar a 2ª rodada" (NEXT_ROUND): o agente pergunta; aprovada, o mesmo agente gera só as ações aprovadas [111]')
+const sql111 = await readFile(new URL('migrations/20261217000111_proposta_segunda_rodada.sql', raiz), 'utf8')
+const r111 = {}
+const segunda111 = { summary: 'Gerar a 2ª rodada: 2 ações aguardando (C e Caixa)',
+  data: { actions: ['Bloco C · Banco Fictício · contratos 111, 222 · R$ 8.000,00', 'Bloco CAIXA · Caixa · contrato 333 · R$ 5.000,00'], note: 'Ambas abaixo do teto.' } }
+
+await deve('a 111 roda duas vezes sem erro; o computador propõe a 2ª rodada num trabalho de caso; formato errado é recusado', async () => {
+  await db.exec(sql111)
+  await db.exec(sql111)
+  await db.query(`update process_task_settings set ai_execution_enabled = true where id`).catch(() => {})
+  r111.run = await avulsa040('Gere as iniciais da 1ª rodada (teste 111)')
+  r111.l = lease()
+  igual((await reservar040(hA, r111.run, r111.l)).claimed, true, 'reservado')
+  for (const [nome, payload] of [['sem actions', { summary: 'Gerar a 2ª rodada sem lista', data: {} }],
+    ['actions vazia', { summary: 'Gerar a 2ª rodada vazia', data: { actions: [] } }]])
+    await deveFalhar(nome, () => ex(`select private.executor_create_proposal($1, $2, $3, 'NEXT_ROUND', $4, $5) r`,
+      [hA, r111.run, r111.l, JSON.stringify(payload), `k-111-${nome.replace(/\W/g, '')}`]), /data.actions/)
+  const p = await ex(`select private.executor_create_proposal($1, $2, $3, 'NEXT_ROUND', $4, 'k-111-segunda') r`, [hA, r111.run, r111.l, JSON.stringify(segunda111)])
+  igual(p.created, true, 'proposta criada')
+  r111.prop = p.proposal_id
+  const rv = await um(db, `select id, status from reviews where agent_proposal_id = $1`, [r111.prop])
+  igual(rv.status, 'PENDING', 'em Revisões')
+  r111.rv = rv.id
+  igual((await um(db, `select private.review_is_notice($1) n`, [r111.rv])).n, false, 'é Proposta, não Aviso')
+})
+
+await deve('aprovada: o aplicador pede um trabalho novo ao MESMO agente, em nome de quem aprovou, com "PODE GERAR" só para as ações e o pedido da 1ª rodada', async () => {
+  await decidir(ids.barbara, r111.rv, 'APPROVE')
+  await db.query(`select private.maintenance_tick()`)
+  const p = await um(db, `select status, applied_entity_type t, applied_entity_id id, application_error e from agent_proposals where id = $1`, [r111.prop])
+  igual([p.status, p.t, p.e], ['APPLIED', 'agent_runs', null], 'aplicada')
+  const n = await um(db, `select r.agent_id, r.legal_case_id, r.requested_by, r.status, i.request_text t, i.parameters ->> 'segunda_rodada' s
+    from agent_runs r join agent_run_inputs i on i.agent_run_id = r.id where r.id = $1`, [p.id])
+  igual([n.agent_id, n.legal_case_id, n.requested_by, n.status, n.s], [ids.agente, ids.casoA, ids.barbara, 'QUEUED', 'true'], 'trabalho novo')
+  for (const t of ['SEGUNDA RODADA (DG Brasil)', 'PODE GERAR as ações abaixo, e só elas', '- Bloco C · Banco Fictício · contratos 111, 222', '- Bloco CAIXA · Caixa',
+    'Ambas abaixo do teto.', 'não as refaça', 'Gere as iniciais da 1ª rodada (teste 111)'])
+    if (!n.t.includes(t)) throw new Error(`pedido sem "${t}": ${n.t}`)
+  await db.query(`select private.maintenance_tick()`)
+  igual((await um(db, `select count(*)::int n from agent_runs r join agent_run_inputs i on i.agent_run_id = r.id
+    where i.parameters ->> 'agent_proposal_id' = $1`, [r111.prop])).n, 1, 'um trabalho só')
+})
+
+await deve('rejeitada: nada é gerado', async () => {
+  const p = await ex(`select private.executor_create_proposal($1, $2, $3, 'NEXT_ROUND', $4, 'k-111-rejeitada') r`,
+    [hA, r111.run, r111.l, JSON.stringify({ ...segunda111, data: { actions: ['Bloco C · Outro Banco · contrato 444'] } })])
+  const rv = (await um(db, `select id from reviews where agent_proposal_id = $1`, [p.proposal_id])).id
+  await decidir(ids.barbara, rv, 'REJECT', 'Não agora.')
+  await db.query(`select private.maintenance_tick()`)
+  igual((await um(db, `select status, applied_entity_id from agent_proposals where id = $1`, [p.proposal_id])).status, 'REJECTED', 'rejeitada')
+  igual((await um(db, `select count(*)::int n from agent_run_inputs where parameters ->> 'agent_proposal_id' = $1`, [p.proposal_id])).n, 0, 'nenhum trabalho')
+})
+
 // ═════════════════════════════ fim ═══════════════════════════════════════
 
 console.log(

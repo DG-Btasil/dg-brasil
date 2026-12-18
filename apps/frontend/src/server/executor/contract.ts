@@ -177,6 +177,11 @@ export const PROPOSAL_DATA = {
     adverse_party_summary: z.string().max(2000).optional(),
     case_value: z.number().nonnegative().optional(),
   }).strict(),
+  /** 2ª rodada (111): aprovada, o mesmo agente gera só estas ações ("PODE GERAR"). */
+  NEXT_ROUND: z.object({
+    actions: z.array(z.string().trim().min(3).max(300)).min(1).max(30),
+    note: z.string().trim().max(2000).optional(),
+  }).strict(),
   OTHER: z.object({ description: z.string().min(10).max(4000) }).strict(),
 } as const;
 export type ProposalType = keyof typeof PROPOSAL_DATA;

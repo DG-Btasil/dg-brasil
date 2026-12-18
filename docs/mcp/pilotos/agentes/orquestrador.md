@@ -269,7 +269,9 @@ as ações às dela.
      forma de pagamento escrita no recado ou no cadastro, o contrato de
      honorários; sem ela, o contrato fica em DECIDIR);
    - `alice-inicial-dg` (as iniciais da primeira rodada do roteiro). A segunda
-     rodada só com "PODE GERAR" escrito no recado.
+     rodada só com "PODE GERAR" escrito no recado; sem ele, a Alice lista a
+     2ª rodada e o DG Brasil pergunta ao advogado por proposta ("Gerar a 2ª
+     rodada"), que, aprovada, chama a Alice de novo sem passar por você.
 3. **Revisional pelo teto normativo** (`atlas-revisional-dg`): só quando o
    resumo **não tem nenhuma ação de fraude** (nenhum bloco com ação) e o recado
    do advogado pedir. Havendo qualquer ação de fraude, nunca chame o Atlas para

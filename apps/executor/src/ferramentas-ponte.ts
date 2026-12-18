@@ -384,6 +384,8 @@ export function registrarFerramentasPonte(servidor: McpServer, trabalhos: Trabal
       ...r.danoMaterial.map((d) => `- ${d.arquivo}: ${d.acoes.length} ação(ões)`),
       'O conector anexa esses números à análise quando você chamar entregar_analise. Não copie os valores para o analise.json.',
     ] : []
+    const avisos = r.pendencias.filter((x) => x.tipo !== 'SEGUNDA_RODADA')
+    const rodada = r.pendencias.filter((x) => x.tipo === 'SEGUNDA_RODADA').slice(0, 30)
     const triagem = maisRecente(r.triagens)
     const linhasTriagem = triagem ? [
       '', `Triagem da Clara rápida (lida do ${triagem.arquivo}; NÃO é documento a entregar):`,
@@ -413,9 +415,14 @@ export function registrarFerramentasPonte(servidor: McpServer, trabalhos: Trabal
       '', 'Entregue cada um com entregar_minuta (arquivo, título claro, categoria).',
       ...linhasDano,
       ...linhasTriagem,
-      ...(r.pendencias.length ? [
-        '', `A ficha de revisão do agente traz ${r.pendencias.length} item(ns) para o advogado. Registre CADA um com propor (OTHER), sem juntar e sem mudar o sentido:`,
-        ...r.pendencias.map((x) => `- ${x.tipo}: ${x.texto}`),
+      ...(avisos.length ? [
+        '', `A ficha de revisão do agente traz ${avisos.length} item(ns) para o advogado. Registre CADA um com propor (OTHER), sem juntar e sem mudar o sentido:`,
+        ...avisos.map((x) => `- ${x.tipo}: ${x.texto}`),
+      ] : []),
+      ...(rodada.length ? [
+        '', `A ficha traz a 2ª RODADA (${rodada.length} ação(ões) esperando a ordem do advogado). Registre UMA proposta com propor, tipo NEXT_ROUND,`,
+        'resumo "Gerar a 2ª rodada: <n> ação(ões)" e dados {actions: [uma linha por ação, exatamente como abaixo]}. Não registre essas ações como OTHER:',
+        ...rodada.map((x) => `- ${x.texto}`),
       ] : []),
     ].join('\n'))
   }))

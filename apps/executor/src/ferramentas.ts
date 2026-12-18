@@ -407,11 +407,12 @@ export function registrarFerramentas(servidor: McpServer, o: OpcoesFerramentas) 
       'legal_process_id?, description?}; REQUEST_DOCUMENT {category, label, required?, message_to_partner?, due_at?};',
       'UPDATE_CASE {title?, summary?, status?: WAITING_DOCUMENTS|READY_FOR_ANALYSIS|ANALYZING|WAITING_REVIEW};',
       'CREATE_PROCESS {cnj_number? (20 dígitos), court?, client_side?: ACTIVE|PASSIVE|THIRD_PARTY, ...};',
+      'NEXT_ROUND {actions: [uma linha por ação: bloco, banco, contratos, valor], note?} para perguntar se pode gerar a 2ª rodada (aprovada, o mesmo agente gera só essas ações);',
       'OTHER {description} para providência sem efeito automático. Minuta NÃO é proposta: use entregar_minuta.',
     ].join(' '),
     inputSchema: {
       trabalho_id: idTrabalho,
-      tipo: z.enum(['CREATE_DEADLINE', 'REQUEST_DOCUMENT', 'UPDATE_CASE', 'CREATE_PROCESS', 'OTHER']),
+      tipo: z.enum(['CREATE_DEADLINE', 'REQUEST_DOCUMENT', 'UPDATE_CASE', 'CREATE_PROCESS', 'NEXT_ROUND', 'OTHER']),
       resumo: z.string().trim().min(10).max(300).describe('Uma linha: o que pede e por quê.'),
       dados: z.record(z.string(), z.unknown()),
       prioridade: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']).optional(),

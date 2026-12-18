@@ -211,7 +211,12 @@ export const PROPOSAL_BODY_MAX = 1500;
 export function proposalBody(payload: unknown): string | undefined {
   if (!isObject(payload)) return undefined;
   const data = isObject(payload.data) ? payload.data : {};
-  const text = [data.description, payload.summary].find((v): v is string => typeof v === "string" && v.trim() !== "");
+  // 2ª rodada (111): a lista das ações que serão geradas, uma por linha.
+  const actions = Array.isArray(data.actions) ? data.actions.filter((v): v is string => typeof v === "string" && v.trim() !== "") : [];
+  const listed = actions.length
+    ? [`Ações que serão geradas se aprovar:`, ...actions.map((a) => `• ${a.trim()}`), ...(typeof data.note === "string" && data.note.trim() ? ["", data.note.trim()] : [])].join("\n")
+    : undefined;
+  const text = listed ?? [data.description, payload.summary].find((v): v is string => typeof v === "string" && v.trim() !== "");
   if (!text) return undefined;
   const body = text.trim();
   if (body.replace(/\s+/g, " ") === proposalDetail(payload)) return undefined;

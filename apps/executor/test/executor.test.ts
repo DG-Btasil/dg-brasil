@@ -606,7 +606,8 @@ describe('ponte com os agentes da máquina', () => {
       '## GERADO', '- MINUTA_REPLICA_SILVA_BANCO-FICTICIO.docx: réplica', '',
       '## COMPLETAR', '- Data da intimação (lacuna no item 1 da peça)', '',
       '## DECIDIR', '- Pedir ou não a perícia grafotécnica', '',
-      '## CONFERIR', '- nada', '', '## PRAZO', '- não se aplica', '', '## AVISOS', '- Um aviso que não vira pendência', '',
+      '## CONFERIR', '- nada', '', '## 2ª RODADA', '- Bloco C · Banco Fictício · contrato 111 · R$ 8.000,00', '- Bloco CAIXA · Caixa · contrato 222', '',
+      '## PRAZO', '- não se aplica', '', '## AVISOS', '- Um aviso que não vira pendência', '',
     ].join('\r\n'))
     const t = await chamar('trazer_da_pasta_do_cliente', { trabalho_id: j.id })
     expect(t.erro, t.texto).toBe(false)
@@ -616,6 +617,11 @@ describe('ponte com os agentes da máquina', () => {
     expect(t.texto).toContain('- COMPLETAR: Data da intimação (lacuna no item 1 da peça)')
     expect(t.texto).toContain('- DECIDIR: Pedir ou não a perícia grafotécnica')
     expect(t.texto).not.toContain('Um aviso que não vira pendência')
+    // 2ª rodada (111): uma proposta NEXT_ROUND com as ações, não avisos soltos.
+    expect(t.texto).toContain('A ficha traz a 2ª RODADA (2 ação(ões)')
+    expect(t.texto).toContain('tipo NEXT_ROUND')
+    expect(t.texto).toContain('- Bloco C · Banco Fictício · contrato 111 · R$ 8.000,00')
+    expect(t.texto).not.toContain('SEGUNDA_RODADA:')
   })
 
   it('Arquivista não copia de volta o que um agente já entregou (origem AGENT)', async () => {

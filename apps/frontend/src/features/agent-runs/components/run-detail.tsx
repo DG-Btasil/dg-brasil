@@ -34,6 +34,7 @@ const PROPOSAL_LABEL: Record<string, string> = {
   CREATE_PROCESS: "Cadastrar processo",
   UPDATE_SKILL: "Alterar skill",
   UPDATE_AGENT: "Alterar agente",
+  NEXT_ROUND: "Gerar a 2ª rodada",
   OTHER: "Providência",
 };
 const DECISION_LABEL: Record<string, string> = {
