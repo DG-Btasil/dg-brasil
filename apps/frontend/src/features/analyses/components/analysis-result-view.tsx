@@ -70,6 +70,7 @@ export function AnalysisResultView({ result, reviewStatus }: { result: AnalysisR
               </ul>
             </Block>
           )}
+          {result.triage && <Triage triage={result.triage} />}
           {!!result.materialDamage?.length && <MaterialDamage benefits={result.materialDamage} />}
           <TextList title="Informações ou documentos que faltam" items={result.missingInformation} empty="Nenhuma falta apontada." />
           <TextList title="Recomendações complementares" items={result.recommendations} />
@@ -121,13 +122,58 @@ export function AnalysisResultView({ result, reviewStatus }: { result: AnalysisR
   );
 }
 
-/** Piso por ação da decisão automática do "cabe ação?" (migration 106; o banco é quem decide). */
-const VIABILITY_FLOOR = 500;
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+const INVALID_REASON: Record<string, string> = {
+  nao_e_hiscon: "o arquivo não é um HISCON",
+  ilegivel: "extrato ilegível",
+  incompleto: "extrato incompleto",
+  titular_divergente: "o titular não é o cliente",
+};
+
+/** Triagem da Clara rápida (migration 110): no caso de parceiro, é ela que decide o "cabe ação?". */
+function Triage({ triage }: { triage: NonNullable<AnalysisResult["triage"]> }) {
+  const t = triage.thesis;
+  return (
+    <Block title="Triagem do HISCON (Clara rápida)">
+      <div className="space-y-2 text-[13px]">
+        <p className="flex flex-wrap items-center gap-2">
+          {!triage.validStatement ? (
+            <Badge tone="warning">Extrato inválido</Badge>
+          ) : t ? (
+            <Badge tone="success">Cabe ação</Badge>
+          ) : (
+            <Badge tone="neutral">Sem tese</Badge>
+          )}
+          <span className="text-muted">
+            {!triage.validStatement
+              ? INVALID_REASON[triage.invalidReason ?? ""] ?? "motivo não informado"
+              : t
+                ? [`Bloco ${t.block}`, t.bank, t.year].filter(Boolean).join(" · ")
+                : `nenhuma tese coube em ${triage.contractsRead} contrato(s) lido(s)`}
+          </span>
+        </p>
+        {t && t.contracts.length > 0 && <p className="text-muted">Contrato(s): {t.contracts.join(", ")}{t.note ? ` · ${t.note}` : ""}</p>}
+        {triage.validStatement && !triage.hasClosedContracts && (
+          <p className="text-muted">O extrato não mostra contratos encerrados nem excluídos: vale pedir o HISCON completo.</p>
+        )}
+        {triage.activeCards.length > 0 && (
+          <p className="text-muted">Cartões ativos: {triage.activeCards.map((c) => `${c.kind} ${c.number}${c.reserved ? ` (${c.reserved})` : ""}`).join("; ")}</p>
+        )}
+        {triage.alerts.length > 0 && (
+          <ul className="list-disc space-y-0.5 pl-5 text-muted">
+            {triage.alerts.map((a, i) => <li key={`${i}-${a}`}>{a}</li>)}
+          </ul>
+        )}
+        <p className="text-[12px] text-subtle">As ações que seguem saem da análise completa (Clara), feita depois dos documentos do parceiro.</p>
+      </div>
+    </Block>
+  );
+}
 
 function MaterialDamage({ benefits }: { benefits: NonNullable<AnalysisResult["materialDamage"]> }) {
   return (
-    <Block title="Dano material por ação (calculado pelo script)">
+    <Block title="Dano material por ação (calculado pelo script, só para consulta)">
       <div className="space-y-2">
         {benefits.map((b, i) => (
           <table key={`${i}-${b.nb ?? ""}`} className="w-full text-[13px]">
@@ -135,7 +181,7 @@ function MaterialDamage({ benefits }: { benefits: NonNullable<AnalysisResult["ma
               <caption className="pb-1 text-left text-[12px] text-subtle">{b.nb ?? "Benefício"}{b.dataBase ? ` · data-base ${b.dataBase.split("-").reverse().join("/")}` : ""}</caption>
             )}
             <thead className="sr-only">
-              <tr><th>Ação</th><th>Banco</th><th>Dano material</th><th>Segue?</th></tr>
+              <tr><th>Ação</th><th>Banco</th><th>Dano material</th></tr>
             </thead>
             <tbody>
               {b.actions.length ? (
@@ -143,10 +189,7 @@ function MaterialDamage({ benefits }: { benefits: NonNullable<AnalysisResult["ma
                   <tr key={`${j}-${a.action}`} className="border-t border-border first:border-t-0">
                     <td className="py-1 pr-3 font-medium text-foreground">{a.action}</td>
                     <td className="py-1 pr-3 text-muted">{a.bank}</td>
-                    <td className="py-1 pr-3 text-right tabular-nums text-foreground">{brl(a.amount)}</td>
-                    <td className="py-1 text-right">
-                      {a.amount >= VIABILITY_FLOOR ? <Badge tone="success">Segue</Badge> : <Badge tone="neutral">Abaixo de {brl(VIABILITY_FLOOR)}</Badge>}
-                    </td>
+                    <td className="py-1 text-right tabular-nums text-foreground">{brl(a.amount)}</td>
                   </tr>
                 ))
               ) : (

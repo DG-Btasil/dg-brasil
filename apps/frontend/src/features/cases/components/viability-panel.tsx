@@ -15,7 +15,7 @@ import { usePermission } from "@/features/auth/hooks";
 import { useDirectoryUser } from "@/features/directory/directory-context";
 import { RequestThreadDialog } from "@/features/partner-requests/components/request-thread-dialog";
 import { decideCaseViabilityAction, getCaseClientMissingAction, getCaseViabilityAction, getViabilitySuggestionAction } from "@/server/domain/viability/actions";
-import type { CaseViabilityDTO, ViabilityActionDTO, ViabilitySuggestionDTO } from "@/server/domain/viability/dto";
+import type { CaseViabilityDTO, ViabilitySuggestionDTO } from "@/server/domain/viability/dto";
 import { CLIENT_FIELD_LABEL, DEFAULT_PARTNER_DOCUMENTS, type ClientField } from "@/server/domain/viability/schemas";
 import { useToast } from "@/store/ui-store";
 
@@ -41,7 +41,7 @@ export function ViabilityPanel({ legalCaseId, reviewId, compact = false }: { leg
   useEffect(() => {
     let alive = true;
     callAction(() => getCaseViabilityAction({ legalCaseId })).then((r) => alive && setData(r));
-    // A conta do dano material (107): pronta para o advogado conferir e confirmar.
+    // A triagem da Clara rápida (110): pronta para o advogado conferir e confirmar.
     callAction(() => getViabilitySuggestionAction({ legalCaseId })).then((r) => alive && setSuggestion(r.ok ? r.data : null));
     return () => {
       alive = false;
@@ -69,13 +69,13 @@ export function ViabilityPanel({ legalCaseId, reviewId, compact = false }: { leg
             title="A análise está pronta: cabe ação?"
             description={
               v.hasApprovedAnalysis
-                ? "Cabendo, o parceiro recebe a lista de documentos e dos dados do cliente que faltam (48 horas). Quando ele enviar, o caso vai ao orquestrador para a petição inicial. Não cabendo, ele recebe o motivo."
+                ? "Cabendo, o parceiro recebe a lista de documentos e dos dados do cliente que faltam (48 horas). Quando ele enviar, a Clara faz a análise completa; aprovada, vêm o kit e as iniciais. Não cabendo, ele recebe o motivo."
                 : "Decidir aqui também aprova a análise em Revisões. Cabendo, o parceiro recebe a lista de documentos (48 horas); não cabendo, recebe o motivo."
             }
           />
           {suggestion?.available && (
             <PanelBody className="border-b border-line">
-              <SuggestionTable s={suggestion} />
+              <TriageSuggestion s={suggestion} />
             </PanelBody>
           )}
           <PanelBody className="flex flex-wrap gap-2">
@@ -132,7 +132,7 @@ function Viable({ v, onOpenList }: { v: CaseViabilityDTO; onOpenList: () => void
       <span className="block whitespace-pre-line">{v.actions}</span>
       <span className="mt-1 block text-[12px] opacity-80">
         Decidido {v.decidedAt ? formatDateTime(v.decidedAt) : ""}
-        {v.automatic ? " pelo DG Brasil, pelo dano material de cada ação (R$ 500,00 ou mais segue)" : who ? ` por ${who.name}` : ""}.
+        {v.automatic ? " pelo DG Brasil, pela triagem da Clara rápida (basta uma tese)" : who ? ` por ${who.name}` : ""}.
       </span>
       {r && (
         <span className="mt-2 flex flex-wrap items-center gap-2">
@@ -165,7 +165,7 @@ function ViabilityDialog({
   legalCaseId: string;
   reviewId?: string;
   viable: boolean;
-  /** A conta do dano material (107): o texto já vem pronto, o advogado confere. */
+  /** A triagem da Clara rápida (110): o texto já vem pronto, o advogado confere. */
   prefill?: { actions?: string; internalNote?: string };
   onClose: () => void;
   onDone: () => void;
@@ -329,48 +329,40 @@ function ViabilityDialog({
   );
 }
 
-const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const INVALID_REASON: Record<string, string> = {
+  nao_e_hiscon: "o arquivo não é um HISCON",
+  ilegivel: "extrato ilegível",
+  incompleto: "extrato incompleto",
+  titular_divergente: "o titular não é o cliente",
+};
 
-/** A conta do dano material por ação (106/107): o que o advogado confere antes de decidir. */
-function SuggestionTable({ s }: { s: ViabilitySuggestionDTO }) {
-  const floor = s.floor ?? 500;
-  const rows: (ViabilityActionDTO & { passes: boolean })[] = [
-    ...(s.pass ?? []).map((a) => ({ ...a, passes: true })),
-    ...(s.fail ?? []).map((a) => ({ ...a, passes: false })),
-  ];
-  const nbs = new Set(rows.map((r) => r.nb ?? "")).size > 1;
+/** A triagem da Clara rápida (110): o que o advogado confere antes de decidir. */
+function TriageSuggestion({ s }: { s: ViabilitySuggestionDTO }) {
   return (
-    <div>
-      <p className="mb-2 text-[13px] text-foreground">
-        <span className="font-medium">Pela conta do dano material: {s.viable ? "cabe ação" : "não cabe ação"}.</span>{" "}
+    <div className="space-y-1.5 text-[13px]">
+      <p className="text-foreground">
+        <span className="font-medium">
+          Pela triagem da Clara rápida: {!s.valid ? "extrato inválido" : s.viable ? "cabe ação" : "nenhuma tese coube"}.
+        </span>{" "}
         <span className="text-muted">
-          Segue a ação com {brl(floor)} ou mais (regra do escritório de 17/12/2026). Confira os valores com o HISCON antes de confirmar.
+          {!s.valid
+            ? `${INVALID_REASON[s.invalidReason ?? ""] ?? "motivo não informado"}: peça ao parceiro o extrato certo ou decida.`
+            : "Basta uma tese para caber ação (regra do escritório de 17/12/2026). Confira com o HISCON antes de confirmar."}
         </span>
       </p>
-      {rows.length === 0 ? (
-        <p className="text-[13px] text-muted">O roteiro não tem ação.</p>
-      ) : (
-        <table className="w-full text-[13px]">
-          <caption className="sr-only">Dano material por ação</caption>
-          <thead>
-            <tr className="text-left text-[11.5px] uppercase tracking-[0.06em] text-subtle">
-              <th className="pb-1 font-medium">Ação</th>
-              <th className="pb-1 font-medium">Banco</th>
-              <th className="pb-1 text-right font-medium">Dano material</th>
-              <th className="pb-1 text-right font-medium"><span className="sr-only">Situação</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((a, i) => (
-              <tr key={`${i}-${a.acao}`} className="border-t border-line">
-                <td className="py-1 pr-3 font-medium text-foreground">{nbs && a.nb ? `${a.nb} · ` : ""}{a.acao}</td>
-                <td className="py-1 pr-3 text-muted">{a.banco ?? "—"}</td>
-                <td className="py-1 pr-3 text-right tabular-nums text-foreground">{brl(a.dano)}</td>
-                <td className="py-1 text-right">{a.passes ? <Badge tone="success">Segue</Badge> : <Badge tone="neutral">Abaixo do piso</Badge>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {s.thesis && (
+        <p className="flex flex-wrap items-center gap-2">
+          <Badge tone="success">Tese</Badge>
+          <span className="text-foreground">{s.thesis}</span>
+        </p>
+      )}
+      {s.valid && !s.hasClosedContracts && (
+        <p className="text-muted">O extrato não mostra contratos encerrados nem excluídos: vale pedir o HISCON completo.</p>
+      )}
+      {!!s.alerts?.length && (
+        <ul className="list-disc space-y-0.5 pl-5 text-muted">
+          {s.alerts.map((a, i) => <li key={`${i}-${a}`}>{a}</li>)}
+        </ul>
       )}
     </div>
   );

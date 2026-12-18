@@ -244,6 +244,18 @@ describe("API do computador do escritório", () => {
     expect((stored.theses_considered as Array<{ title: string }>)[0].title).toBe("Migração sem benefício");
   });
 
+  it("análise com a triagem da Clara rápida (110): o bloco do conector passa inteiro; fora do formato → 422", async () => {
+    const { job, calls } = setup({ executor_list_theses: [], executor_submit_analysis: { created: true } });
+    const result = { summary: "Cabe ação: Bloco B.", recommendation: "Pedir os documentos.", findings: [], missing_information: [], recommendations: [], proposed_actions: [], references_used: [], theses_considered: [] };
+    const triagem = { versao: 1, gerado_em: "2026-12-17", extrato_valido: true, motivo_invalido: null, titular: "FICTICIO", numero_beneficio: "000", data_mais_recente: "01/12/2026",
+      bpc_loas: "nao", contratos_lidos: 7, tem_encerrados_ou_excluidos: true, acoes: [{ bloco: "B", banco: "Banco Fictício", ano: "2021", contratos: ["123"], observacao: "" }],
+      parcelas: [], maior_emprestimo_ativo: { contrato: "", valor_parcela: "" }, cartoes_ativos: [], alertas: [], arquivo: "TRIAGEM_HISCON_X.json" };
+    expect((await job("POST", "analysis", { result: { ...result, triagem } })).status).toBe(200);
+    expect((calls.find((c) => c.fn === "executor_submit_analysis")!.args[4] as Record<string, unknown>).triagem).toEqual(triagem);
+    expect((await job("POST", "analysis", { result: { ...result, triagem: { ...triagem, acoes: [triagem.acoes[0], triagem.acoes[0]] } } })).status).toBe(422);
+    expect((await job("POST", "analysis", { result: { ...result, triagem: { ...triagem, extrato_valido: false } } })).status).toBe(422);
+  });
+
   it("análise com dano material (106): o bloco do conector passa inteiro; fora do formato → 422", async () => {
     const { job, calls } = setup({ executor_list_theses: [{ id: THESIS, title: "Migração sem benefício" }], executor_submit_analysis: { created: true } });
     const viabilidade = { versao: 1, beneficios: [{ arquivo: "DANO_MATERIAL_X.json", nb: "NB 1", data_base: "2026-12-17", calculado_em: "2026-12-17", piso: 500,

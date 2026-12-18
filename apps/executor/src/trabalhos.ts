@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { DgApi, ErroApi, type Contexto } from './api.js'
 import { apagarPasta, criarPastas, type PastasTrabalho } from './arquivos.js'
 import type { Log } from './log.js'
-import type { ChecagemArquivo, DadosPonte, DanoMaterial, PastaDoCliente } from './ponte.js'
+import type { ChecagemArquivo, DadosPonte, DanoMaterial, PastaDoCliente, Triagem } from './ponte.js'
 
 /** Hora da última mudança na pasta do trabalho (ela e as pastas entrada e saida, onde os arquivos entram). */
 async function ultimaMudanca(raiz: string): Promise<number> {
@@ -51,6 +51,8 @@ export interface EstadoPonte {
   inicioAgente: number | null
   /** Dano material por ação lido na última vez que o Mensageiro trouxe os arquivos (17/12/2026); vai junto da análise. */
   danoMaterial?: DanoMaterial[]
+  /** Triagem da Clara rápida (TRIAGEM_HISCON_*.json), anexada à análise na entrega. */
+  triagens?: Triagem[]
 }
 
 export class ErroTrabalho extends Error {}

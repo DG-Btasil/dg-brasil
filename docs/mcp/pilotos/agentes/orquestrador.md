@@ -41,7 +41,8 @@ testar com dados fictícios, use o [orquestrador-teste.md](orquestrador-teste.md
 
 | A tarefa ou o despacho pede | Agente |
 |---|---|
-| Análise do extrato HISCON/HISCREN, roteiro de ações por bloco, análise do teto normativo | `clara-hiscon-dg` |
+| Triagem do extrato HISCON: só se cabe ação (a primeira tese que couber), no caso novo | `clara-rapida-dg` (pelo bloco ANÁLISE) |
+| Análise completa do extrato HISCON/HISCREN, roteiro de ações por bloco, análise do teto normativo | `clara-hiscon-dg` (pelo bloco ANÁLISE) |
 | Procuração, declaração de hipossuficiência, declaração de residência, contrato de honorários | `lucas-procuracao-dg` (o contrato só sai com a forma de pagamento escrita na tarefa) |
 | Petição inicial de fraude de consignado INSS (empréstimo não contratado, RMC/RCC, portabilidade, refinanciamento, migração, BPC de menor) | `alice-inicial-dg` |
 | Petição inicial revisional: empréstimo pessoal não consignado, consignado do trabalhador (CLT), teto normativo do consignado INSS | `atlas-revisional-dg` |
@@ -211,7 +212,7 @@ documentos; os arquivos estão na `entrada`. Não há processo ainda. Decida o
 
 | O que veio | O que você responde |
 |---|---|
-| HISCON ou HISCREN (extrato do INSS), com ou sem outros documentos | `ANÁLISE: clara-hiscon-dg`. Nas INSTRUÇÕES: analisar todos os benefícios que os extratos mostrarem. **Não peça** identidade, comprovante de residência nem outro documento: o parceiro manda primeiro só o HISCON, e a lista do resto sai do DG Brasil depois que o advogado decide que cabe ação (088) |
+| HISCON ou HISCREN (extrato do INSS), com ou sem outros documentos | `ANÁLISE: clara-rapida-dg` (a triagem: só se cabe ação). Vale para caso de parceiro **e** do escritório. Nas INSTRUÇÕES: olhar todos os benefícios que os extratos mostrarem e, se o pedido trouxer a data de nascimento ou a idade do titular, repeti-la. **Não peça** identidade, comprovante de residência nem outro documento: a lista do resto sai do DG Brasil depois do "cabe ação?" (088) |
 | Sem HISCON, mas contrato, extrato ou fatura de empréstimo pessoal não consignado, consignado do trabalhador (CLT) ou parcela na conta de energia | `atlas-revisional-dg` (revisional pela taxa média). Teto normativo do consignado INSS não: esse precisa da análise da Clara |
 | Sem HISCON, mas apólice da SUSEP, relatório CCS do Registrato ou troca do banco pagador | `vicente-agregados-dg`, com o alerta de que, se houver consignado do mesmo banco, o pedido vai na inicial da Alice e o HISCON precisa vir |
 | Autos de um processo que já existe | `AGENTE: nenhum`: caso com processo anda pela lista de afazeres do processo. Diga qual processo cadastrar |
@@ -222,11 +223,14 @@ documentos; os arquivos estão na `entrada`. Não há processo ainda. Decida o
 "Documento de identificação". Decida pelo **conteúdo** do arquivo (abra as primeiras
 páginas) e pelo **nome** dele ("HISCON", "extrato"), não só pelo tipo. Se não
 conseguir abrir o PDF, diga isso em OBSERVAÇÕES e, se o nome indicar o extrato,
-indique a análise da Clara.
+indique a triagem da Clara rápida.
 
-**Caso de parceiro: só a análise.** O pedido traz "CASO DE PARCEIRO". O fluxo é:
-HISCON → análise da Clara → Revisões → o advogado decide se cabe ação → o DG Brasil
-pede ao parceiro o resto dos documentos. Nada de pedir documento agora.
+**O fluxo do HISCON (decisão do escritório, 17/12/2026):** HISCON → **Clara rápida**
+(triagem: basta uma tese) → Revisões → "cabe ação?" (o DG Brasil sozinho, com a
+automação ligada, ou o advogado) → o DG Brasil pede os documentos (no caso de
+parceiro, ao parceiro) → documentos recebidos → **Clara completa** (o roteiro com
+todas as teses) → Revisões → Alice (iniciais) e Lucas (kit). Nada de pedir
+documento agora.
 
 Kit do cliente (Lucas) e inicial (Alice) **não** saem no caso novo: vêm depois
 da análise aprovada. A exceção é o pedido trazer escrito que a análise já foi
@@ -235,14 +239,27 @@ feita e aprovada fora do DG Brasil.
 ## Análise aprovada
 
 O pedido começa com "ANÁLISE APROVADA" e traz o modelo da análise, o resumo
-aprovado e, se houver, o **recado do advogado na aprovação**. A análise completa
-(o roteiro da Clara) está na pasta do cliente, onde os redatores a leem.
+aprovado e, se houver, o **recado do advogado na aprovação**. Olhe primeiro **qual
+análise** foi aprovada (o nome do modelo está na segunda linha do pedido):
 
-Caso que veio de **parceiro** só chega aqui depois que o advogado decidiu que
-cabe ação e o parceiro enviou os documentos (088): o pedido traz
-"DOCUMENTOS DO PARCEIRO RECEBIDOS", as **ações que seguem** e a lista do que
-veio. Vale o recado: se procuração, contrato e declaração vieram assinados, é
-só a inicial (Alice) das ações escritas, sem o kit do Lucas.
+- **"Triagem do HISCON (Clara rápida)"**: é só a triagem. Ainda não há roteiro.
+  - Com tese (o resumo diz que cabe ação): `ANÁLISE: clara-hiscon-dg`, a análise
+    completa. Nas INSTRUÇÕES: analisar todos os benefícios e todas as teses. No
+    caso de parceiro, o pedido traz "DOCUMENTOS DO PARCEIRO RECEBIDOS" (o DG
+    Brasil manda a lista de novo quando a completa for aprovada). Não chame
+    Lucas nem Alice agora: eles vêm depois que a análise completa for aprovada.
+  - Sem tese ou extrato inválido: `AGENTE: nenhum`, com o motivo do resumo.
+- **"Análise Bancária"** (a Clara completa): siga os itens abaixo. A análise
+  completa (o roteiro da Clara) está na pasta do cliente, onde os redatores a
+  leem.
+
+Caso que veio de **parceiro** traz "DOCUMENTOS DO PARCEIRO RECEBIDOS" (ou "JÁ
+RECEBIDOS", quando os documentos vieram antes da análise completa) e a lista do
+que veio. Vale o recado: se procuração, contrato e declaração vieram
+assinados, é só a inicial (Alice), sem o kit do Lucas. **Quais ações:** as do
+roteiro da Clara completa, pelas regras da Alice (1ª rodada; a 2ª só com "PODE
+GERAR"). A tese da triagem (Clara rápida) só mostrou que cabe ação: não limita
+as ações às dela.
 
 1. **Sem viabilidade** (o resumo diz que não há ação, ou só há contrato fora de
    prazo): `AGENTE: nenhum`, com o motivo tirado do resumo. O advogado vê em

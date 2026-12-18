@@ -8,7 +8,7 @@ import {
 } from './arquivos.js'
 import type { Log } from './log.js'
 import { registrarFerramentasPonte, type OpcoesPonte } from './ferramentas-ponte.js'
-import { ErroPonte, type DanoMaterial } from './ponte.js'
+import { ErroPonte, maisRecente, resumoDaTriagem, type DanoMaterial } from './ponte.js'
 import { ROTEIRO_VIGIA, ROTEIRO_VIGIA_AVULSA } from './prompt.js'
 import { ErroTrabalho, type Trabalho, type Trabalhos } from './trabalhos.js'
 
@@ -326,10 +326,20 @@ export function registrarFerramentas(servidor: McpServer, o: OpcoesFerramentas) 
         viabilidade: { versao: 1, beneficios: dano.map(({ arquivo, nb, data_base, calculado_em, piso, acoes }) => ({ arquivo, nb, data_base, calculado_em, piso, acoes })) },
       }
     }
+    // Triagem da Clara rápida (17/12/2026): o JSON que ela gravou, inteiro; vale o mais recente.
+    const triagem = maisRecente(t.ponte?.triagens)
+    if (triagem && resultado && typeof resultado === 'object') {
+      const { arquivo, ...dados } = triagem
+      resultado = { ...(resultado as Record<string, unknown>), triagem: { ...dados, arquivo } }
+    }
     const r = await api.entregarAnalise(t.id, t.reserva, resultado)
     if (r.created) t.entregas++
+    if (r.created && triagem) {
+      return texto(`Resultado entregue com a triagem da Clara rápida (${resumoDaTriagem(triagem)}). Com a tese achada e o "cabe ação?" automático ligado, ` +
+        'o DG Brasil decide sozinho e pede os documentos; sem tese ou com a automação desligada, fica em Revisões aguardando um advogado.')
+    }
     const comDano = dano.length
-      ? `Resultado entregue com o dano material por ação (${dano.reduce((n, d) => n + d.acoes.length, 0)} ação(ões)). No caso de parceiro, o DG Brasil decide sozinho se cabe ação (R$ 500,00 ou mais por ação); se não puder decidir, fica em Revisões aguardando um advogado.`
+      ? `Resultado entregue com o dano material por ação (${dano.reduce((n, d) => n + d.acoes.length, 0)} ação(ões)), só para consulta. Está em DG Brasil → Revisões, aguardando um advogado.`
       : 'Resultado entregue. Está em DG Brasil → Revisões, aguardando um advogado. Ainda NÃO está aprovado.'
     return texto(r.created
       ? comDano

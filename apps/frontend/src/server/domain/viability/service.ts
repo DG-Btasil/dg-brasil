@@ -136,26 +136,19 @@ export async function submitDocuments(ctx: ServiceContext, input: { requestId: s
   return { queued: Number(r.queued ?? 0) };
 }
 
-/** A conta do dano material da última análise do caso (107): o advogado confere e confirma. */
+/** A triagem da Clara rápida do caso (110): o advogado confere e confirma. */
 export async function getViabilitySuggestion(ctx: ServiceContext, legalCaseId: string): Promise<ViabilitySuggestionDTO> {
   requireInternal(ctx);
   const r = await rpc<Record<string, unknown>>(ctx, "get_case_viability_suggestion", { p_legal_case_id: legalCaseId });
-  const num = (v: unknown) => (typeof v === "number" ? v : Number(v));
-  const acts = (v: unknown) =>
-    (Array.isArray(v) ? v : []).map((a: Record<string, unknown>) => ({
-      nb: typeof a.nb === "string" ? a.nb : undefined,
-      acao: String(a.acao ?? ""),
-      bloco: typeof a.bloco === "string" && a.bloco ? a.bloco : undefined,
-      banco: typeof a.banco === "string" && a.banco ? a.banco : undefined,
-      dano: num(a.dano),
-    }));
   if (r.available !== true) return { available: false, reason: r.reason as ViabilitySuggestionDTO["reason"] };
   return {
     available: true,
+    valid: r.valid === true,
     viable: r.viable === true,
-    floor: num(r.floor),
-    pass: acts(r.pass),
-    fail: acts(r.fail),
+    thesis: typeof r.thesis === "string" ? r.thesis : undefined,
+    invalidReason: typeof r.invalid_reason === "string" ? r.invalid_reason : undefined,
+    hasClosedContracts: r.has_closed_contracts !== false,
+    alerts: Array.isArray(r.alerts) ? r.alerts.filter((a): a is string => typeof a === "string").slice(0, 20) : [],
     actionsText: typeof r.actions_text === "string" ? r.actions_text : undefined,
     internalNote: typeof r.internal_note === "string" ? r.internal_note : undefined,
     automatic: r.automatic === true,
@@ -169,7 +162,6 @@ export async function getAutomationSettings(ctx: ServiceContext): Promise<Automa
   return {
     ...r,
     viabilityAuto: r.viabilityAuto === true,
-    viabilityFloor: Number(r.viabilityFloor ?? 500),
     canManage: r.canManage === true,
     waiting: Number(r.waiting ?? 0),
     viability: {

@@ -80,15 +80,33 @@ recado. Aviso é curto: título com o essencial e descrição de até três linh
      vazias, a menos que o roteiro traga algo concreto.
    Não invente número, valor nem jurisprudência: só o que está no roteiro.
    Não ponha o dano material no `analise.json`: o `DANO_MATERIAL_*.json` que o
-   `trazer_da_pasta_do_cliente` listou vai junto sozinho, e no caso de
-   parceiro o DG Brasil decide com ele se cabe ação (R$ 500,00 ou mais por
-   ação; decisão do escritório de 17/12/2026). Se a ferramenta disse que o
-   arquivo está fora do formato, diga isso à sessão e ponha o motivo em
-   `missing_information`: a decisão fica com o advogado.
+   `trazer_da_pasta_do_cliente` listou vai junto sozinho, só para consulta
+   (desde 17/12/2026 ele não decide mais o "cabe ação?").
    Entregue com `entregar_analise` (arquivo `analise.json`).
    Sem viabilidade (o agente disse que não há ação): entregue a análise mesmo
    assim, dizendo isso no `summary`.
-5. **Nada trazido**: a ferramenta explica o que fazer. Se o agente explicou o
+5. **Trabalho de TRIAGEM** ("Triagem do HISCON (Clara rápida)"): a Clara rápida
+   grava só o `TRIAGEM_HISCON_*.json`, que não é documento. A ferramenta diz
+   "Nenhum documento para entregar" e mostra a triagem em uma linha. Leia o
+   JSON e monte `saida\analise.json`:
+   - `summary`: a linha da ferramenta ("Cabe ação: Bloco X, banco, ano",
+     "Sem viabilidade: nenhuma tese coube" ou "Extrato inválido: motivo");
+   - `recommendation`: com tese, "Pedir ao parceiro os documentos; depois, a
+     análise completa (Clara)". Sem tese: "Não cabe ação pela triagem". Extrato
+     inválido: "Pedir o extrato HISCON certo";
+   - `findings`: com tese, um só (título "Bloco X · banco", o detalhe com os
+     contratos e a observação, `relevance` HIGH e o `version_id` do HISCON);
+   - `missing_information`: os `alertas` do JSON e, quando
+     `tem_encerrados_ou_excluidos` for false, "Pedir o HISCON completo, com os
+     contratos encerrados e excluídos";
+   - as outras listas vazias.
+   Não copie os números de contrato para outro lugar: o conector anexa a
+   triagem inteira à análise, e no caso de parceiro o DG Brasil decide com ela
+   se cabe ação (basta uma tese). Se a ferramenta disse que a triagem está fora
+   do formato, diga isso à sessão e ponha o motivo em `missing_information`: a
+   decisão fica com o advogado.
+   Entregue com `entregar_analise` (arquivo `analise.json`).
+6. **Nada trazido**: a ferramenta explica o que fazer. Se o agente explicou o
    motivo (extrato ilegível, titular diferente, faltam os autos), registre com
    `propor` (OTHER) e diga isso à sessão. Se não houve nada mesmo, diga à
    sessão: ela encerra com `informar_falha` (AGENT_ERROR).
