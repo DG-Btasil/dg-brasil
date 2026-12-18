@@ -11,7 +11,7 @@ describe("versão do conector na tela Computador", () => {
     expect(executorVersionAccepted(`dg-executor/${LATEST_EXECUTOR_VERSION}`, RECOMMENDED_EXECUTOR_VERSION)).toBe(true);
   });
   it("situação: nunca conectou, obrigatória, disponível, em dia", () => {
-    expect([undefined, "dg-executor/1.3.3", "lixo", "dg-executor/1.6.0", "dg-executor/1.7.0", "dg-executor/1.10.0"].map(executorVersionState))
+    expect([undefined, "dg-executor/1.3.3", "lixo", "dg-executor/1.7.0", "dg-executor/1.8.0", "dg-executor/1.10.0"].map(executorVersionState))
       .toEqual(["UNKNOWN", "REQUIRED", "REQUIRED", "AVAILABLE", "CURRENT", "CURRENT"]);
   });
   it("comando: curto no endereço oficial; atualização mantém o token; outro endereço vai junto", () => {

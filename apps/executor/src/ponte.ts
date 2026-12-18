@@ -1030,9 +1030,13 @@ export function categoriaSugerida(nome: string): string {
 /** FICHA_REVISAO_*.md (contrato dos clones, seção 6): o que o agente deixou para o advogado. */
 export const E_FICHA_DE_REVISAO = /^ficha_revisao_.*\.md$/i
 
-export interface PendenciaDaFicha { tipo: 'COMPLETAR' | 'DECIDIR' | 'CONFERIR'; texto: string }
+export interface PendenciaDaFicha { tipo: 'COMPLETAR' | 'DECIDIR' | 'CONFERIR' | 'SEGUNDA_RODADA'; texto: string }
 
-/** Itens das seções COMPLETAR, DECIDIR e CONFERIR da ficha ("- nada" não conta). */
+/**
+ * Itens das seções COMPLETAR, DECIDIR e CONFERIR da ficha ("- nada" não conta).
+ * A seção "2ª RODADA" (ou "SEGUNDA RODADA") lista as ações que esperam a ordem
+ * do advogado: viram UMA proposta NEXT_ROUND (111), não avisos soltos.
+ */
 export function pendenciasDaFicha(texto: string): PendenciaDaFicha[] {
   const itens: PendenciaDaFicha[] = []
   let secao: PendenciaDaFicha['tipo'] | null = null
@@ -1040,8 +1044,9 @@ export function pendenciasDaFicha(texto: string): PendenciaDaFicha[] {
     const linha = bruta.trim()
     const titulo = /^#{1,6}\s*(.+?)\s*$/.exec(linha)
     if (titulo) {
-      const t = semAcento(titulo[1]).toUpperCase()
-      secao = t === 'COMPLETAR' || t === 'DECIDIR' || t === 'CONFERIR' ? t : null
+      const t = semAcento(titulo[1]).toUpperCase().replace(/[ªº]/g, 'A').replace(/\s+/g, ' ')
+      secao = t === 'COMPLETAR' || t === 'DECIDIR' || t === 'CONFERIR' ? t
+        : t === '2A RODADA' || t === 'SEGUNDA RODADA' ? 'SEGUNDA_RODADA' : null
       continue
     }
     const item = /^[-*]\s+(.+)$/.exec(linha)
@@ -1094,6 +1099,65 @@ export async function lerDanoMaterial(caminho: string, nome: string): Promise<Da
   } catch (e) {
     return e instanceof z.ZodError ? e.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'arquivo'}: ${i.message}`).join('; ') : 'não é um JSON válido'
   }
+}
+
+/**
+ * Triagem do HISCON (decisão do escritório de 17/12/2026): o JSON que a Clara rápida
+ * grava na pasta do cliente. Diz só se cabe ação (a primeira tese que couber). Não é
+ * documento a entregar: o conector o lê e anexa à análise (`triagem`), e o DG Brasil
+ * decide com ele o "cabe ação?".
+ */
+export const E_TRIAGEM = /^TRIAGEM_HISCON_.+\.json$/i
+const textoCurto = (max: number) => z.string().trim().max(max)
+export const BLOCOS_DA_TRIAGEM = ['D', 'Caixa', 'E', 'A', 'B', 'C', 'G', 'H', 'F'] as const
+export const TriagemArquivo = z.object({
+  versao: z.literal(1),
+  gerado_em: dataIso,
+  extrato_valido: z.boolean(),
+  motivo_invalido: z.enum(['nao_e_hiscon', 'ilegivel', 'incompleto', 'titular_divergente']).nullable(),
+  titular: textoCurto(200),
+  numero_beneficio: textoCurto(30),
+  data_mais_recente: textoCurto(20),
+  bpc_loas: z.enum(['sim', 'nao', 'nao_sei']),
+  contratos_lidos: z.number().int().min(0).max(1000),
+  tem_encerrados_ou_excluidos: z.boolean(),
+  acoes: z.array(z.object({
+    bloco: z.enum(BLOCOS_DA_TRIAGEM),
+    banco: z.string().trim().min(1).max(200),
+    ano: textoCurto(10),
+    contratos: z.array(z.string().trim().min(1).max(60)).max(50),
+    observacao: textoCurto(200),
+  }).strict()).max(1),
+  parcelas: z.array(z.object({ contrato: textoCurto(60), valor_parcela: textoCurto(30) }).strict()).max(50),
+  maior_emprestimo_ativo: z.object({ contrato: textoCurto(60), valor_parcela: textoCurto(30) }).strict(),
+  cartoes_ativos: z.array(z.object({ tipo: z.enum(['RMC', 'RCC']), numero: textoCurto(60), valor_reservado: textoCurto(30) }).strict()).max(50),
+  alertas: z.array(z.string().trim().min(1).max(500)).max(20),
+}).strict()
+  .refine((t) => t.extrato_valido === (t.motivo_invalido === null), 'motivo_invalido: null só com extrato válido; extrato inválido precisa do motivo')
+  .refine((t) => t.extrato_valido || t.acoes.length === 0, 'extrato inválido não tem tese em acoes')
+export type Triagem = z.infer<typeof TriagemArquivo> & { arquivo: string }
+
+/** Lê um TRIAGEM_HISCON_*.json; fora do formato devolve o motivo (o arquivo não vale). */
+export async function lerTriagem(caminho: string, nome: string): Promise<Triagem | string> {
+  try {
+    const texto = (await readFile(caminho, 'utf8')).replace(/^\uFEFF/, '')
+    return { ...TriagemArquivo.parse(JSON.parse(texto)), arquivo: nome }
+  } catch (e) {
+    return e instanceof z.ZodError ? e.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'arquivo'}: ${i.message}`).join('; ') : 'não é um JSON válido'
+  }
+}
+
+/** A triagem que vale: a gravada por último (refazer grava outro arquivo); empate, a de nome maior. */
+export function maisRecente(triagens: readonly Triagem[] | undefined): Triagem | undefined {
+  return [...(triagens ?? [])].sort((a, b) => a.gerado_em.localeCompare(b.gerado_em) || a.arquivo.localeCompare(b.arquivo)).at(-1)
+}
+
+/** A triagem em uma linha, para a sessão e o Mensageiro. */
+export function resumoDaTriagem(t: Triagem): string {
+  if (!t.extrato_valido) return `Extrato inválido: ${t.motivo_invalido}.`
+  const a = t.acoes[0]
+  if (!a) return `Sem viabilidade: nenhuma tese coube (${t.contratos_lidos} contrato(s) lido(s)${t.tem_encerrados_ou_excluidos ? '' : '; o extrato não mostra encerrados nem excluídos'}).`
+  return `Cabe ação: Bloco ${a.bloco}, ${a.banco}${a.ano ? `, ${a.ano}` : ''} (${a.contratos.length} contrato(s)).`
 }
 
 /** Texto (Markdown) → HTML só com o texto, escapado, para o Edge imprimir. */
@@ -1164,12 +1228,13 @@ async function pdfsDosWord(
 export async function trazer(
   pasta: string, padroes: z.infer<typeof Trazer>[], desde: number, saida: string, htmlParaPdf: HtmlParaPdf,
   nomeLivre: (pasta: string, nome: string) => Promise<string>, profundidade = 3, word?: OpcoesWord,
-): Promise<{ trazidos: Trazido[]; ignorados: string[]; pendencias: PendenciaDaFicha[]; pdfs: { gerados: string[]; naoGerados: string[] }; danoMaterial: DanoMaterial[] }> {
+): Promise<{ trazidos: Trazido[]; ignorados: string[]; pendencias: PendenciaDaFicha[]; pdfs: { gerados: string[]; naoGerados: string[] }; danoMaterial: DanoMaterial[]; triagens: Triagem[] }> {
   const regras = padroes.map((p) => (typeof p === 'string' ? { padrao: p } : p)).map((p) => ({ ...p, re: globParaRegex(p.padrao) }))
   const trazidos: Trazido[] = []
   const ignorados: string[] = []
   const pendencias: PendenciaDaFicha[] = []
   const danoMaterial: DanoMaterial[] = []
+  const triagens: Triagem[] = []
   let pdfs: { gerados: string[]; naoGerados: string[] } = { gerados: [], naoGerados: [] }
   // Os PDFs que o próprio conector gerou a partir de um Word (caminho → conteúdos): ficam só na pasta do cliente.
   const registro = word ? await lerRegistroPdf(word.registro) : []
@@ -1194,6 +1259,12 @@ export async function trazer(
         const dm = info.size > 512 * 1024 ? 'maior que 512 KB' : await lerDanoMaterial(item.caminho, item.nome)
         if (typeof dm === 'string') ignorados.push(`${item.relativo} (dano material fora do formato: ${dm})`)
         else danoMaterial.push(dm)
+        continue
+      }
+      if (E_TRIAGEM.test(item.nome)) {
+        const tr = info.size > 256 * 1024 ? 'maior que 256 KB' : await lerTriagem(item.caminho, item.nome)
+        if (typeof tr === 'string') ignorados.push(`${item.relativo} (triagem fora do formato: ${tr})`)
+        else triagens.push(tr)
         continue
       }
       if (trazidos.length >= LIMITE_TRAZER) { ignorados.push(`${item.relativo} (limite de ${LIMITE_TRAZER} arquivos)`); continue }
@@ -1224,5 +1295,5 @@ export async function trazer(
   } finally {
     await rm(temporaria, { recursive: true, force: true }).catch(() => undefined)
   }
-  return { trazidos, ignorados, pendencias, pdfs, danoMaterial }
+  return { trazidos, ignorados, pendencias, pdfs, danoMaterial, triagens }
 }

@@ -177,7 +177,7 @@ export function ReviewDetail({ review, office }: { review: ReviewDetailDTO; offi
           >
             {last?.notes ??
               (review.decidedAutomatically
-                ? "Aprovada automaticamente pelo DG Brasil, pelo dano material de cada ação (regra do escritório de 17/12/2026). A decisão “cabe ação?” está no caso."
+                ? "Aprovada automaticamente pelo DG Brasil, pela triagem da Clara rápida (regra do escritório de 17/12/2026: basta uma tese). A decisão “cabe ação?” está no caso."
                 : "Sem justificativa registrada.")}
           </Callout>
         )}

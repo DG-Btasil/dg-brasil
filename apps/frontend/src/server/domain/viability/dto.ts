@@ -11,7 +11,7 @@ export interface CaseViabilityDTO {
   actions?: string;
   decidedAt?: ISODateTime;
   decidedBy?: ID;
-  /** Decidido sozinho pelo dano material (106): sem pessoa. */
+  /** Decidido sozinho pela triagem da Clara rápida (110): sem pessoa. */
   automatic?: boolean;
   /** Não cabe: o detalhe interno (no automático, os valores de cada ação). */
   internalReason?: string;
@@ -45,24 +45,21 @@ export interface DocumentsRequestDTO {
   pending: { documents: string[]; clientFields: ClientField[] };
 }
 
-/** Uma ação na conta do dano material (106/107). */
-export interface ViabilityActionDTO {
-  nb?: string;
-  acao: string;
-  bloco?: string;
-  banco?: string;
-  dano: number;
-}
-
-/** A conta da última análise do caso, para o advogado conferir e confirmar (107). */
+/** A triagem da Clara rápida do caso, para o advogado conferir e confirmar (110). */
 export interface ViabilitySuggestionDTO {
   available: boolean;
-  /** Sem conta: NO_ANALYSIS, NO_DATA (análise sem o dano material) ou FORMAT. */
+  /** Sem triagem: NO_ANALYSIS, NO_DATA (análise sem a triagem) ou FORMAT. */
   reason?: "NO_ANALYSIS" | "NO_DATA" | "FORMAT";
+  /** O extrato é um HISCON legível, completo e do cliente. */
+  valid?: boolean;
   viable?: boolean;
-  floor?: number;
-  pass?: ViabilityActionDTO[];
-  fail?: ViabilityActionDTO[];
+  /** A tese achada, em uma linha (Bloco · banco · ano · contratos). */
+  thesis?: string;
+  /** Extrato inválido: nao_e_hiscon, ilegivel, incompleto, titular_divergente. */
+  invalidReason?: string;
+  /** false: o extrato não mostra encerrados nem excluídos (pedir o completo). */
+  hasClosedContracts?: boolean;
+  alerts?: string[];
   /** Texto pronto para "Ações que vão seguir". */
   actionsText?: string;
   /** Nota interna pronta para o "não cabe". */
@@ -74,12 +71,11 @@ export interface ViabilitySuggestionDTO {
 /** DG Brasil → Automações (107). */
 export interface AutomationSettingsDTO {
   viabilityAuto: boolean;
-  viabilityFloor: number;
   viabilityAutoChangedBy?: string;
   viabilityAutoChangedAt?: string;
   canManage: boolean;
   /** Últimos 30 dias. */
   viability: { autoViable: number; autoNotViable: number; manual: number; skipped: number };
-  /** Análises com o dano material esperando decisão (ligar decide estas na hora). */
+  /** Triagens com tese esperando decisão (ligar decide estas na hora). */
   waiting: number;
 }

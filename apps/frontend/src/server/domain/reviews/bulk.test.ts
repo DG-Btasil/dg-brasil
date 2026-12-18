@@ -190,6 +190,9 @@ describe("leitura — grupo, execução e descrição da proposta", () => {
     expect(proposalBody({ summary: "Conferir: outro benefício", data: { description: "Se há outro benefício:\neste extrato só mostra um." } })).toBe("Se há outro benefício:\neste extrato só mostra um.");
     expect(proposalBody({ summary: "Resumo do agente", data: { title: "Réplica" } })).toBe("Resumo do agente");
     expect(proposalBody({ summary: "Ligar para a cliente", data: {} })).toBeUndefined();
+    // 2ª rodada (111): a lista das ações que serão geradas.
+    expect(proposalBody({ summary: "Gerar a 2ª rodada: 2 ações", data: { actions: ["Bloco C · PAN · R$ 8.000,00", "Bloco CAIXA · Caixa"], note: "Abaixo do teto." } }))
+      .toBe("Ações que serão geradas se aprovar:\n• Bloco C · PAN · R$ 8.000,00\n• Bloco CAIXA · Caixa\n\nAbaixo do teto.");
     expect(proposalBody({ data: { description: "   " } })).toBeUndefined();
     expect(proposalBody(null)).toBeUndefined();
     const long = proposalBody({ data: { title: "x", description: "b".repeat(3000) } });

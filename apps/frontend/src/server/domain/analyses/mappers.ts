@@ -57,6 +57,10 @@ export interface TemplateRequirementRow {
 const opt = <T>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Leitura defensiva do resultado: só texto/lista do formato esperado.
+const list = (v: unknown) => (Array.isArray(v) ? v.filter(isObject) : []);
+const text = (v: unknown, max = 4000) => (typeof v === "string" ? v.slice(0, max) : "");
+const texts = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 2000)) : []);
 
 /* ------------------------------------------------------------------ */
 /* Checklist de documentos                                             */
@@ -154,9 +158,6 @@ export function resultFromRow(summary: string | null, resultData: unknown): Anal
   if (typeof data.schema_version !== "number") return base;
   // Resultado estruturado (039). Leitura defensiva: só texto/booleano/UUID do
   // formato esperado; o resto é ignorado (nunca renderizado como HTML).
-  const list = (v: unknown) => (Array.isArray(v) ? v.filter(isObject) : []);
-  const text = (v: unknown, max = 4000) => (typeof v === "string" ? v.slice(0, max) : "");
-  const texts = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 2000)) : []);
   const uuids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && UUID.test(x)) : []);
   return {
     ...base,
@@ -185,6 +186,26 @@ export function resultFromRow(summary: string | null, resultData: unknown): Anal
             .map((a) => ({ action: text(a.acao, 40), bank: text(a.banco, 200), amount: a.dano_material as number })),
         }))
       : undefined,
+    triage: triageFrom(data.triagem),
+  };
+}
+
+function triageFrom(t: unknown): AnalysisResult["triage"] {
+  if (!isObject(t) || typeof t.extrato_valido !== "boolean") return undefined;
+  const a = list(t.acoes)[0];
+  const loan = isObject(t.maior_emprestimo_ativo) ? t.maior_emprestimo_ativo : {};
+  return {
+    validStatement: t.extrato_valido,
+    invalidReason: text(t.motivo_invalido, 40) || undefined,
+    thesis: a && text(a.bloco, 10)
+      ? { block: text(a.bloco, 10), bank: text(a.banco, 200), year: text(a.ano, 10), contracts: texts(a.contratos).slice(0, 50), note: text(a.observacao, 200) }
+      : undefined,
+    contractsRead: typeof t.contratos_lidos === "number" ? t.contratos_lidos : 0,
+    hasClosedContracts: t.tem_encerrados_ou_excluidos === true,
+    bpcLoas: text(t.bpc_loas, 10),
+    activeCards: list(t.cartoes_ativos).slice(0, 50).map((c) => ({ kind: text(c.tipo, 10), number: text(c.numero, 60), reserved: text(c.valor_reservado, 30) })),
+    largestActiveLoan: text(loan.contrato, 60) ? { contract: text(loan.contrato, 60), installment: text(loan.valor_parcela, 30) } : undefined,
+    alerts: texts(t.alertas).slice(0, 20),
   };
 }
 

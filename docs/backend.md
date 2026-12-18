@@ -330,6 +330,8 @@ na agenda.
 
 ### "Cabe ação?" automático (106)
 
+> Substituído pela triagem da Clara rápida (110). Fica aqui o histórico.
+
 Decisão da dona do escritório em 17/12/2026 (terceira exceção do contrato, no
 [README](../README.md)). No caso de parceiro o "cabe ação?" passa a ser uma conta:
 
@@ -369,6 +371,51 @@ Decisão da dona do escritório em 17/12/2026 (terceira exceção do contrato, n
   `get_automation_settings` / `save_automation_settings` (só ADMIN, auditoria
   `AUTOMATION_VIABILITY_TOGGLED`). Ao ligar, os casos que já esperam com o dano
   material válido são decididos na hora.
+
+### Clara rápida: a triagem decide o "cabe ação?" (110)
+
+Decisão de 17/12/2026: sai o piso de R$ 500 da 106; o fluxo do caso bancário
+passa a ser **HISCON → Clara rápida (triagem) → cabe ação? → documentos do
+parceiro → Clara completa → orquestrador → Lucas e Alice**. O caso do escritório
+também começa pela Clara rápida (o orquestrador pede `ANÁLISE: clara-rapida-dg`).
+
+- **Cadastro**: agente `clara-rapida-dg` e modelo "Triagem do HISCON (Clara
+  rápida)" na área bancária (requisito: o HISCON). `private.review_is_triage`
+  diz se uma revisão é da triagem (pelo agente do modelo).
+- **De onde vem**: a Clara rápida grava `TRIAGEM_HISCON_*.json` (só a primeira
+  tese, na ordem D, Caixa, E, A, B, C, G/H, F). O conector 1.8.0 lê o arquivo
+  (não vira documento) e o anexa em `entregar_analise` como `result.triagem`
+  (`triageSchema` em `server/executor/contract.ts`; `TriagemArquivo` em
+  `apps/executor/src/ponte.ts`). Vale a mais recente.
+- **O banco**: `private.triage_from_result` (formato), `private.triage_plan`
+  (tese em texto, texto pronto para "Ações que seguem" e nota interna).
+  `auto_case_viability` (interruptor da 107) só decide o **CABE**; sem tese
+  (`NOT_VIABLE`) ou extrato inválido (`INVALID`) fica com o advogado. Auditoria
+  com `rule: TRIAGE`. `get_case_viability_suggestion` passa a devolver a triagem
+  (`valid`, `viable`, `thesis`, `alerts`, `has_closed_contracts`...).
+- **Depois dos documentos**: `submit_partner_documents` diz ao orquestrador que
+  agora é a análise completa (`clara-hiscon-dg`) quando o aprovado foi a
+  triagem. Aprovada a completa de um caso de parceiro já aceito e com os
+  documentos enviados, `analysis_sequence_enqueue` chama o orquestrador com os
+  documentos (`private.partner_documents_note`), que segue para o kit e as
+  iniciais. `analysis_approved_request` diz se o aprovado foi a triagem.
+- **Tela**: o resultado da análise mostra "Triagem do HISCON (Clara rápida)"; o
+  painel do caso mostra a tese achada; Automações fala da triagem. O dano
+  material da 106 (`viabilidade`) continua aceito e aparece só para consulta.
+
+### Proposta "Gerar a 2ª rodada" (111)
+
+- Tipo `NEXT_ROUND` em `agent_proposals` (data: `actions`, 1 a 30 linhas, e
+  `note`). É Proposta (muda algo), não Aviso.
+- Quem propõe: a Alice lista a 2ª rodada (C e Caixa) na seção `## 2ª RODADA` da
+  ficha; o conector (`pendenciasDaFicha`, tipo `SEGUNDA_RODADA`) manda o
+  mensageiro registrar **uma** proposta `NEXT_ROUND` com as linhas.
+- Aprovada: o aplicador de sempre (`maintenance_tick` → `apply_proposal_effect`,
+  ramo `NEXT_ROUND`) pede um trabalho novo ao **mesmo agente**, no mesmo caso,
+  em nome de quem aprovou (`request_agent_run_as`), com "SEGUNDA RODADA (DG
+  Brasil) ... PODE GERAR as ações abaixo, e só elas" e o pedido da 1ª rodada.
+  `applied_entity_type = 'agent_runs'`. Rejeitada, nada acontece.
+- O contrato não muda: o trabalho novo entrega minutas, que passam por Revisões.
 
 ### Revisões: filtro "Aviso" (108)
 

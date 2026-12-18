@@ -12410,6 +12410,8 @@ const estado106 = async (c) => um(db, `select lc.status, lc.viability v, lc.viab
   from legal_cases lc join reviews rv on rv.id = $2 where lc.id = $1`, [c.caso, c.revisao])
 await db.query(`update process_task_settings set viability_auto = true where id`)
 const pulou106 = async (caso) => (await linhas(db, `select metadata ->> 'reason' m from audit_events where action = 'CASE_VIABILITY_AUTO_SKIPPED' and entity_id = $1 order by created_at`, [caso])).map((x) => x.m)
+// A 110 (aplicada no começo, com as outras) troca a regra pela triagem da Clara rápida: aqui volta a da 106, como no banco antes dela.
+await db.exec(sql106)
 
 await deve('CABE: B-1 com R$ 1.200,00 segue e B-2 com R$ 240,00 fica de fora; análise aprovada sem pessoa; caso aceito; lista de documentos ao parceiro; ninguém precisa decidir', async () => {
   const c = s106.a = await caso106('99910600001', 'Fictícia Cabe 106', viab106(['B-1', 1200], ['B-2', 240, false]))
@@ -12634,6 +12636,211 @@ await deve('catálogo [109]: review_is_piece é interna (search_path fixo, fecha
   const v = await linhas(db, `select p.proname, count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private' and p.proname in ('review_queue_rows', 'list_review_groups') group by 1 order by 1`)
   igual(v.map((x) => [x.proname, x.n]), [['list_review_groups', 1], ['review_queue_rows', 1]], 'uma versão de cada')
+})
+
+// ═════════════════════════════ 110 · Clara rápida ═════════════════════
+
+secao('Clara rápida: a triagem do HISCON decide o "cabe ação?" (sem o piso de R$ 500); com os documentos, a análise completa; aprovada a completa, o orquestrador segue [110]')
+const sql110 = await readFile(new URL('migrations/20261217000110_clara_rapida_triagem.sql', raiz), 'utf8')
+const t110 = {}
+// O bloco que o conector anexa (TRIAGEM_HISCON_*.json da Clara rápida).
+const triagem110 = (extra = {}) => ({ ...resultado039, triagem: { versao: 1, gerado_em: '2026-12-17', extrato_valido: true, motivo_invalido: null,
+  titular: 'FICTICIO', numero_beneficio: '000', data_mais_recente: '01/12/2026', bpc_loas: 'nao', contratos_lidos: 7, tem_encerrados_ou_excluidos: true,
+  acoes: [{ bloco: 'B', banco: 'Banco Fictício', ano: '2021', contratos: ['123', '456'], observacao: '' }],
+  parcelas: [], maior_emprestimo_ativo: { contrato: '', valor_parcela: '' }, cartoes_ativos: [], alertas: ['Alerta fictício'], arquivo: 'TRIAGEM_HISCON_X.json', ...extra } })
+async function caso110(cpf, nome, resultado, { template = 'triagem', parceiro = true } = {}) {
+  const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', $1, $2) returning id`, [cpf, parceiro ? ids.almeida : ids.owner])).id
+  await db.query(`insert into individual_client_details (client_id, full_name) values ($1, $2)`, [cli, nome])
+  const caso = parceiro
+    ? (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id, assigned_lawyer_id)
+        values ($1, $2, $3, 'SUBMITTED', $4, $4, $4, $5) returning id`, [cli, ids.banking, `Caso ${nome}`, ids.almeida, ids.lucas])).id
+    : (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, assigned_lawyer_id)
+        values ($1, $2, $3, 'IN_PROGRESS', $4, $4, $5) returning id`, [cli, ids.banking, `Caso ${nome}`, ids.owner, ids.lucas])).id
+  return { cli, caso, ...(await analise110(caso, resultado, template)) }
+}
+async function analise110(caso, resultado, template = 'triagem') {
+  const r = await iniciar(ids.lucas, randomUUID(), caso, template === 'triagem' ? t110.tpl : ids.tpl039, {}, true, 'Analise o HISCON')
+  await reservar039(r.agent_run_id, 'worker-110')
+  const e = await entregarAnalise(r.agent_run_id, 'worker-110', 'Triagem.', resultado)
+  return { revisao: e.review_id, analise: r.analysis_id, resultado: e.result_id ?? (await um(db, `select legal_analysis_result_id x from reviews where id = $1`, [e.review_id])).x }
+}
+const sugestao110 = (caso) => como(ids.lucas, async (tx) => (await um(tx, `select public.get_case_viability_suggestion($1) r`, [caso])).r)
+const pedidoAoOrquestrador110 = async (resultado) => (await um(db, `select i.request_text t from agent_runs r join agent_run_inputs i on i.agent_run_id = r.id
+  where r.idempotency_key = md5('analise-aprovada:' || $1::text)::uuid`, [resultado]))?.t ?? null
+const contem110 = (texto, trechos, msg) => { for (const t of trechos) if (!(texto ?? '').includes(t)) throw new Error(`${msg}: sem "${t}" em ${texto}`) }
+
+await deve('a 110 roda duas vezes sem erro; cadastra a Clara rápida (agente local clara-rapida-dg) e o modelo "Triagem do HISCON (Clara rápida)" na área bancária, uma vez', async () => {
+  await db.exec(sql110)
+  await db.exec(sql110)
+  const r = await linhas(db, `select t.id, t.active, g.slug, g.status, v.configuration ->> 'local_agent' la,
+      (select count(*)::int from analysis_template_requirements q where q.analysis_template_id = t.id and q.document_category = 'BENEFIT_STATEMENT') req
+    from analysis_templates t join agents g on g.id = t.primary_agent_id join agent_versions v on v.id = g.current_version_id
+    where t.name = 'Triagem do HISCON (Clara rápida)' and t.legal_area_id = $1`, [ids.banking])
+  igual(r.map((x) => [x.active, x.slug, x.status, x.la, x.req]), [[true, 'clara-rapida-dg', 'ACTIVE', 'clara-rapida-dg', 1]], 'um modelo, com o agente')
+  igual((await um(db, `select count(*)::int n from agents where slug = 'clara-rapida-dg'`)).n, 1, 'um agente')
+  t110.tpl = r[0].id
+  await db.query(`update process_task_settings set viability_auto = true, case_orchestration = true where id`)
+})
+
+await deve('formato: só vale a triagem versão 1 com extrato_valido e no máximo uma tese com bloco', async () => {
+  const f = async (t) => (await um(db, `select private.triage_from_result($1) r`, [JSON.stringify({ triagem: t })])).r
+  const ok = triagem110().triagem
+  igual((await f(ok)) !== null, true, 'a do conector')
+  for (const [nome, t] of [['versão 2', { ...ok, versao: 2 }], ['sem extrato_valido', { ...ok, extrato_valido: 'sim' }], ['duas teses', { ...ok, acoes: [ok.acoes[0], ok.acoes[0]] }],
+    ['tese sem bloco', { ...ok, acoes: [{ banco: 'X' }] }], ['acoes não é lista', { ...ok, acoes: {} }], ['não é objeto', 'B']])
+    igual(await f(t), null, nome)
+  igual((await um(db, `select private.triage_from_result('{}') r`)).r, null, 'sem triagem')
+})
+
+await deve('ligado, com tese: aprovada sem pessoa, caso aceito com a tese no texto, lista de documentos ao parceiro; auditoria diz a regra', async () => {
+  const c = t110.a = await caso110('99911000001', 'Fictícia Tese 110', triagem110())
+  const e = await estado106(c)
+  igual([e.status, e.v, e.auto, e.por, e.rs, e.ra, e.listas, e.decida, e.atribuida], ['ACCEPTED', 'VIABLE', true, null, 'APPROVED', true, 1, 0, 0], 'decidido sozinho')
+  contem110(e.acoes, ['basta uma tese', 'Tese achada: Bloco B · Banco Fictício · 2021 · contrato(s) 123, 456.', 'análise completa (Clara)', 'regras da Alice'], 'ações')
+  if (e.acoes.includes('500')) throw new Error(`o piso de R$ 500 ainda aparece: ${e.acoes}`)
+  const a = (await um(db, `select metadata m from audit_events where action = 'CASE_VIABILITY_DECIDED' and entity_id = $1`, [c.caso])).m
+  igual([a.viable, a.automatic, a.rule, a.thesis.startsWith('Bloco B')], [true, true, 'TRIAGE', true], 'auditoria')
+  igual(await pedidoAoOrquestrador110(c.resultado), null, 'a triagem de parceiro não chama o orquestrador')
+})
+
+await deve('ligado, sem tese ou extrato inválido: fica com o advogado (nada decidido, aviso "cabe ação?" ao aprovar); o dano material sozinho não decide mais', async () => {
+  const sem = await caso110('99911000002', 'Fictício Sem Tese 110', triagem110({ acoes: [], tem_encerrados_ou_excluidos: false }))
+  const inval = await caso110('99911000003', 'Fictícia Inválido 110', triagem110({ extrato_valido: false, motivo_invalido: 'ilegivel', acoes: [] }))
+  const dano = await caso110('99911000004', 'Fictício Dano 110', viab106(['B-1', 5000]), { template: 'completa' })
+  for (const c of [sem, inval, dano]) {
+    const e = await estado106(c)
+    igual([e.v, e.auto, e.rs, e.ra, e.listas], [null, false, 'PENDING', false, 0], 'nada decidido')
+  }
+  igual([await pulou106(sem.caso), await pulou106(inval.caso), await pulou106(dano.caso)], [['NOT_VIABLE'], ['INVALID'], []], 'motivo na auditoria')
+  const s = await sugestao110(sem.caso)
+  igual([s.available, s.valid, s.viable, s.actions_text ?? null, s.has_closed_contracts], [true, true, false, null, false], 'sugestão sem tese')
+  contem110(s.internal_note, ['nenhuma tese coube', '7 contrato(s)', 'pedir o completo'], 'nota')
+  const si = await sugestao110(inval.caso)
+  igual([si.valid, si.viable, si.invalid_reason], [false, false, 'ilegivel'], 'inválido')
+  igual([(await sugestao110(dano.caso)).available, (await sugestao110(dano.caso)).reason], [false, 'NO_DATA'], 'sem triagem')
+  await decidir(ids.barbara, sem.revisao, 'APPROVE')
+  igual((await estado106(sem)).decida, 1, '"Análise aprovada: cabe ação?" ao advogado')
+  t110.sem = sem
+})
+
+await deve('sugestão com tese: pronta para o advogado confirmar (texto da tese, alertas); parceiro não lê', async () => {
+  await db.query(`update process_task_settings set viability_auto = false where id`)
+  const c = t110.b = await caso110('99911000005', 'Fictícia Confere 110', triagem110())
+  igual((await estado106(c)).v, null, 'desligado: nada decidido')
+  const s = await sugestao110(c.caso)
+  igual([s.available, s.viable, s.automatic, s.thesis.startsWith('Bloco B · Banco Fictício'), s.alerts], [true, true, false, true, ['Alerta fictício']], 'sugestão')
+  await deveFalhar('parceiro', () => como(ids.almeidaAdm, (tx) => tx.query(`select public.get_case_viability_suggestion($1)`, [c.caso])), /Somente advogado ou ADMIN/)
+  const g = await como(ids.lucas, async (tx) => (await um(tx, `select public.get_automation_settings() r`)).r)
+  igual([g.waiting >= 1, 'viability_floor' in g], [true, false], 'Automações: triagens com tese esperando; sem piso')
+  igual((await como(ids.barbara, async (tx) => (await um(tx, `select public.save_automation_settings($1) r`, [JSON.stringify({ viability_auto: true })])).r)).decided >= 1, true, 'ligar decide as que esperam')
+  igual((await estado106(c)).v, 'VIABLE', 'decidida ao ligar')
+  igual((await estado106(t110.sem)).v, null, 'a sem tese continua com o advogado')
+})
+
+await deve('documentos do parceiro depois da triagem: o orquestrador recebe "análise completa" (clara-hiscon-dg), não a petição', async () => {
+  const req = (await um(db, `select id, checklist from partner_requests where legal_case_id = $1 and purpose = 'CASE_DOCUMENTS'`, [t110.a.caso]))
+  for (const d of req.checklist.documents) {
+    const doc = await docParceiro088(t110.a.caso, `${d.label} 110`)
+    await como(ids.almeidaAdm, (tx) => tx.query(`select public.attach_partner_request_item($1, $2, $3)`, [req.id, d.key, doc]))
+  }
+  await como(ids.almeidaAdm, (tx) => tx.query(`select public.partner_complete_client($1, $2)`, [req.id, JSON.stringify({ nationality: 'Brasileira', marital_status: 'SINGLE',
+    profession: 'Do lar', email: 'x110@exemplo.com', phone: '21988880110', address: { postal_code: '20000110', street: 'Rua', number: '1', neighborhood: 'B', city: 'C', state: 'RJ' } })]))
+  const r = (await como(ids.almeidaAdm, (tx) => um(tx, `select public.submit_partner_documents($1) r`, [req.id]))).r
+  igual(r.queued, 1, 'orquestrador chamado')
+  const t = (await um(db, `select i.request_text t from agent_run_inputs i where i.agent_run_id = $1`, [r.agent_run_id])).t
+  contem110(t, ['ANÁLISE APROVADA (DG Brasil)', 'triagem do HISCON, não a análise completa', 'ANÁLISE COMPLETA do HISCON (ANÁLISE: clara-hiscon-dg)',
+    'Tese achada: Bloco B', 'Documentos recebidos do parceiro:', 'Procuração'], 'pedido')
+  if (t.includes('Agora é a petição inicial')) throw new Error('pediu a petição antes da análise completa')
+  t110.req = req.id
+})
+
+await deve('análise completa aprovada (caso de parceiro, documentos enviados): o orquestrador segue para o kit e as iniciais, com os documentos; uma vez', async () => {
+  const c = await analise110(t110.a.caso, resultado039, 'completa')
+  igual((await estado106({ caso: t110.a.caso, revisao: c.revisao })).rs, 'PENDING', 'a completa vai para o advogado')
+  igual(await pulou106(t110.a.caso), [], 'já decidido: a automação nem olha')
+  await decidir(ids.lucas, c.revisao, 'APPROVE', 'PODE GERAR a 2ª rodada')
+  const t = await pedidoAoOrquestrador110(c.resultado)
+  contem110(t, ['Template 039', 'Decida os próximos agentes do kit', 'DOCUMENTOS DO PARCEIRO JÁ RECEBIDOS', 'NÃO gerar o kit do cliente (Lucas)',
+    'Documentos recebidos do parceiro:', 'PODE GERAR a 2ª rodada'], 'pedido')
+  const n = (await um(db, `select count(*)::int n from agent_runs where idempotency_key = md5('analise-aprovada:' || $1::text)::uuid`, [c.resultado])).n
+  igual(n, 1, 'um pedido')
+  igual((await um(db, `select private.analysis_sequence_enqueue($1) n`, [c.revisao])).n, 0, 'de novo: nada')
+})
+
+await deve('completa aprovada sem os documentos do parceiro: espera (sem orquestrador); caso do escritório: a triagem aprovada chama o orquestrador com "análise completa"', async () => {
+  const c = await analise110(t110.b.caso, resultado039, 'completa')
+  await decidir(ids.lucas, c.revisao, 'APPROVE')
+  igual(await pedidoAoOrquestrador110(c.resultado), null, 'sem documentos: não chama')
+  const esc = await caso110('99911000006', 'Fictícia Escritório 110', triagem110(), { parceiro: false })
+  igual((await estado106(esc)).rs, 'PENDING', 'escritório: sem automação')
+  await decidir(ids.lucas, esc.revisao, 'APPROVE')
+  contem110(await pedidoAoOrquestrador110(esc.resultado), ['triagem do HISCON, não a análise completa', 'clara-hiscon-dg', 'Não chame a Alice nem o Lucas'], 'escritório')
+})
+
+await deve('catálogo [110]: funções novas privadas e fechadas, search_path fixo; telas só para usuário logado', async () => {
+  const r = await linhas(db, `select n.nspname || '.' || p.proname f, coalesce(array_to_string(p.proconfig, ','), '') cfg,
+      has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('authenticated', p.oid, 'execute') usr,
+      has_function_privilege('dg_worker', p.oid, 'execute') w
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('private', 'public') and p.proname = any ($1) order by 1`,
+    [['review_is_triage', 'triage_from_result', 'triage_plan', 'partner_documents_note', 'analysis_approved_request', 'analysis_sequence_enqueue', 'auto_case_viability', 'submit_partner_documents']])
+  igual(r.length, 8, 'oito funções')
+  igual(r.filter((x) => !x.cfg.includes('search_path=') || x.anon || x.w).map((x) => x.f), [], 'fechadas')
+  igual(r.filter((x) => x.usr).map((x) => x.f), ['public.submit_partner_documents'], 'só a tela do parceiro')
+})
+
+// ═════════════════════════════ 111 · 2ª rodada ══════════════════════════
+
+secao('Proposta "Gerar a 2ª rodada" (NEXT_ROUND): o agente pergunta; aprovada, o mesmo agente gera só as ações aprovadas [111]')
+const sql111 = await readFile(new URL('migrations/20261217000111_proposta_segunda_rodada.sql', raiz), 'utf8')
+const r111 = {}
+const segunda111 = { summary: 'Gerar a 2ª rodada: 2 ações aguardando (C e Caixa)',
+  data: { actions: ['Bloco C · Banco Fictício · contratos 111, 222 · R$ 8.000,00', 'Bloco CAIXA · Caixa · contrato 333 · R$ 5.000,00'], note: 'Ambas abaixo do teto.' } }
+
+await deve('a 111 roda duas vezes sem erro; o computador propõe a 2ª rodada num trabalho de caso; formato errado é recusado', async () => {
+  await db.exec(sql111)
+  await db.exec(sql111)
+  await db.query(`update process_task_settings set ai_execution_enabled = true where id`).catch(() => {})
+  r111.run = await avulsa040('Gere as iniciais da 1ª rodada (teste 111)')
+  r111.l = lease()
+  igual((await reservar040(hA, r111.run, r111.l)).claimed, true, 'reservado')
+  for (const [nome, payload] of [['sem actions', { summary: 'Gerar a 2ª rodada sem lista', data: {} }],
+    ['actions vazia', { summary: 'Gerar a 2ª rodada vazia', data: { actions: [] } }]])
+    await deveFalhar(nome, () => ex(`select private.executor_create_proposal($1, $2, $3, 'NEXT_ROUND', $4, $5) r`,
+      [hA, r111.run, r111.l, JSON.stringify(payload), `k-111-${nome.replace(/\W/g, '')}`]), /data.actions/)
+  const p = await ex(`select private.executor_create_proposal($1, $2, $3, 'NEXT_ROUND', $4, 'k-111-segunda') r`, [hA, r111.run, r111.l, JSON.stringify(segunda111)])
+  igual(p.created, true, 'proposta criada')
+  r111.prop = p.proposal_id
+  const rv = await um(db, `select id, status from reviews where agent_proposal_id = $1`, [r111.prop])
+  igual(rv.status, 'PENDING', 'em Revisões')
+  r111.rv = rv.id
+  igual((await um(db, `select private.review_is_notice($1) n`, [r111.rv])).n, false, 'é Proposta, não Aviso')
+})
+
+await deve('aprovada: o aplicador pede um trabalho novo ao MESMO agente, em nome de quem aprovou, com "PODE GERAR" só para as ações e o pedido da 1ª rodada', async () => {
+  await decidir(ids.barbara, r111.rv, 'APPROVE')
+  await db.query(`select private.maintenance_tick()`)
+  const p = await um(db, `select status, applied_entity_type t, applied_entity_id id, application_error e from agent_proposals where id = $1`, [r111.prop])
+  igual([p.status, p.t, p.e], ['APPLIED', 'agent_runs', null], 'aplicada')
+  const n = await um(db, `select r.agent_id, r.legal_case_id, r.requested_by, r.status, i.request_text t, i.parameters ->> 'segunda_rodada' s
+    from agent_runs r join agent_run_inputs i on i.agent_run_id = r.id where r.id = $1`, [p.id])
+  igual([n.agent_id, n.legal_case_id, n.requested_by, n.status, n.s], [ids.agente, ids.casoA, ids.barbara, 'QUEUED', 'true'], 'trabalho novo')
+  for (const t of ['SEGUNDA RODADA (DG Brasil)', 'PODE GERAR as ações abaixo, e só elas', '- Bloco C · Banco Fictício · contratos 111, 222', '- Bloco CAIXA · Caixa',
+    'Ambas abaixo do teto.', 'não as refaça', 'Gere as iniciais da 1ª rodada (teste 111)'])
+    if (!n.t.includes(t)) throw new Error(`pedido sem "${t}": ${n.t}`)
+  await db.query(`select private.maintenance_tick()`)
+  igual((await um(db, `select count(*)::int n from agent_runs r join agent_run_inputs i on i.agent_run_id = r.id
+    where i.parameters ->> 'agent_proposal_id' = $1`, [r111.prop])).n, 1, 'um trabalho só')
+})
+
+await deve('rejeitada: nada é gerado', async () => {
+  const p = await ex(`select private.executor_create_proposal($1, $2, $3, 'NEXT_ROUND', $4, 'k-111-rejeitada') r`,
+    [hA, r111.run, r111.l, JSON.stringify({ ...segunda111, data: { actions: ['Bloco C · Outro Banco · contrato 444'] } })])
+  const rv = (await um(db, `select id from reviews where agent_proposal_id = $1`, [p.proposal_id])).id
+  await decidir(ids.barbara, rv, 'REJECT', 'Não agora.')
+  await db.query(`select private.maintenance_tick()`)
+  igual((await um(db, `select status, applied_entity_id from agent_proposals where id = $1`, [p.proposal_id])).status, 'REJECTED', 'rejeitada')
+  igual((await um(db, `select count(*)::int n from agent_run_inputs where parameters ->> 'agent_proposal_id' = $1`, [p.proposal_id])).n, 0, 'nenhum trabalho')
 })
 
 // ═════════════════════════════ fim ═══════════════════════════════════════

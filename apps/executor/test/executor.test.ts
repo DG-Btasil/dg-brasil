@@ -513,7 +513,7 @@ describe('ponte com os agentes da máquina', () => {
     const t = await chamar('trazer_da_pasta_do_cliente', { trabalho_id: j.id })
     expect(t.erro, t.texto).toBe(false)
     expect((await readdir(join(pasta, j.id, 'saida'))).filter((x) => x.startsWith('DANO'))).toEqual([])
-    expect(t.texto).toContain('- DANO_MATERIAL_JOSE_NB_1_2026-12-17.json: 2 ação(ões), 1 com R$ 500,00 ou mais')
+    expect(t.texto).toContain('- DANO_MATERIAL_JOSE_NB_1_2026-12-17.json: 2 ação(ões)')
     expect(t.texto).toContain('DANO_MATERIAL_JOSE_NB_2_2026-12-17.json (dano material fora do formato:')
     // O Mensageiro tenta pôr números por conta própria: o conector descarta e usa só o arquivo do script.
     const resultado = { summary: 'Viabilidade: sim.', recommendation: 'Seguir', findings: [], missing_information: [], recommendations: [],
@@ -527,6 +527,37 @@ describe('ponte com os agentes da máquina', () => {
       acoes: [{ acao: 'B-1', dano_material: 1200, abaixo_piso: false }, { acao: 'B-2', dano_material: 240, abaixo_piso: true }],
     }] } })
     expect(JSON.stringify(dg.analyses.at(-1))).not.toContain('inventado')
+  })
+
+  it('triagem da Clara rápida (17/12/2026): só o JSON, sem documento; vai inteiro junto da análise; fora do formato não vale', async () => {
+    await ponte({ agentes: { 'kit-cliente-teste': { pasta: ['7. KIT DO CLIENTE'], trazer: ['TRIAGEM_HISCON_*.json'] } } })
+    const j = await ate('copiar', 'ANALYSIS')
+    const cliente = join(kit, 'JOSE DA SILVA FICTICIO')
+    const triagem = (extra: Record<string, unknown> = {}, gerado = '2026-12-17') => JSON.stringify({
+      versao: 1, gerado_em: gerado, extrato_valido: true, motivo_invalido: null, titular: 'JOSE DA SILVA FICTICIO', numero_beneficio: '000.000.000-0',
+      data_mais_recente: '01/12/2026', bpc_loas: 'nao', contratos_lidos: 9, tem_encerrados_ou_excluidos: true,
+      acoes: [{ bloco: 'B', banco: 'Banco Fictício', ano: '2021', contratos: ['123456789'], observacao: '' }],
+      parcelas: [], maior_emprestimo_ativo: { contrato: '', valor_parcela: '' }, cartoes_ativos: [], alertas: [], ...extra })
+    await writeFile(join(cliente, 'TRIAGEM_HISCON_JOSE_2026-12-16.json'), triagem({ acoes: [] }, '2026-12-16'))
+    await writeFile(join(cliente, 'TRIAGEM_HISCON_JOSE_2026-12-17.json'), '\uFEFF' + triagem())
+    // Inválido sem o motivo: fora do formato.
+    await writeFile(join(cliente, 'TRIAGEM_HISCON_JOSE_ERRADA.json'), triagem({ extrato_valido: false }))
+    const t = await chamar('trazer_da_pasta_do_cliente', { trabalho_id: j.id })
+    expect(t.erro, t.texto).toBe(false)
+    expect(t.texto).toContain('Nenhum documento para entregar: a Clara rápida grava só a triagem.')
+    expect(t.texto).toContain('Cabe ação: Bloco B, Banco Fictício, 2021 (1 contrato(s)).')
+    expect(t.texto).toContain('TRIAGEM_HISCON_JOSE_ERRADA.json (triagem fora do formato:')
+    expect((await readdir(join(pasta, j.id, 'saida'))).filter((x) => x.startsWith('TRIAGEM'))).toEqual([])
+    const resultado = { summary: 'Cabe ação: Bloco B.', recommendation: 'Pedir os documentos.', findings: [], missing_information: [], recommendations: [],
+      proposed_actions: [], references_used: [], theses_considered: [] }
+    await writeFile(join(pasta, j.id, 'saida', 'analise.json'), JSON.stringify(resultado))
+    const r = await chamar('entregar_analise', { trabalho_id: j.id, arquivo: 'analise.json' })
+    expect(r.erro, r.texto).toBe(false)
+    expect(r.texto).toContain('Resultado entregue com a triagem da Clara rápida (Cabe ação: Bloco B')
+    expect(dg.analyses.at(-1)).toMatchObject({ summary: 'Cabe ação: Bloco B.', triagem: {
+      arquivo: 'TRIAGEM_HISCON_JOSE_2026-12-17.json', gerado_em: '2026-12-17', extrato_valido: true,
+      acoes: [{ bloco: 'B', banco: 'Banco Fictício', ano: '2021', contratos: ['123456789'] }],
+    } })
   })
 
   it('agentes clonados: pasta pelo NOME DO CLIENTE, cadastro completo, quem assina e a ficha de revisão', async () => {
@@ -575,7 +606,8 @@ describe('ponte com os agentes da máquina', () => {
       '## GERADO', '- MINUTA_REPLICA_SILVA_BANCO-FICTICIO.docx: réplica', '',
       '## COMPLETAR', '- Data da intimação (lacuna no item 1 da peça)', '',
       '## DECIDIR', '- Pedir ou não a perícia grafotécnica', '',
-      '## CONFERIR', '- nada', '', '## PRAZO', '- não se aplica', '', '## AVISOS', '- Um aviso que não vira pendência', '',
+      '## CONFERIR', '- nada', '', '## 2ª RODADA', '- Bloco C · Banco Fictício · contrato 111 · R$ 8.000,00', '- Bloco CAIXA · Caixa · contrato 222', '',
+      '## PRAZO', '- não se aplica', '', '## AVISOS', '- Um aviso que não vira pendência', '',
     ].join('\r\n'))
     const t = await chamar('trazer_da_pasta_do_cliente', { trabalho_id: j.id })
     expect(t.erro, t.texto).toBe(false)
@@ -585,6 +617,11 @@ describe('ponte com os agentes da máquina', () => {
     expect(t.texto).toContain('- COMPLETAR: Data da intimação (lacuna no item 1 da peça)')
     expect(t.texto).toContain('- DECIDIR: Pedir ou não a perícia grafotécnica')
     expect(t.texto).not.toContain('Um aviso que não vira pendência')
+    // 2ª rodada (111): uma proposta NEXT_ROUND com as ações, não avisos soltos.
+    expect(t.texto).toContain('A ficha traz a 2ª RODADA (2 ação(ões)')
+    expect(t.texto).toContain('tipo NEXT_ROUND')
+    expect(t.texto).toContain('- Bloco C · Banco Fictício · contrato 111 · R$ 8.000,00')
+    expect(t.texto).not.toContain('SEGUNDA_RODADA:')
   })
 
   it('Arquivista não copia de volta o que um agente já entregou (origem AGENT)', async () => {
@@ -607,7 +644,7 @@ describe('ponte com os agentes da máquina', () => {
     const A1 = 'PROCESSO_0001001-20.2026.8.19.0999.txt', A3 = 'PROCESSO_0002002-20.2026.8.19.0999.txt', A4 = 'PROCESSO_0003003-20.2026.8.19.0999.txt'
     /** Todos os padrões de "trazer" que os instaladores gravam no ponte.json (agentes do escritório e clones). */
     const PADROES = ['MINUTA_*.docx', 'MINUTA_*.pdf', 'Memoria_Calculo_*.xlsx', 'MEMORIA_CALCULO_*.xlsx', 'FICHA_REVISAO_*.md', 'FICHA_*.md',
-      'ROTEIRO_CONSIGNADO_*.html', 'ROTEIRO_CONSIGNADO_*.pdf', 'TETO_NORMATIVO_*.html', 'TETO_NORMATIVO_*.pdf', 'DANO_MATERIAL_*.json', 'Procuracao_*.pdf',
+      'ROTEIRO_CONSIGNADO_*.html', 'ROTEIRO_CONSIGNADO_*.pdf', 'TETO_NORMATIVO_*.html', 'TETO_NORMATIVO_*.pdf', 'DANO_MATERIAL_*.json', 'TRIAGEM_HISCON_*.json', 'Procuracao_*.pdf',
       'Declaracao_Hipossuficiencia_*.pdf', 'Contrato_Honorarios_*.pdf', 'Declaracao_Residencia_*.pdf', 'PARECER_*.docx', 'TABELA_*.docx', 'TABELA_*.xlsx']
     const processo = (cnj: string, extra: Record<string, unknown> = {}) => ({
       id: P1, legal_case_id: 'c1', cnj_number: cnj, status: 'IN_PROGRESS', court: 'TJRJ', court_unit: '1ª Vara Cível Fictícia', district: 'Cidade Fictícia', state: 'RJ',

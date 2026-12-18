@@ -8,7 +8,7 @@ import {
   type Antivirus, type ChecagemArquivo, type DocxParaPdf, type HtmlParaPdf, ErroPonte, LeituraPorteiro, caminhoPonte, caminhoRegistroPdf,
   checarArquivo, conferirCadastroExistente, dadosDoCadastro, dadosDoEscritorio, defender, dentro, edgeHtmlParaPdf, lerEscritorio, lerPonte,
   mesmoConteudoNaPasta, nomeDePasta, nomeDoClienteParaPasta, nomeLivreDaPasta, nomeNaPasta, processosDoCaso, resolverPasta,
-  textoDaOrigem, textoDoProcesso, trazer, wordDocxParaPdf,
+  maisRecente, resumoDaTriagem, textoDaOrigem, textoDoProcesso, trazer, wordDocxParaPdf,
 } from './ponte.js'
 import { createHash } from 'node:crypto'
 import { ErroApi } from './api.js'
@@ -378,16 +378,29 @@ export function registrarFerramentasPonte(servidor: McpServer, trabalhos: Trabal
     const r = await trazer(pastaReal, c.conf.trazer, p.inicioAgente, t.pastas.saida, htmlParaPdf, nomeLivre, c.conf.profundidade,
       { converter: docxParaPdf, registro: registroPdf(), trabalho: t.id })
     p.danoMaterial = r.danoMaterial
+    p.triagens = r.triagens
     const linhasDano = r.danoMaterial.length ? [
       '', 'Dano material por ação (lido do DANO_MATERIAL_*.json; NÃO é documento a entregar):',
-      ...r.danoMaterial.map((d) => `- ${d.arquivo}: ${d.acoes.length} ação(ões), ${d.acoes.filter((x) => x.dano_material >= 500).length} com R$ 500,00 ou mais`),
+      ...r.danoMaterial.map((d) => `- ${d.arquivo}: ${d.acoes.length} ação(ões)`),
       'O conector anexa esses números à análise quando você chamar entregar_analise. Não copie os valores para o analise.json.',
     ] : []
+    const avisos = r.pendencias.filter((x) => x.tipo !== 'SEGUNDA_RODADA')
+    const rodada = r.pendencias.filter((x) => x.tipo === 'SEGUNDA_RODADA').slice(0, 30)
+    const triagem = maisRecente(r.triagens)
+    const linhasTriagem = triagem ? [
+      '', `Triagem da Clara rápida (lida do ${triagem.arquivo}; NÃO é documento a entregar):`,
+      `- ${resumoDaTriagem(triagem)}`,
+      'Monte o analise.json com esse resultado e entregue com entregar_analise: o conector anexa a triagem inteira. Não copie os números de contrato para o analise.json.',
+    ] : []
+    if (!r.trazidos.length && triagem) {
+      return texto(['Nenhum documento para entregar: a Clara rápida grava só a triagem.', ...linhasTriagem,
+        ...(r.ignorados.length ? ['', 'Ignorados:', ...r.ignorados.map((i) => `- ${i}`)] : [])].join('\n'))
+    }
     if (!r.trazidos.length) {
       return erro(['O agente não gerou nenhum arquivo novo com os nomes esperados na pasta do cliente.',
         ...(r.ignorados.length ? ['Ignorados:', ...r.ignorados.map((i) => `- ${i}`)] : []),
         'Se ele explicou o motivo (ex.: sem viabilidade, extrato ilegível), entregue isso: análise com entregar_analise, ou propor (OTHER). ' +
-        'Se não houve nada: informar_falha AGENT_ERROR com o que o agente respondeu.', ...linhasDano].join('\n'))
+        'Se não houve nada: informar_falha AGENT_ERROR com o que o agente respondeu.', ...linhasDano, ...linhasTriagem].join('\n'))
     }
     return texto([
       `Trazido(s) para ${t.pastas.saida}:`,
@@ -401,9 +414,15 @@ export function registrarFerramentasPonte(servidor: McpServer, trabalhos: Trabal
       ] : []),
       '', 'Entregue cada um com entregar_minuta (arquivo, título claro, categoria).',
       ...linhasDano,
-      ...(r.pendencias.length ? [
-        '', `A ficha de revisão do agente traz ${r.pendencias.length} item(ns) para o advogado. Registre CADA um com propor (OTHER), sem juntar e sem mudar o sentido:`,
-        ...r.pendencias.map((x) => `- ${x.tipo}: ${x.texto}`),
+      ...linhasTriagem,
+      ...(avisos.length ? [
+        '', `A ficha de revisão do agente traz ${avisos.length} item(ns) para o advogado. Registre CADA um com propor (OTHER), sem juntar e sem mudar o sentido:`,
+        ...avisos.map((x) => `- ${x.tipo}: ${x.texto}`),
+      ] : []),
+      ...(rodada.length ? [
+        '', `A ficha traz a 2ª RODADA (${rodada.length} ação(ões) esperando a ordem do advogado). Registre UMA proposta com propor, tipo NEXT_ROUND,`,
+        'resumo "Gerar a 2ª rodada: <n> ação(ões)" e dados {actions: [uma linha por ação, exatamente como abaixo]}. Não registre essas ações como OTHER:',
+        ...rodada.map((x) => `- ${x.texto}`),
       ] : []),
     ].join('\n'))
   }))

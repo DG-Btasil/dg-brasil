@@ -80,6 +80,18 @@ export interface AnalysisResult {
   thesesConsidered?: { thesisId: ID; title?: string; applicable: boolean; rationale: string }[];
   /** Dano material por ação, do script da Clara (106): no caso de parceiro decide o "cabe ação?". */
   materialDamage?: { nb?: string; dataBase: string; actions: { action: string; bank: string; amount: number }[] }[];
+  /** Triagem do HISCON da Clara rápida (110): no caso de parceiro decide o "cabe ação?". */
+  triage?: {
+    validStatement: boolean;
+    invalidReason?: string;
+    thesis?: { block: string; bank: string; year: string; contracts: string[]; note: string };
+    contractsRead: number;
+    hasClosedContracts: boolean;
+    bpcLoas: string;
+    activeCards: { kind: string; number: string; reserved: string }[];
+    largestActiveLoan?: { contract: string; installment: string };
+    alerts: string[];
+  };
 }
 
 export interface LegalAnalysis extends OfficeScoped, Timestamps {

@@ -17,7 +17,6 @@ import { getAutomationSettingsAction, saveAutomationSettingsAction } from "@/ser
 import type { AutomationSettingsDTO } from "@/server/domain/viability/dto";
 import { useToast } from "@/store/ui-store";
 
-const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /** DG Brasil → Automações (107): o que o sistema decide sozinho, com interruptor. */
 export function AutomationsSection() {
@@ -62,11 +61,11 @@ function ViabilityAutomation({ s, onChanged }: { s: AutomationSettingsDTO; onCha
     setOpen(false);
     toast(
       on
-        ? { tone: "warning", title: "“Cabe ação?” automático desligado", description: "O advogado confirma cada caso, com a conta pronta." }
+        ? { tone: "warning", title: "“Cabe ação?” automático desligado", description: "O advogado confirma cada caso, com a triagem pronta." }
         : {
             tone: "success",
             title: "“Cabe ação?” automático ligado",
-            description: r.data.decided ? `${formatNumber(r.data.decided)} caso(s) que esperavam foram decididos agora.` : "As próximas análises com o dano material serão decididas sozinhas.",
+            description: r.data.decided ? `${formatNumber(r.data.decided)} caso(s) que esperavam foram decididos agora.` : "As próximas triagens com tese serão decididas sozinhas.",
           },
     );
     onChanged();
@@ -75,20 +74,20 @@ function ViabilityAutomation({ s, onChanged }: { s: AutomationSettingsDTO; onCha
   return (
     <Panel>
       <PanelHeader
-        title="“Cabe ação?” pelo dano material"
-        description={`Caso de parceiro, depois da análise do HISCON: a ação com ${brl(s.viabilityFloor)} ou mais de dano material segue; nenhuma, o caso é recusado com “Não tem viabilidade.”. A conta é do script da Clara (últimos 5 anos, simples até 29/03/2021 e dobro depois), não da IA.`}
+        title="“Cabe ação?” pela triagem da Clara rápida"
+        description="Caso de parceiro, depois da triagem do HISCON: basta uma tese para caber ação (a Clara rápida para na primeira, na ordem D, Caixa, E, A, B, C, G/H, F). Cabendo, o parceiro recebe a lista de documentos; com eles, vem a análise completa."
         actions={<Badge tone={on ? "success" : "neutral"}>{on ? "Ligado" : "Desligado"}</Badge>}
       />
       <PanelBody className="space-y-3">
         <p className="text-[13px] text-muted">
           {on
-            ? "Ligado: a análise que chega com o dano material decide o caso sozinha (aceita, com a lista de documentos ao parceiro, ou recusa). Sem o número, fica com o advogado."
-            : "Desligado: a análise fica em Revisões e, no caso, o advogado vê a conta pronta de cada ação e só confirma. Use assim até conferir que os valores estão certos."}
+            ? "Ligado: a triagem que acha uma tese aceita o caso sozinha, com a lista de documentos ao parceiro. Sem tese ou com extrato inválido, fica com o advogado: o automático nunca recusa."
+            : "Desligado: a triagem fica em Revisões e, no caso, o advogado vê a tese achada e só confirma. Use assim até conferir que a triagem acerta."}
         </p>
         <DefinitionGrid
           columns={3}
           items={[
-            { label: "Esperando decisão (com o número)", value: formatNumber(s.waiting) },
+            { label: "Triagens com tese esperando", value: formatNumber(s.waiting) },
             {
               label: "Últimos 30 dias",
               value: `${formatNumber(s.viability.autoViable + s.viability.autoNotViable)} automáticas (${formatNumber(s.viability.autoViable)} cabem, ${formatNumber(s.viability.autoNotViable)} não) · ${formatNumber(s.viability.manual)} pelo advogado`,
@@ -111,8 +110,8 @@ function ViabilityAutomation({ s, onChanged }: { s: AutomationSettingsDTO; onCha
         title={on ? "Desligar o “cabe ação?” automático?" : "Ligar o “cabe ação?” automático?"}
         description={
           on
-            ? "As próximas análises ficam em Revisões, e o advogado confirma cada caso com a conta pronta."
-            : `Os casos de parceiro passam a ser aceitos ou recusados sozinhos pelo dano material.${s.waiting ? ` Os ${formatNumber(s.waiting)} que já esperam com o número são decididos agora.` : ""}`
+            ? "As próximas triagens ficam em Revisões, e o advogado confirma cada caso com a tese pronta."
+            : `Os casos de parceiro com tese na triagem passam a ser aceitos sozinhos; sem tese, continuam com o advogado.${s.waiting ? ` As ${formatNumber(s.waiting)} triagens com tese que já esperam são decididas agora.` : ""}`
         }
         footer={
           <>

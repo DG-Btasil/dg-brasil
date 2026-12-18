@@ -8,7 +8,7 @@ import {
 } from './arquivos.js'
 import type { Log } from './log.js'
 import { registrarFerramentasPonte, type OpcoesPonte } from './ferramentas-ponte.js'
-import { ErroPonte, type DanoMaterial } from './ponte.js'
+import { ErroPonte, maisRecente, resumoDaTriagem, type DanoMaterial } from './ponte.js'
 import { ROTEIRO_VIGIA, ROTEIRO_VIGIA_AVULSA } from './prompt.js'
 import { ErroTrabalho, type Trabalho, type Trabalhos } from './trabalhos.js'
 
@@ -326,10 +326,20 @@ export function registrarFerramentas(servidor: McpServer, o: OpcoesFerramentas) 
         viabilidade: { versao: 1, beneficios: dano.map(({ arquivo, nb, data_base, calculado_em, piso, acoes }) => ({ arquivo, nb, data_base, calculado_em, piso, acoes })) },
       }
     }
+    // Triagem da Clara rápida (17/12/2026): o JSON que ela gravou, inteiro; vale o mais recente.
+    const triagem = maisRecente(t.ponte?.triagens)
+    if (triagem && resultado && typeof resultado === 'object') {
+      const { arquivo, ...dados } = triagem
+      resultado = { ...(resultado as Record<string, unknown>), triagem: { ...dados, arquivo } }
+    }
     const r = await api.entregarAnalise(t.id, t.reserva, resultado)
     if (r.created) t.entregas++
+    if (r.created && triagem) {
+      return texto(`Resultado entregue com a triagem da Clara rápida (${resumoDaTriagem(triagem)}). Com a tese achada e o "cabe ação?" automático ligado, ` +
+        'o DG Brasil decide sozinho e pede os documentos; sem tese ou com a automação desligada, fica em Revisões aguardando um advogado.')
+    }
     const comDano = dano.length
-      ? `Resultado entregue com o dano material por ação (${dano.reduce((n, d) => n + d.acoes.length, 0)} ação(ões)). No caso de parceiro, o DG Brasil decide sozinho se cabe ação (R$ 500,00 ou mais por ação); se não puder decidir, fica em Revisões aguardando um advogado.`
+      ? `Resultado entregue com o dano material por ação (${dano.reduce((n, d) => n + d.acoes.length, 0)} ação(ões)), só para consulta. Está em DG Brasil → Revisões, aguardando um advogado.`
       : 'Resultado entregue. Está em DG Brasil → Revisões, aguardando um advogado. Ainda NÃO está aprovado.'
     return texto(r.created
       ? comDano
@@ -397,11 +407,12 @@ export function registrarFerramentas(servidor: McpServer, o: OpcoesFerramentas) 
       'legal_process_id?, description?}; REQUEST_DOCUMENT {category, label, required?, message_to_partner?, due_at?};',
       'UPDATE_CASE {title?, summary?, status?: WAITING_DOCUMENTS|READY_FOR_ANALYSIS|ANALYZING|WAITING_REVIEW};',
       'CREATE_PROCESS {cnj_number? (20 dígitos), court?, client_side?: ACTIVE|PASSIVE|THIRD_PARTY, ...};',
+      'NEXT_ROUND {actions: [uma linha por ação: bloco, banco, contratos, valor], note?} para perguntar se pode gerar a 2ª rodada (aprovada, o mesmo agente gera só essas ações);',
       'OTHER {description} para providência sem efeito automático. Minuta NÃO é proposta: use entregar_minuta.',
     ].join(' '),
     inputSchema: {
       trabalho_id: idTrabalho,
-      tipo: z.enum(['CREATE_DEADLINE', 'REQUEST_DOCUMENT', 'UPDATE_CASE', 'CREATE_PROCESS', 'OTHER']),
+      tipo: z.enum(['CREATE_DEADLINE', 'REQUEST_DOCUMENT', 'UPDATE_CASE', 'CREATE_PROCESS', 'NEXT_ROUND', 'OTHER']),
       resumo: z.string().trim().min(10).max(300).describe('Uma linha: o que pede e por quê.'),
       dados: z.record(z.string(), z.unknown()),
       prioridade: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']).optional(),

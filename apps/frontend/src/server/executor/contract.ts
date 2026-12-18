@@ -52,6 +52,39 @@ export const viabilitySchema = z.object({
   }).strict()).min(1).max(10),
 }).strict();
 
+/**
+ * Triagem do HISCON da Clara rápida (migration 110): o TRIAGEM_HISCON_*.json que
+ * o conector (1.8.0) anexa inteiro. Diz só se cabe ação (a primeira tese); o
+ * banco decide o "cabe ação?" com ela.
+ */
+const curto = (max: number) => z.string().trim().max(max);
+export const triageSchema = z.object({
+  versao: z.literal(1),
+  gerado_em: dataIso,
+  extrato_valido: z.boolean(),
+  motivo_invalido: z.enum(["nao_e_hiscon", "ilegivel", "incompleto", "titular_divergente"]).nullable(),
+  titular: curto(200),
+  numero_beneficio: curto(30),
+  data_mais_recente: curto(20),
+  bpc_loas: z.enum(["sim", "nao", "nao_sei"]),
+  contratos_lidos: z.number().int().min(0).max(1000),
+  tem_encerrados_ou_excluidos: z.boolean(),
+  acoes: z.array(z.object({
+    bloco: z.enum(["D", "Caixa", "E", "A", "B", "C", "G", "H", "F"]),
+    banco: texto(200),
+    ano: curto(10),
+    contratos: z.array(texto(60)).max(50),
+    observacao: curto(200),
+  }).strict()).max(1),
+  parcelas: z.array(z.object({ contrato: curto(60), valor_parcela: curto(30) }).strict()).max(50),
+  maior_emprestimo_ativo: z.object({ contrato: curto(60), valor_parcela: curto(30) }).strict(),
+  cartoes_ativos: z.array(z.object({ tipo: z.enum(["RMC", "RCC"]), numero: curto(60), valor_reservado: curto(30) }).strict()).max(50),
+  alertas: z.array(texto(500)).max(20),
+  arquivo: texto(200),
+}).strict()
+  .refine((t) => t.extrato_valido === (t.motivo_invalido === null), "motivo_invalido: null só com extrato válido.")
+  .refine((t) => t.extrato_valido || t.acoes.length === 0, "Extrato inválido não tem tese.");
+
 export const analysisResultSchema = z.object({
   summary: texto(4000),
   recommendation: texto(4000),
@@ -78,6 +111,7 @@ export const analysisResultSchema = z.object({
     rationale: texto(2000),
   }).strict()).max(50),
   viabilidade: viabilitySchema.optional(),
+  triagem: triageSchema.optional(),
 }).strict();
 export type AnalysisResult = z.infer<typeof analysisResultSchema>;
 
@@ -142,6 +176,11 @@ export const PROPOSAL_DATA = {
     client_side: z.enum(["ACTIVE", "PASSIVE", "THIRD_PARTY"]).optional(),
     adverse_party_summary: z.string().max(2000).optional(),
     case_value: z.number().nonnegative().optional(),
+  }).strict(),
+  /** 2ª rodada (111): aprovada, o mesmo agente gera só estas ações ("PODE GERAR"). */
+  NEXT_ROUND: z.object({
+    actions: z.array(z.string().trim().min(3).max(300)).min(1).max(30),
+    note: z.string().trim().max(2000).optional(),
   }).strict(),
   OTHER: z.object({ description: z.string().min(10).max(4000) }).strict(),
 } as const;
