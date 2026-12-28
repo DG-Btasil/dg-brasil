@@ -10,13 +10,14 @@ import { commandOrigin } from "@/lib/hosts";
  *    com o escritório de origem (060); as anteriores gravariam na pasta errada.
  *  - RECOMMENDED: abaixo dela a tela avisa que há atualização. Só suba quando a
  *    versão nova trouxer algo que faça falta (1.6.0: "Baixar processo"; 1.8.0: a
- *    triagem da Clara rápida que decide o "cabe ação?", 110); ajuste
+ *    triagem da Clara rápida que decide o "cabe ação?", 110; 1.9.0: a ficha de revisão vira
+ *    um aviso só, 113); ajuste
  *    de texto não vale incomodar ninguém.
  *  - LATEST: a que o instalador baixa hoje. Um teste confere com o conector publicado.
  */
 export const MIN_EXECUTOR_VERSION = "1.3.4";
-export const RECOMMENDED_EXECUTOR_VERSION = "1.8.0";
-export const LATEST_EXECUTOR_VERSION = "1.8.0";
+export const RECOMMENDED_EXECUTOR_VERSION = "1.9.0";
+export const LATEST_EXECUTOR_VERSION = "1.9.0";
 
 /** "dg-executor/1.3.4" → [1, 3, 4]; qualquer outro formato → null. */
 export function parseExecutorVersion(header: string | null | undefined): [number, number, number] | null {

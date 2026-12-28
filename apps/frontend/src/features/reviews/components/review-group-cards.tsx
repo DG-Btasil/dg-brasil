@@ -89,7 +89,7 @@ function RedoBar({ group, items, onChanged }: { group: ReviewGroupDTO; items: Re
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-2.5">
       <p className="text-[12.5px] text-muted">
-        Algo errado no trabalho {group.agentName ? `de ${group.agentName}` : "do agente"}? O pedido para refazer vale para o trabalho inteiro.
+        Se não gostou do resultado, peça para {group.agentName ?? "o agente"} refazer. O trabalho é refeito inteiro, não só um item.
       </p>
       <Button size="sm" variant="secondary" icon={<RefreshCcw className="size-3.5" aria-hidden />} loading={loading} onClick={() => void start()}>
         Pedir para refazer

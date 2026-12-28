@@ -1058,6 +1058,40 @@ export function pendenciasDaFicha(texto: string): PendenciaDaFicha[] {
   return itens.slice(0, 40)
 }
 
+const SECOES_DO_AVISO = [
+  { tipo: 'COMPLETAR', titulo: 'COMPLETAR (o que falta)', conta: 'para completar' },
+  { tipo: 'DECIDIR', titulo: 'DECIDIR (é do advogado)', conta: 'para decidir' },
+  { tipo: 'CONFERIR', titulo: 'CONFERIR', conta: 'para conferir' },
+] as const
+/** Limite do `description` de uma proposta OTHER no DG Brasil. */
+const LIMITE_DO_AVISO = 4000
+
+const cortar = (texto: string, max: number) => (texto.length <= max ? texto : `${texto.slice(0, max - 1).trimEnd()}…`)
+
+/**
+ * Os pontos da ficha (COMPLETAR, DECIDIR e CONFERIR) num aviso só, em vez de um
+ * por item (decisão de 21/12/2026: a Clara gerava 12 avisos por análise, em
+ * média). O texto sai sempre igual para a mesma ficha, então registrar de novo
+ * não duplica. Sem pontos: null. A 2ª RODADA fica de fora (é NEXT_ROUND).
+ */
+export function avisoDaFicha(itens: PendenciaDaFicha[]): { pontos: number; resumo: string; descricao: string } | null {
+  const pontos = itens.filter((x) => x.tipo !== 'SEGUNDA_RODADA')
+  if (!pontos.length) return null
+  const contagem = SECOES_DO_AVISO
+    .map((s) => ({ ...s, itens: pontos.filter((x) => x.tipo === s.tipo) }))
+    .filter((s) => s.itens.length)
+  const resumo = `Pontos da ficha de revisão: ${pontos.length} (${contagem.map((s) => `${s.itens.length} ${s.conta}`).join(', ')})`
+  const montar = (max: number) => contagem
+    .map((s) => [`${s.titulo}:`, ...s.itens.map((x) => `- ${cortar(x.texto, max)}`)].join('\n'))
+    .join('\n\n')
+  for (const max of [1500, 800, 500, 300, 200, 120]) {
+    const descricao = montar(max)
+    if (descricao.length <= LIMITE_DO_AVISO) return { pontos: pontos.length, resumo, descricao }
+  }
+  const fim = '\n… (texto cortado: o resto está na ficha de revisão em PDF entregue neste trabalho)'
+  return { pontos: pontos.length, resumo, descricao: montar(120).slice(0, LIMITE_DO_AVISO - fim.length) + fim }
+}
+
 export interface Trazido {
   origem: string
   arquivo: string

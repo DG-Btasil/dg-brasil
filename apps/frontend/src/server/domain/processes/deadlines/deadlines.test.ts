@@ -38,6 +38,7 @@ const PROC = "00000000-0000-4000-8000-0000000000d1";
 const USER = "00000000-0000-4000-8000-0000000000b1";
 const KEY = "00000000-0000-4000-8000-0000000000e1";
 
+const OTHER_LAWYER = "33333333-3333-4333-8333-333333333333";
 const row = (over: Partial<DeadlineAgendaRow> = {}): DeadlineAgendaRow => ({
   id: "d1",
   legal_case_id: CASE,
@@ -228,6 +229,14 @@ describe("mapeamento de prazo", () => {
     expect(deadlineUpdatePatch({ type: "HEARING", hearingMode: "VIDEO", hearingLink: undefined })).toEqual({ deadline_type: "HEARING", hearing_mode: "VIDEO", hearing_link: null });
   });
 
+  it("responsável efetivo (113): sem responsável no prazo, vale o advogado do caso; o do prazo vem antes", () => {
+    const sem = deadlineFromAgendaRow(row({ responsible_user_id: null, effective_responsible_id: OTHER_LAWYER }));
+    expect([sem.responsibleUserId, sem.effectiveResponsibleId]).toEqual([undefined, OTHER_LAWYER]);
+    const com = deadlineFromAgendaRow(row({ responsible_user_id: USER, effective_responsible_id: USER }));
+    expect([com.responsibleUserId, com.effectiveResponsibleId]).toEqual([USER, USER]);
+    expect(deadlineFromAgendaRow(row({ responsible_user_id: USER, effective_responsible_id: undefined })).effectiveResponsibleId).toBe(USER);
+  });
+
   it("PATCH: só chaves presentes; a data só entra quando veio", () => {
     expect(deadlineUpdatePatch({ title: "Novo", dueDate: "2026-11-01", responsibleUserId: null })).toEqual({
       title: "Novo",
@@ -283,7 +292,7 @@ describe("repositório — agenda", () => {
       ["eq", "effective_status", "OVERDUE"],
       ["eq", "status", "OPEN"],
       ["eq", "legal_case_id", CASE],
-      ["eq", "responsible_user_id", USER],
+      ["eq", "effective_responsible_id", USER],
       ["eq", "deadline_type", "HEARING"],
       ["gte", "due_date_local", "2026-11-01"],
       ["lte", "due_date_local", "2026-11-30"],
@@ -374,7 +383,7 @@ describe("service — situação do prazo passa pelo banco", () => {
     const page = await service.listDeadlines(ctxFor("ASSISTANT", db), listDeadlinesSchema.parse({ status: "COMPLETED", responsibleUserId: "me", sortDirection: "desc" }));
     expect(page.items.map((d) => d.id)).toEqual(["d1", "d2"]);
     expect(page.total).toBe(2);
-    expect(calls.filters).toContainEqual(["eq", "responsible_user_id", USER]);
+    expect(calls.filters).toContainEqual(["eq", "effective_responsible_id", USER]);
     expect(calls.filters).toContainEqual(["eq", "status", "COMPLETED"]);
     expect(calls.order[0]).toEqual(["due_at", false]);
     expect(await rejected(service.listDeadlines(ctxFor("PARTNER_ADMIN", stubDb().db), listDeadlinesSchema.parse({})))).toBe("FORBIDDEN");
@@ -432,7 +441,7 @@ describe("planilha de prazos", () => {
     expect(calls.filters).toEqual([
       ["eq", "scope_deleted", false],
       ["eq", "status", "OPEN"],
-      ["eq", "responsible_user_id", USER],
+      ["eq", "effective_responsible_id", USER],
       ["eq", "deadline_type", "REPLY"],
       ["gte", "due_date_local", "2026-10-01"],
       ["lte", "due_date_local", "2026-10-31"],

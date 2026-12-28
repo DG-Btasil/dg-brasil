@@ -294,7 +294,7 @@ function AttentionPanel({ overdue, upcoming }: { overdue: ActionResult<Page<Dead
   const late = overdue.ok ? overdue.data.items : [];
   const soon = upcoming.ok ? upcoming.data.items : [];
   const users = useDirectoryUserMap();
-  const nameOf = (d: DeadlineDTO) => (d.responsibleUserId ? users.get(d.responsibleUserId)?.name : undefined);
+  const nameOf = (d: DeadlineDTO) => (d.effectiveResponsibleId ? users.get(d.effectiveResponsibleId)?.name : undefined);
   const hidden = (overdue.ok ? overdue.data.total - late.length : 0) + (upcoming.ok ? upcoming.data.total - soon.length : 0);
   return (
     <section aria-labelledby="home-attention-title" data-tour="home-attention" className="flex h-full flex-col rounded-lg border border-line bg-surface shadow-hairline">

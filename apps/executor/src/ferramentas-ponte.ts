@@ -8,7 +8,7 @@ import {
   type Antivirus, type ChecagemArquivo, type DocxParaPdf, type HtmlParaPdf, ErroPonte, LeituraPorteiro, caminhoPonte, caminhoRegistroPdf,
   checarArquivo, conferirCadastroExistente, dadosDoCadastro, dadosDoEscritorio, defender, dentro, edgeHtmlParaPdf, lerEscritorio, lerPonte,
   mesmoConteudoNaPasta, nomeDePasta, nomeDoClienteParaPasta, nomeLivreDaPasta, nomeNaPasta, processosDoCaso, resolverPasta,
-  maisRecente, resumoDaTriagem, textoDaOrigem, textoDoProcesso, trazer, wordDocxParaPdf,
+  avisoDaFicha, maisRecente, resumoDaTriagem, textoDaOrigem, textoDoProcesso, trazer, wordDocxParaPdf,
 } from './ponte.js'
 import { createHash } from 'node:crypto'
 import { ErroApi } from './api.js'
@@ -384,7 +384,7 @@ export function registrarFerramentasPonte(servidor: McpServer, trabalhos: Trabal
       ...r.danoMaterial.map((d) => `- ${d.arquivo}: ${d.acoes.length} ação(ões)`),
       'O conector anexa esses números à análise quando você chamar entregar_analise. Não copie os valores para o analise.json.',
     ] : []
-    const avisos = r.pendencias.filter((x) => x.tipo !== 'SEGUNDA_RODADA')
+    const aviso = avisoDaFicha(r.pendencias)
     const rodada = r.pendencias.filter((x) => x.tipo === 'SEGUNDA_RODADA').slice(0, 30)
     const triagem = maisRecente(r.triagens)
     const linhasTriagem = triagem ? [
@@ -415,9 +415,11 @@ export function registrarFerramentasPonte(servidor: McpServer, trabalhos: Trabal
       '', 'Entregue cada um com entregar_minuta (arquivo, título claro, categoria).',
       ...linhasDano,
       ...linhasTriagem,
-      ...(avisos.length ? [
-        '', `A ficha de revisão do agente traz ${avisos.length} item(ns) para o advogado. Registre CADA um com propor (OTHER), sem juntar e sem mudar o sentido:`,
-        ...avisos.map((x) => `- ${x.tipo}: ${x.texto}`),
+      ...(aviso ? [
+        '', `A ficha de revisão do agente traz ${aviso.pontos} ponto(s) para o advogado. Registre UMA proposta só com propor, tipo OTHER,`,
+        `resumo exatamente "${aviso.resumo}" e dados {description: o texto entre INÍCIO e FIM, exatamente como está, sem essas duas linhas}.`,
+        'Não registre um ponto por proposta: o advogado lê tudo num aviso só.',
+        '--- INÍCIO ---', aviso.descricao, '--- FIM ---',
       ] : []),
       ...(rodada.length ? [
         '', `A ficha traz a 2ª RODADA (${rodada.length} ação(ões) esperando a ordem do advogado). Registre UMA proposta com propor, tipo NEXT_ROUND,`,

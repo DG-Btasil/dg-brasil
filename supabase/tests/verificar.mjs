@@ -7538,7 +7538,11 @@ await deve('catálogo [062]: funções com search_path fixo; anon e service_role
 secao('Prazos: cumprir, cancelar e reabrir com motivo; conferência do prazo do agente; agenda; lembretes em dias úteis; aplicador mais firme [063]')
 const t063 = {}
 // As verificações da 059 rodaram aquela migration de novo (ela redefine private.notify_deadlines): a 063 vem depois, como no banco de verdade.
-const rodar063 = async () => db.exec(await readFile(new URL('migrations/20261113000063_prazos_agenda_lembretes.sql', raiz), 'utf8'))
+// A 113 acrescenta uma coluna à agenda; a 063 a recria sem ela (o Postgres não tira coluna de view), então sai antes.
+const rodar063 = async () => {
+  await db.exec('drop view if exists public.deadline_agenda')
+  await db.exec(await readFile(new URL('migrations/20261113000063_prazos_agenda_lembretes.sql', raiz), 'utf8'))
+}
 const cnj063 = (n) => cnj(6300 + n, '2026', '8', '19', '0998')
 const prazo063 = (id) => um(db, `select status, status_reason, status_changed_by, completed_at, checked_at, checked_by, deadline_type, source, legal_process_id,
     to_char(due_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD HH24:MI:SS') venc from deadlines where id = $1`, [id])
@@ -12841,6 +12845,169 @@ await deve('rejeitada: nada é gerado', async () => {
   await db.query(`select private.maintenance_tick()`)
   igual((await um(db, `select status, applied_entity_id from agent_proposals where id = $1`, [p.proposal_id])).status, 'REJECTED', 'rejeitada')
   igual((await um(db, `select count(*)::int n from agent_run_inputs where parameters ->> 'agent_proposal_id' = $1`, [p.proposal_id])).n, 0, 'nenhum trabalho')
+})
+
+// ═════════════════════════════ 112 ═══════════════════════════════════════
+
+secao('Advogado padrão do parceiro vira o responsável do caso sem advogado [112]')
+const t112 = {}
+const advogado112 = async (caso) => (await um(db, `select assigned_lawyer_id v from legal_cases where id = $1`, [caso])).v
+const casoParceiro112 = (titulo, status = 'SUBMITTED') => como(ids.almeidaUsr, (tx) => um(tx,
+  `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id)
+   values ($1, $2, $3, $4, $5, $5, $5) returning id`, [t097.cliA, ids.banking, titulo, status, ids.almeida])).then((r) => r.id)
+await deve('cenário: a 112 roda de novo sem quebrar (por cima da 097 que a seção dela reaplicou); Almeida sem advogado padrão', async () => {
+  await db.query(`update partner_office_settings set default_lawyer_id = null where organization_id in ($1, $2)`, [ids.almeida, ids.ferreira])
+  const sql112 = await readFile(new URL('migrations/20261220000112_responsavel_padrao_do_parceiro.sql', raiz), 'utf8')
+  await db.exec(sql112)
+  await db.exec(sql112)
+  igual((await um(db, `select count(*)::int n from pg_trigger where tgname = 'legal_cases_default_lawyer' and not tgisinternal`)).n, 1, 'um gatilho')
+})
+await deve('sem advogado padrão: o caso enviado pelo parceiro fica sem responsável, como antes', async () => {
+  t112.semPadrao = await casoParceiro112('Caso 112 antes do padrão')
+  t112.fechado = await casoParceiro112('Caso 112 rascunho antigo', 'DRAFT')
+  igual([await advogado112(t112.semPadrao), await advogado112(t112.fechado)], [null, null], 'sem responsável')
+})
+await deve('ADMIN escolhe o advogado padrão: os casos abertos sem responsável passam a ele, com UM aviso (não um por caso); rascunho não', async () => {
+  const abertos = (await linhas(db, `select id from legal_cases where coalesce(partner_organization_id, origin_organization_id) = $1
+    and assigned_lawyer_id is null and deleted_at is null and status not in ('DRAFT', 'REJECTED', 'CLOSED', 'ARCHIVED')`, [ids.almeida])).map((r) => r.id)
+  igual(abertos.includes(t112.semPadrao), true, 'o caso da seção está entre os abertos')
+  await salvar097(ids.barbara, ids.almeida, ids.lucas)
+  for (const c of abertos) igual(await advogado112(c), ids.lucas, 'cada aberto, com o Lucas')
+  igual(await advogado112(t112.fechado), null, 'rascunho continua sem')
+  const avisos = await linhas(db, `select title, message from notifications where user_id = $1 and event_key like $2`, [ids.lucas, 'partner-default-lawyer:' + ids.almeida + ':' + ids.lucas + ':%'])
+  igual(avisos.length, 1, 'um aviso só')
+  if (!avisos[0].title.startsWith(String(abertos.length))) throw new Error('o aviso não diz quantos: ' + avisos[0].title)
+  igual((await um(db, `select count(*)::int n from notifications where user_id = $1 and event_key = $2`, [ids.lucas, 'case-assigned:' + t112.semPadrao + ':' + ids.lucas])).n, 0, 'nenhum aviso por caso')
+})
+await deve('caso novo enviado pelo parceiro já nasce com o advogado padrão como responsável, e ele é avisado', async () => {
+  const c = await casoParceiro112('Caso 112 novo')
+  igual(await advogado112(c), ids.lucas, 'responsável')
+  igual((await um(db, `select count(*)::int n from notifications where user_id = $1 and event_key = $2`, [ids.lucas, 'case-assigned:' + c + ':' + ids.lucas])).n, 1, 'aviso de caso atribuído')
+})
+await deve('rascunho do parceiro fica sem responsável (a regra de acesso exige) e ganha o padrão ao ser enviado', async () => {
+  const c = await casoParceiro112('Caso 112 rascunho', 'DRAFT')
+  igual(await advogado112(c), null, 'rascunho sem')
+  await como(ids.almeidaUsr, (tx) => tx.query(`update legal_cases set title = 'Caso 112 rascunho (editado)' where id = $1`, [c]))
+  await como(ids.almeidaUsr, (tx) => tx.query(`update legal_cases set status = 'SUBMITTED' where id = $1`, [c]))
+  igual(await advogado112(c), ids.lucas, 'enviado: com o Lucas')
+})
+await deve('o advogado posto no caso tem prioridade; tirá-lo faz o padrão voltar', async () => {
+  const c = await casoParceiro112('Caso 112 trocado')
+  await como(ids.barbara, (tx) => tx.query(`update legal_cases set assigned_lawyer_id = $2 where id = $1`, [c, ids.barbara]))
+  igual(await advogado112(c), ids.barbara, 'a Barbara')
+  await como(ids.barbara, (tx) => tx.query(`update legal_cases set assigned_lawyer_id = null where id = $1`, [c]))
+  igual(await advogado112(c), ids.lucas, 'volta o Lucas')
+})
+await deve('trocar o advogado padrão não mexe em quem já é responsável; parceiro sem padrão não muda', async () => {
+  await salvar097(ids.barbara, ids.almeida, ids.barbara)
+  igual(await advogado112(t112.semPadrao), ids.lucas, 'continua o Lucas')
+  const f = await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, partner_organization_id)
+    values ($1, $2, 'Caso 112 Ferreira', 'SUBMITTED', $3, $3, $3) returning id`, [t097.cliF, ids.banking, ids.ferreira])
+  igual(await advogado112(f.id), null, 'Ferreira sem padrão: sem responsável')
+})
+
+// ═════════════════════════════ 113 ═══════════════════════════════════════
+
+secao('Tarefa fecha com o prazo; responsável efetivo do prazo; avisos agrupados no sino [113]')
+const t113 = {}
+const sql113 = await readFile(new URL('migrations/20261221000113_tarefas_prazos_e_avisos.sql', raiz), 'utf8')
+const cnj113 = (n) => cnj(11300 + n, '2026', '8', '19', '0113')
+const prazo113 = async (titulo, resp = null) => (await um(db, `insert into deadlines (legal_case_id, legal_process_id, title, due_at, responsible_user_id)
+  values ($1, $2, $3, now() + interval '20 days', $4) returning id`, [t113.caso, t113.proc, titulo, resp])).id
+const tarefa113 = async (prazo, titulo) => (await um(db, `insert into process_tasks (legal_process_id, legal_case_id, title, instructions, source_deadline_id)
+  values ($1, $2, $3, 'Fazer a peça.', $4) returning id`, [t113.proc, t113.caso, titulo, prazo])).id
+const estado113 = (id) => um(db, `select status, completed_by, completion_note, cancel_reason from process_tasks where id = $1`, [id])
+const transicao113 = (uid, prazo, acao, motivo = null) => como(uid, (tx) => tx.query(`select public.deadline_transition($1, $2, $3)`, [prazo, acao, motivo]))
+const avisar113 = (tipo, titulo, chave, sev = 'INFO') => um(db, `select private.notify($1, $2, $3, null, $4, $5) ok`, [ids.lucas, tipo, titulo, sev, chave]).then((r) => r.ok)
+const visiveis113 = (tipo) => como(ids.lucas, (tx) => linhas(tx, `select id, title, message, severity, related_type, read_at from notifications where type = $1 order by created_at desc`, [tipo]))
+await deve('cenário: a 113 roda de novo sem quebrar; caso do Lucas com processo sem responsável', async () => {
+  await db.exec(sql113)
+  await db.exec(sql113)
+  igual((await um(db, `select count(*)::int n from pg_trigger where tgname in ('deadlines_close_tasks', 'notifications_digest_read') and not tgisinternal`)).n, 2, 'gatilhos')
+  const cli = (await um(db, `insert into clients (kind, cpf, origin_organization_id) values ('INDIVIDUAL', '99711300001', $1) returning id`, [ids.owner])).id
+  t113.caso = (await um(db, `insert into legal_cases (client_id, legal_area_id, title, status, origin_organization_id, created_by_organization_id, assigned_lawyer_id)
+    values ($1, $2, 'Caso fictício 113', 'IN_PROGRESS', $3, $3, $4) returning id`, [cli, ids.banking, ids.owner, ids.lucas])).id
+  t113.proc = (await um(db, `insert into legal_processes (legal_case_id, cnj_number, title, court) values ($1, $2, 'Fictícia x Banco 113', 'TJRJ') returning id`, [t113.caso, cnj113(1)])).id
+})
+await deve('concluir o prazo conclui a tarefa aberta dele, em nome de quem concluiu, com movimentação', async () => {
+  const p = await prazo113('Réplica 113'), t = await tarefa113(p, 'Preparar: Réplica 113')
+  await transicao113(ids.barbara, p, 'COMPLETE')
+  const e = await estado113(t)
+  igual([e.status, e.completed_by, e.completion_note], ['DONE', ids.barbara, 'Concluída junto com o prazo "Réplica 113".'], 'tarefa concluída')
+  igual((await um(db, `select count(*)::int n from process_events where raw_data ->> 'process_task_id' = $1 and title = 'Tarefa concluída: Preparar: Réplica 113'`, [t])).n, 1, 'movimentação')
+  t113.concluido = { p, t }
+})
+await deve('cancelar ou marcar como perdido cancela a tarefa com o motivo; tarefa já com os agentes não muda', async () => {
+  const p1 = await prazo113('Contestação 113'), t1 = await tarefa113(p1, 'Preparar: Contestação 113')
+  await transicao113(ids.barbara, p1, 'CANCEL', 'Acordo fechado')
+  igual([(await estado113(t1)).status, (await estado113(t1)).cancel_reason], ['CANCELLED', 'O prazo "Contestação 113" foi cancelado: Acordo fechado.'], 'cancelado')
+  const p2 = await prazo113('Recurso 113'), t2 = await tarefa113(p2, 'Preparar: Recurso 113')
+  await transicao113(ids.barbara, p2, 'MISS', 'Sem tempo hábil')
+  igual((await estado113(t2)).cancel_reason, 'O prazo "Recurso 113" foi marcado como perdido: Sem tempo hábil.', 'perdido')
+  const p3 = await prazo113('Embargos 113'), t3 = await tarefa113(p3, 'Preparar: Embargos 113')
+  await db.query(`update process_tasks set status = 'IN_REVIEW' where id = $1`, [t3])
+  await transicao113(ids.barbara, p3, 'COMPLETE')
+  igual((await estado113(t3)).status, 'IN_REVIEW', 'com os agentes: não mexe')
+  t113.cancelado = { p: p1, t: t1 }
+})
+await deve('reabrir o prazo não reabre a tarefa', async () => {
+  await transicao113(ids.barbara, t113.cancelado.p, 'REOPEN', 'Acordo desfeito')
+  igual((await estado113(t113.cancelado.t)).status, 'CANCELLED', 'continua cancelada')
+})
+await deve('a migration encerra as tarefas abertas de prazos que já estavam fechados', async () => {
+  const p = await prazo113('Manifestação 113'), t = await tarefa113(p, 'Preparar: Manifestação 113')
+  await db.query(`alter table deadlines disable trigger deadlines_close_tasks`)
+  await db.query(`update deadlines set status = 'COMPLETED', completed_at = now() where id = $1`, [p])
+  await db.query(`update deadlines set status_changed_by = $2 where id = $1`, [p, ids.barbara])
+  await db.query(`alter table deadlines enable trigger deadlines_close_tasks`)
+  igual((await estado113(t)).status, 'OPEN', 'ficou aberta (como na produção)')
+  await db.exec(sql113)
+  const e = await estado113(t)
+  igual([e.status, e.completed_by], ['DONE', ids.barbara], 'concluída por quem concluiu o prazo')
+  igual((await estado113(t113.concluido.t)).status, 'DONE', 'a já concluída não muda')
+})
+await deve('agenda: prazo sem responsável mostra o advogado do caso; com responsável, o dele', async () => {
+  const a = await prazo113('Sem responsável 113'), b = await prazo113('Com responsável 113', ids.barbara)
+  const r = await como(ids.lucas, (tx) => linhas(tx, `select id, responsible_user_id, effective_responsible_id from deadline_agenda where id = any ($1)`, [[a, b]]))
+  const de = (id) => r.find((x) => x.id === id)
+  igual([de(a).responsible_user_id, de(a).effective_responsible_id], [null, ids.lucas], 'advogado do caso')
+  igual([de(b).responsible_user_id, de(b).effective_responsible_id], [ids.barbara, ids.barbara], 'o do prazo')
+})
+await deve('avisos: o primeiro do dia aparece sozinho; do segundo em diante, um resumo com o mais recente, e os itens saem da lista', async () => {
+  await db.query(`delete from notifications where user_id = $1 and type in ('PUBLICATION_RECEIVED', 'CASE_UPDATE')`, [ids.lucas])
+  igual(await avisar113('PUBLICATION_RECEIVED', 'Publicação 113 a', 'pub113:a'), true, 'gravado')
+  igual((await visiveis113('PUBLICATION_RECEIVED')).map((n) => [n.title, n.related_type]), [['Publicação 113 a', null]], 'sozinho')
+  await avisar113('PUBLICATION_RECEIVED', 'Publicação 113 b', 'pub113:b')
+  await avisar113('PUBLICATION_RECEIVED', 'Publicação 113 c', 'pub113:c')
+  const v = await visiveis113('PUBLICATION_RECEIVED')
+  igual(v.map((n) => [n.title, n.message, n.related_type, n.read_at]), [['3 publicações novas', 'Mais recente: Publicação 113 c', 'digest', null]], 'um resumo')
+  igual((await um(db, `select count(*)::int n from notifications where user_id = $1 and type = 'PUBLICATION_RECEIVED' and grouped_into = $2`, [ids.lucas, v[0].id])).n, 3, 'os três gravados, dentro do resumo')
+  igual(await avisar113('PUBLICATION_RECEIVED', 'Publicação 113 b', 'pub113:b'), false, 'repetido não entra')
+  igual((await visiveis113('PUBLICATION_RECEIVED'))[0].title, '3 publicações novas', 'não conta de novo')
+  igual((await como(ids.lucas, (tx) => um(tx, `select count(*)::int n from notifications where read_at is null and type = 'PUBLICATION_RECEIVED'`))).n, 1, 'o contador vê um só')
+  t113.resumo = v[0].id
+})
+await deve('avisos: ler o resumo lê os itens; item novo reabre o resumo, com o mais grave', async () => {
+  await como(ids.lucas, (tx) => tx.query(`update notifications set read_at = now() where id = $1`, [t113.resumo]))
+  igual((await um(db, `select count(*)::int n from notifications where grouped_into = $1 and read_at is null`, [t113.resumo])).n, 0, 'itens lidos')
+  await avisar113('PUBLICATION_RECEIVED', 'Publicação 113 urgente', 'pub113:d', 'URGENT')
+  const v = await visiveis113('PUBLICATION_RECEIVED')
+  igual(v.map((n) => [n.id, n.title, n.severity, n.read_at]), [[t113.resumo, '4 publicações novas', 'URGENT', null]], 'o mesmo resumo, de novo não lido')
+})
+await deve('avisos: tipo fora da lista (ex.: caso atualizado) continua um por um', async () => {
+  await avisar113('CASE_UPDATE', 'Caso 113 atualizado 1', 'caso113:1')
+  await avisar113('CASE_UPDATE', 'Caso 113 atualizado 2', 'caso113:2')
+  igual((await visiveis113('CASE_UPDATE')).map((n) => n.related_type), [null, null], 'dois avisos')
+})
+await deve('a migration agrupa os avisos que já existiam (por pessoa, tipo e dia)', async () => {
+  await db.query(`delete from notifications where user_id = $1 and type = 'DEADLINE_CREATED'`, [ids.lucas])
+  for (const k of ['a', 'b']) {
+    await db.query(`insert into notifications (user_id, type, title, severity, event_key, created_at, read_at)
+      values ($1, 'DEADLINE_CREATED', $2, 'INFO', $3, now() - interval '3 days', now() - interval '2 days')`, [ids.lucas, 'Novo prazo 113 ' + k, 'prazo113:' + k])
+  }
+  await db.exec(sql113)
+  const v = await visiveis113('DEADLINE_CREATED')
+  igual(v.map((n) => [n.title, n.related_type, n.read_at !== null]), [['2 prazos novos', 'digest', true]], 'resumo do dia, já lido')
 })
 
 // ═════════════════════════════ fim ═══════════════════════════════════════

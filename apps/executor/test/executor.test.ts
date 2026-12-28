@@ -613,9 +613,10 @@ describe('ponte com os agentes da máquina', () => {
     expect(t.erro, t.texto).toBe(false)
     expect((await readdir(join(pasta, j.id, 'saida'))).sort()).toEqual([
       'FICHA_REVISAO_REPLICA_SILVA_BANCO-FICTICIO.pdf', 'MINUTA_REPLICA_SILVA_BANCO-FICTICIO.docx', 'porteiro-script.json', 'porteiro.json'])
-    expect(t.texto).toContain('2 item(ns) para o advogado')
-    expect(t.texto).toContain('- COMPLETAR: Data da intimação (lacuna no item 1 da peça)')
-    expect(t.texto).toContain('- DECIDIR: Pedir ou não a perícia grafotécnica')
+    // Os pontos da ficha (113): UMA proposta OTHER com tudo, não uma por item.
+    expect(t.texto).toContain('2 ponto(s) para o advogado. Registre UMA proposta só com propor, tipo OTHER')
+    expect(t.texto).toContain('resumo exatamente "Pontos da ficha de revisão: 2 (1 para completar, 1 para decidir)"')
+    expect(t.texto).toContain('--- INÍCIO ---\nCOMPLETAR (o que falta):\n- Data da intimação (lacuna no item 1 da peça)\n\nDECIDIR (é do advogado):\n- Pedir ou não a perícia grafotécnica\n--- FIM ---')
     expect(t.texto).not.toContain('Um aviso que não vira pendência')
     // 2ª rodada (111): uma proposta NEXT_ROUND com as ações, não avisos soltos.
     expect(t.texto).toContain('A ficha traz a 2ª RODADA (2 ação(ões)')
