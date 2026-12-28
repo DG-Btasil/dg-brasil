@@ -219,7 +219,7 @@ export function DeadlineAgenda({
                         <AgendaRow
                           key={d.id}
                           deadline={d}
-                          responsible={(d.responsibleUserId && users.get(d.responsibleUserId)?.name) || undefined}
+                          responsible={(d.effectiveResponsibleId && users.get(d.effectiveResponsibleId)?.name) || undefined}
                           canEdit={canEdit}
                           onEdit={setEditing}
                           onAction={setAction}
@@ -324,7 +324,16 @@ function AgendaRow({
           {d.status === "OPEN" && <DeadlineBadge dueDate={d.dueDateLocal} event={d.type === "HEARING"} />}
         </div>
       </Td>
-      <Td className="text-[12.5px]">{responsible || <span className="text-danger">Sem responsável</span>}</Td>
+      <Td className="text-[12.5px]">
+        {responsible ? (
+          <>
+            {responsible}
+            {!d.responsibleUserId && <div className="text-[11.5px] text-subtle">advogado do caso</div>}
+          </>
+        ) : (
+          <span className="text-danger">Sem responsável</span>
+        )}
+      </Td>
       <Td>
         {overdue ? (
           <Badge tone="danger" dot>

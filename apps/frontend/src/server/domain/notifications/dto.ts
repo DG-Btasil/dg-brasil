@@ -19,7 +19,8 @@ export interface NotificationDTO {
   processId?: ID;
   partnerRequestId?: ID;
   /** Destino específico (037): revisão, análise, prazo, documento, repasse ou execução. */
-  relatedType?: "review" | "analysis" | "deadline" | "document" | "transfer" | "agent_run" | "publication";
+  /** "digest" (113): aviso-resumo do dia ("12 publicações novas"), sem item próprio; leva à lista do tipo. */
+  relatedType?: "review" | "analysis" | "deadline" | "document" | "transfer" | "agent_run" | "publication" | "digest";
   relatedId?: ID;
 }
 

@@ -81,11 +81,11 @@ export async function exportDeadlines(ctx: ServiceContext, input: ListDeadlinesI
   const { rows, total, truncated } = await collectForExport((page) => repo.listAgendaPage(ctx.db, filters, page, ascending));
   const items = rows.map(deadlineFromAgendaRow);
   // Nomes em blocos de 100 (os ids vão na URL da consulta).
-  const userIds = [...new Set(items.flatMap((d) => [d.responsibleUserId, d.checkedByUserId]).filter((id): id is string => !!id))];
+  const userIds = [...new Set(items.flatMap((d) => [d.effectiveResponsibleId, d.checkedByUserId]).filter((id): id is string => !!id))];
   const names = new Map((await mapChunks(userIds, 100, (ids) => listProfileNames(ctx.db, ids))).map((p) => [p.id, p.full_name ?? ""]));
   const exportRows: DeadlineExportRow[] = items.map((d) => ({
     ...d,
-    responsibleName: d.responsibleUserId ? names.get(d.responsibleUserId) : undefined,
+    responsibleName: d.effectiveResponsibleId ? names.get(d.effectiveResponsibleId) : undefined,
     checkedByName: d.checkedByUserId ? names.get(d.checkedByUserId) : undefined,
   }));
   return exportCsv(ctx, {

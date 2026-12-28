@@ -403,6 +403,48 @@ também começa pela Clara rápida (o orquestrador pede `ANÁLISE: clara-rapida-
   painel do caso mostra a tese achada; Automações fala da triagem. O dano
   material da 106 (`viabilidade`) continua aceito e aparece só para consulta.
 
+### Tarefa fecha com o prazo, responsável do prazo e avisos agrupados (113)
+
+- **Tarefa e prazo**: gatilho `deadlines_close_tasks`. Prazo que sai de `OPEN`
+  encerra as tarefas `OPEN` com `source_deadline_id` dele
+  (`private.close_tasks_of_deadline`): concluído → tarefa `DONE` por quem
+  concluiu; cancelado, perdido ou sem autor → `CANCELLED` com o motivo. Tarefa
+  já com os agentes não muda; reabrir o prazo não reabre a tarefa.
+- **Responsável do prazo**: `deadline_agenda.effective_responsible_id` = o do
+  prazo ou o advogado do caso (o mesmo de `deadline_recipient`, que recebe os
+  avisos). A agenda, a aba Prazos, o início e a exportação mostram e filtram por
+  ele (`effectiveResponsibleId`); a edição continua com o do prazo.
+- **Avisos agrupados**: `private.notify` grava o aviso do item como sempre e,
+  nos tipos de `private.notification_is_grouped` (publicação, prazo novo, perto
+  de vencer e vencido, revisão atribuída e decidida, atenção de execução), a
+  partir do segundo do dia (Brasília) para a mesma pessoa monta um resumo
+  (`related_type = 'digest'`, `event_key = resumo:<tipo>:<dia>`) e marca os
+  itens com `grouped_into`. A RLS esconde os itens agrupados, então sino,
+  contador e página veem só o resumo; o `event_key` de cada item segue barrando
+  a repetição. Ler o resumo lê os itens. Na tela, o resumo leva à lista do tipo
+  (`DIGEST_TARGET` em `features/notifications/presentation.ts`).
+- **Ficha de revisão** (conector 1.9.0): os pontos de COMPLETAR, DECIDIR e
+  CONFERIR viram **uma** proposta `OTHER` (`avisoDaFicha` em
+  `apps/executor/src/ponte.ts`), com texto fixo para a mesma ficha e no máximo
+  4.000 caracteres. A Clara completa escreve no máximo 6 pontos.
+
+### Advogado padrão do parceiro é o responsável do caso (112)
+
+- O advogado padrão do parceiro (097, `partner_office_settings.default_lawyer_id`)
+  deixa de ser só um "plano B" escondido: caso aberto do parceiro sem advogado
+  passa a ter **ele** em `legal_cases.assigned_lawyer_id`, e aparece como
+  responsável em toda tela e filtro.
+- Gatilho `legal_cases_default_lawyer` (AFTER, porque a política de inserção do
+  parceiro exige o caso sem advogado): ao sair do rascunho, ou quando alguém
+  tira o advogado de um caso aberto, entra o padrão. Rascunho e caso
+  `REJECTED`/`CLOSED`/`ARCHIVED` não ganham.
+- `save_partner_default_lawyer` manda os parados à fila (a contagem devolvida é
+  essa) e depois passa os abertos sem responsável ao advogado
+  (`private.assign_partner_default_lawyer`), com **um** aviso só para ele
+  (`dg.silent_case_assignment` cala o "Caso atribuído a você" de cada caso em
+  `notify_legal_cases`). Trocar o padrão não mexe em quem já tem responsável.
+- A migration fez o mesmo com os casos que já existiam.
+
 ### Proposta "Gerar a 2ª rodada" (111)
 
 - Tipo `NEXT_ROUND` em `agent_proposals` (data: `actions`, 1 a 30 linhas, e

@@ -12,7 +12,7 @@ import type { DeadlineAgendaRow } from "./mappers";
  */
 
 const AGENDA_COLUMNS =
-  "id, legal_case_id, legal_process_id, title, deadline_type, description, due_at, due_date_local, priority, status, effective_status, responsible_user_id, source, created_at, updated_at, completed_at, status_reason, status_changed_at, status_changed_by, checked_at, checked_by, agent_unchecked, hearing_mode, hearing_location, hearing_link, case_title, client_id, client_name, process_title, process_cnj, process_court";
+  "id, legal_case_id, legal_process_id, title, deadline_type, description, due_at, due_date_local, priority, status, effective_status, responsible_user_id, source, created_at, updated_at, completed_at, status_reason, status_changed_at, status_changed_by, checked_at, checked_by, agent_unchecked, hearing_mode, hearing_location, hearing_link, case_title, client_id, client_name, process_title, process_cnj, process_court, effective_responsible_id";
 
 export interface AgendaFilters {
   effectiveStatus?: string;
@@ -41,7 +41,8 @@ export async function listAgendaPage(
   if (filters.status) query = query.eq("status", filters.status);
   if (filters.caseId) query = query.eq("legal_case_id", filters.caseId);
   if (filters.processId) query = query.eq("legal_process_id", filters.processId);
-  if (filters.responsibleUserId) query = query.eq("responsible_user_id", filters.responsibleUserId);
+  // Responsável efetivo (113): o do prazo ou, sem ele, o advogado do caso.
+  if (filters.responsibleUserId) query = query.eq("effective_responsible_id", filters.responsibleUserId);
   if (filters.type) query = query.eq("deadline_type", filters.type);
   if (filters.fromLocalDate) query = query.gte("due_date_local", filters.fromLocalDate);
   if (filters.untilLocalDate) query = query.lte("due_date_local", filters.untilLocalDate);

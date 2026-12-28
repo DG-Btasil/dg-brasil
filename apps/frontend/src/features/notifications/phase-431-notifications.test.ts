@@ -87,6 +87,16 @@ describe("avisos produzidos pelo banco (037) na tela", () => {
     expect(notificationTarget(row({ type: "AGENT_RUN_ATTENTION", related_type: "agent_run", legal_case_id: null }), "INTERNAL")?.href).toBe("/dg-brasil/execucoes");
   });
 
+  it("aviso-resumo do dia (113) leva à lista do tipo; parceiro não tem link", () => {
+    const digest = (type: string) => row({ type, related_type: "digest", related_id: null, legal_case_id: null });
+    expect(digest("PUBLICATION_RECEIVED")).toMatchObject({ relatedType: "digest", relatedId: undefined });
+    expect(notificationTarget(digest("PUBLICATION_RECEIVED"), "INTERNAL")).toEqual({ href: "/publicacoes", label: "Ver publicações" });
+    expect(notificationTarget(digest("DEADLINE_OVERDUE"), "INTERNAL")?.href).toBe("/prazos");
+    expect(notificationTarget(digest("REVIEW_ASSIGNED"), "INTERNAL")?.href).toBe("/revisoes");
+    expect(notificationTarget(digest("AGENT_RUN_ATTENTION"), "INTERNAL")?.href).toBe("/dg-brasil/execucoes");
+    expect(notificationTarget(digest("REVIEW_DECIDED"), "PARTNER")).toBeUndefined();
+  });
+
   it("parceiro nunca recebe link para revisão; relação desconhecida é ignorada", () => {
     expect(notificationTarget(row(), "PARTNER")?.href).toBe(`/casos/${UUID}`);
     expect(row({ related_type: "audit_event" })).toMatchObject({ relatedType: undefined, relatedId: undefined });

@@ -51,12 +51,11 @@ recado. Aviso é curto: título com o essencial e descrição de até três linh
    normalmente.
 3. **Ficha de revisão** (`FICHA_REVISAO_*`): é o que o agente deixou para o
    advogado. A ferramenta lista os itens **COMPLETAR**, **DECIDIR** e
-   **CONFERIR** da ficha. Registre **cada item** com `propor` (tipo `OTHER`),
-   um por proposta, sem juntar, sem resumir e sem mudar o sentido:
-   - COMPLETAR → título "Completar: <o que falta>";
-   - DECIDIR → título "Decidir: <a decisão>", com as opções na descrição;
-   - CONFERIR → título "Conferir: <o quê>".
-   Na descrição, diga em qual arquivo está a lacuna. A ficha em PDF também é
+   **CONFERIR** da ficha já juntos num texto só. Registre **uma** proposta
+   `propor` (tipo `OTHER`), com o resumo e a descrição **exatamente** como a
+   ferramenta mostrou (entre INÍCIO e FIM), sem mudar, cortar ou acrescentar.
+   Nunca registre um item por proposta: o advogado lê tudo num aviso só
+   (decisão de 21/12/2026). A ficha em PDF também é
    entregue (passo 2), como documento interno. As seções GERADO, PRAZO e AVISOS
    ficam só na ficha.
    **2ª RODADA** (ficha da Alice): a ferramenta lista as ações à parte. Registre
@@ -66,8 +65,8 @@ recado. Aviso é curto: título com o essencial e descrição de até três linh
    manda a Alice gerar só essas ações.
    Se a ferramenta não listar itens e a resposta do agente trouxer algo que
    depende do advogado (forma de pagamento do
-   contrato, jurisprudência marcada `[CONFERIR]`), registre com `propor`
-   (`OTHER`), uma proposta por decisão.
+   contrato, jurisprudência marcada `[CONFERIR]`), junte tudo em **uma**
+   proposta `propor` (`OTHER`), um ponto por linha.
 4. **Trabalho de ANÁLISE** (ex.: "Análise Bancária" com a Clara): leia o roteiro
    trazido (o PDF) e monte `saida\analise.json` no formato que o trabalho
    mostrou em `reservar_trabalho` (peça à sessão se não souber):

@@ -113,7 +113,7 @@ export function DeadlinesTab({
                         <DeadlineBadge dueDate={d.dueDateLocal} event={d.type === "HEARING"} />
                       </div>
                     </Td>
-                    <Td className="text-[12.5px]">{(d.responsibleUserId && users.get(d.responsibleUserId)?.name) || "—"}</Td>
+                    <Td className="text-[12.5px]">{(d.effectiveResponsibleId && users.get(d.effectiveResponsibleId)?.name) || "—"}</Td>
                     <Td className={cn("whitespace-nowrap text-[12.5px] font-medium", TONE_TEXT[tone])}>{DEADLINE_URGENCY_LABEL[urgency]}</Td>
                     <Td>
                       {d.effectiveStatus === "OVERDUE" ? <Badge tone="danger">Vencido</Badge> : <StatusBadge status={d.status} labels={DEADLINE_STATUS_LABEL} tones={DEADLINE_STATUS_TONE} />}
@@ -167,7 +167,7 @@ export function DeadlinesTab({
                       {formatDate(d.dueDateLocal)}
                       {deadlineHasTime(d) ? ` às ${d.dueTimeLocal}` : ""}
                     </Td>
-                    <Td className="text-[12.5px]">{(d.responsibleUserId && users.get(d.responsibleUserId)?.name) || "—"}</Td>
+                    <Td className="text-[12.5px]">{(d.effectiveResponsibleId && users.get(d.effectiveResponsibleId)?.name) || "—"}</Td>
                     <Td>
                       <div className="flex items-center gap-2">
                         <StatusBadge status={d.status} labels={DEADLINE_STATUS_LABEL} tones={DEADLINE_STATUS_TONE} />

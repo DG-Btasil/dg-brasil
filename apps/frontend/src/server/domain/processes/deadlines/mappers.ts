@@ -12,7 +12,7 @@ export const OFFICE_TIME_ZONE = "America/Sao_Paulo";
  */
 const OFFICE_UTC_OFFSET = "-03:00";
 
-/** Linha da view `deadline_agenda` (migration 063): prazo + situação efetiva + cliente, caso e processo. */
+/** Linha da view `deadline_agenda` (migration 063): prazo + situação efetiva + cliente, caso e processo (113: responsável efetivo). */
 export interface DeadlineAgendaRow {
   id: string;
   legal_case_id: string;
@@ -45,6 +45,8 @@ export interface DeadlineAgendaRow {
   process_title: string | null;
   process_cnj: string | null;
   process_court: string | null;
+  /** Responsável do prazo ou, sem ele, o advogado do caso (113). */
+  effective_responsible_id?: string | null;
 }
 
 const opt = <T>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
@@ -71,6 +73,7 @@ export function deadlineFromAgendaRow(row: DeadlineAgendaRow): DeadlineDTO {
     status: row.status,
     effectiveStatus: row.effective_status,
     responsibleUserId: opt(row.responsible_user_id),
+    effectiveResponsibleId: opt(row.effective_responsible_id ?? row.responsible_user_id),
     source: row.source,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

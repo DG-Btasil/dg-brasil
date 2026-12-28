@@ -24,6 +24,8 @@ export interface DeadlineDTO {
   status: DeadlineStatus;
   effectiveStatus: DeadlineEffectiveStatus;
   responsibleUserId?: ID;
+  /** Quem cuida de fato: o responsável do prazo ou, sem ele, o advogado do caso (113). É quem recebe os avisos. */
+  effectiveResponsibleId?: ID;
   source: "MANUAL" | "AGENT" | "JUDICIAL_INTEGRATION";
   createdAt: ISODateTime;
   updatedAt: ISODateTime;

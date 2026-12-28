@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
-  CSP_SEM_SCRIPT, categoriaSugerida, checarOffice, checarPdf, dadosDoCadastro, pendenciasDaFicha, globParaRegex, htmlSemScript, nomeDaOrigemParaPasta,
+  CSP_SEM_SCRIPT, avisoDaFicha, categoriaSugerida, checarOffice, checarPdf, dadosDoCadastro, pendenciasDaFicha, globParaRegex, htmlSemScript, nomeDaOrigemParaPasta,
   nomeDePasta, nomeDoArquivoDoProcesso, nomeDoClienteParaPasta, nomeNaPasta, pastaComOrigem, processosDoCaso, textoDaOrigem, textoDoProcesso,
 } from '../src/ponte.js'
 
@@ -178,6 +178,33 @@ describe('Arquivista: PROCESSO_<CNJ>.txt', () => {
     expect(nomeDoArquivoDoProcesso('00010012020268190999')).toBe('PROCESSO_0001001-20.2026.8.19.0999.txt')
     expect(nomeDoArquivoDoProcesso('0001001-20.2026.8.19.0999')).toBe('PROCESSO_0001001-20.2026.8.19.0999.txt')
     for (const ruim of [null, undefined, '', '123', '..\\..\\x', '0001001202026819099a', 12345678901234567890]) expect(nomeDoArquivoDoProcesso(ruim)).toBeNull()
+  })
+
+  it('aviso da ficha: os pontos num aviso só, por seção, sempre o mesmo texto; sem pontos, nada; a 2ª rodada fica de fora', () => {
+    const itens = [
+      { tipo: 'CONFERIR' as const, texto: 'Data do extrato' },
+      { tipo: 'COMPLETAR' as const, texto: 'Carta de concessão' },
+      { tipo: 'SEGUNDA_RODADA' as const, texto: 'Bloco C · Banco X' },
+      { tipo: 'CONFERIR' as const, texto: 'Assinatura a rogo' },
+    ]
+    const a = avisoDaFicha(itens)!
+    expect(a.pontos).toBe(3)
+    expect(a.resumo).toBe('Pontos da ficha de revisão: 3 (1 para completar, 2 para conferir)')
+    expect(a.descricao).toBe('COMPLETAR (o que falta):\n- Carta de concessão\n\nCONFERIR:\n- Data do extrato\n- Assinatura a rogo')
+    expect(avisoDaFicha(itens)).toEqual(a)
+    expect(avisoDaFicha([{ tipo: 'SEGUNDA_RODADA', texto: 'Bloco C' }])).toBeNull()
+    expect(avisoDaFicha([])).toBeNull()
+  })
+
+  it('aviso da ficha longo: encurta cada ponto para caber nos 4.000 caracteres do DG Brasil, sem perder ponto', () => {
+    const longo = Array.from({ length: 12 }, (_, i) => ({ tipo: 'DECIDIR' as const, texto: `Ponto ${i + 1}: ` + 'x'.repeat(1400) }))
+    const a = avisoDaFicha(longo)!
+    expect(a.descricao.length).toBeLessThanOrEqual(4000)
+    expect(a.descricao).toContain('- Ponto 12: ')
+    expect(a.descricao).toContain('…')
+    const enorme = avisoDaFicha(Array.from({ length: 40 }, (_, i) => ({ tipo: 'CONFERIR' as const, texto: `Item ${i} ` + 'y'.repeat(300) })))!
+    expect(enorme.descricao.length).toBeLessThanOrEqual(4000)
+    expect(enorme.descricao.endsWith('entregue neste trabalho)')).toBe(true)
   })
 
   it('processos do caso: só com CNJ e id válido, o processo do trabalho primeiro, no máximo 5', () => {
