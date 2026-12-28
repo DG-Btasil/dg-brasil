@@ -150,18 +150,18 @@ export function PartnerSettingsDialog({ partner, open, onOpenChange }: { partner
         <Field
           label="Advogado padrão"
           requirement="optional"
-          hint="Os casos deste parceiro que chegam sem advogado vão para a análise automática em nome dele. O advogado definido no próprio caso tem prioridade."
+          hint="É o responsável dos casos deste parceiro que chegam sem advogado: aparece como responsável na lista de Casos e a análise automática roda em nome dele. Quem for posto no próprio caso tem prioridade."
         >
           {(p) => <Select {...p} value={lawyerId} onChange={(e) => setLawyerId(e.target.value)} options={options} placeholder="Nenhum (o caso fica parado até alguém definir)" />}
         </Field>
         {changed && lawyerId && (
-          <Callout tone="info" title="Casos parados vão para a fila ao salvar">
-            Os casos deste parceiro que estavam parados por falta de advogado entram na análise automática agora, em nome do advogado escolhido. O advogado responsável de cada caso não muda.
+          <Callout tone="info" title="Casos sem responsável passam a ele ao salvar">
+            Os casos abertos deste parceiro que estão sem responsável passam a ser do advogado escolhido (ele recebe um aviso só), e os que estavam parados por falta de advogado entram na análise automática. Casos que já têm responsável não mudam.
           </Callout>
         )}
         {changed && !lawyerId && partner.defaultLawyerId && (
           <Callout tone="warning" title="Sem advogado padrão">
-            Os próximos casos deste parceiro sem advogado vão ficar parados, e o Administrador recebe um aviso para cada um.
+            Os próximos casos deste parceiro vão chegar sem responsável e ficar parados, e o Administrador recebe um aviso para cada um. Os casos que já têm responsável não mudam.
           </Callout>
         )}
       </section>

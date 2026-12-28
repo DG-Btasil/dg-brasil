@@ -48,7 +48,7 @@ export function usePartnerOfficeActions() {
           { title: "Divisão atualizada", description: "Vale para os casos criados a partir de agora. Os casos já criados mantêm a divisão anterior." },
           "Não foi possível alterar a divisão.",
         ),
-      /** Advogado padrão (097). O aviso diz quantos casos parados foram para a análise automática. */
+      /** Advogado padrão (097, 112). O aviso diz quantos casos parados foram para a análise automática. */
       saveDefaultLawyer: async (id: ID, lawyerId: ID | null) => {
         const result = await callAction(() => savePartnerDefaultLawyerAction({ id, lawyerId }));
         if (!result.ok) {
@@ -62,8 +62,8 @@ export function usePartnerOfficeActions() {
           description: !lawyerId
             ? "Sem advogado padrão: casos novos deste parceiro sem advogado ficam parados e o Administrador é avisado."
             : queued > 0
-              ? `${queued} ${queued === 1 ? "caso parado foi" : "casos parados foram"} para a análise automática.`
-              : "Os próximos casos deste parceiro vão para a análise automática em nome do advogado escolhido.",
+              ? `${queued} ${queued === 1 ? "caso parado foi" : "casos parados foram"} para a análise automática. Os casos sem responsável agora são do advogado escolhido.`
+              : "Os casos deste parceiro sem responsável, e os próximos, ficam com o advogado escolhido.",
         });
         refresh();
         return result;
